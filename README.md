@@ -1,6 +1,6 @@
 # SekaiMV
 
-Project Sekai 的 3DMV 播放与模拟，来自 ReSekai 的剪裁。
+Project Sekai 的 3DMV 播放与模拟，来自 ReSekai 的剪裁。[Windows|Android]
 
 ## 同系列项目
 
