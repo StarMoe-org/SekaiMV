@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # ReSekai 共用代码：下面每个目录在列出的端里必须完全一样（端 = ProjectSettings 的产品名）。
 #   Tools/resekai-common.sh sync <其他端的工作树>...   把本工作树的共用代码原样复制过去并 git add（不提交）
-#   Tools/resekai-common.sh check [分支...]             比较各分支已提交的共用代码，默认比较三个开发分支
+#   Tools/resekai-common.sh check [分支...]             比较各分支已提交的共用代码，默认比较已推送的开发分支
 set -euo pipefail
 SHARED=(
-  "Assets/Scripts/Assembly-CSharp/ReSekai.Common:SekaiVL SekaiCP SekaiMV"
+  "Assets/Scripts/Assembly-CSharp/ReSekai.Common:SekaiVL SekaiCP SekaiMV SekaiST SekaiSL SekaiMS"
   "Assets/Scripts/Assembly-CSharp/ReSekai.Player:SekaiVL SekaiMV"
 )
 SELF=Tools/resekai-common.sh
@@ -37,7 +37,7 @@ case "$cmd" in
     done
     ;;
   check)
-    [ $# -gt 0 ] || set -- origin/vl-lite-dev origin/cp-lite-dev origin/mv-lite-dev
+    [ $# -gt 0 ] || set -- origin/vl-lite-dev origin/cp-lite-dev origin/mv-lite-dev origin/st-lite-dev origin/sl-lite-dev
     status=0
     for entry in "${SHARED[@]}" "$SELF:*"; do
       dir=${entry%%:*}

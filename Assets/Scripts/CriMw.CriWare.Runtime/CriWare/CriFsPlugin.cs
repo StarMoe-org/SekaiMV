@@ -99,34 +99,34 @@ namespace CriWare
 			}
 		}
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void CRIWARED671D92C(int num_loaders, int num_binders, int num_installers, int max_path, bool minimize_file_descriptor_usage, bool enable_crc_check);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void CRIWARE8B8CF7AE();
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		public static extern bool CRIWARE7DA1D7FD();
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void CRIWARE60FEBD39();
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		public static extern uint CRIWARE381EB0B3();
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		public static extern uint criFsLoader_GetRetryCount();
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern int criFs_SetReadDeviceEnabled(int device_id, bool enabled);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criFsUnity_SetConfigAdditionalParameters_ANDROID(int device_read_bps);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		public static extern void criFsUnity_SetMemoryFileSystemThreadPriority_ANDROID(int prio);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		public static extern void criFsUnity_SetDataDecompressionThreadPriority_ANDROID(int prio);
 	}
 }

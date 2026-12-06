@@ -72,6 +72,17 @@ namespace ReSekai
 		/// </summary>
 		public ReSekaiQualityProfile Quality { get; private set; }
 
+		/// <summary>Renders per frame along each axis (see ReSekaiRenderQuality.JitterGrid); 1 = one render.</summary>
+		public int JitterGrid { get; private set; } = 1;
+
+		public float ChosenSuperSample { get; private set; } = 1f;
+
+		/// <summary>Said in the status while the chosen supersampling is reached in several renders per frame.</summary>
+		public string PassNote => JitterGrid > 1 ? $"每帧分 {JitterGrid * JitterGrid} 次渲染合成 {ChosenSuperSample:0.##}× 超采样" : null;
+
+		private RenderTexture accumTarget;
+		private Material accumMaterial;
+
 		private IReSekaiPlayer player;
 		private Material captureMaterial;
 		private RenderTexture captureTarget;
@@ -252,11 +263,21 @@ namespace ReSekai
 		/// <param name="useKeyframes">Fly along the camera keyframes (when there are two or more); otherwise keep the current camera.</param>
 		/// <param name="quality">Options for this render; null takes the rendering profile.</param>
 		/// <param name="outputDirectory">Folder for this render only; null takes <see cref="OutputRoot"/>.</param>
-		public void StartRender(long startMs, long endMs, bool useKeyframes = true, ReSekaiQualityProfile quality = null, string outputDirectory = null)
+		/// <param name="forceGrid">For tests: this many renders per axis even when one render fits.</param>
+		public void StartRender(long startMs, long endMs, bool useKeyframes = true, ReSekaiQualityProfile quality = null, string outputDirectory = null, int forceGrid = 0)
 		{
 			if (IsBusy) return;
 			runOutputRoot = string.IsNullOrEmpty(outputDirectory) ? OutputRoot : outputDirectory;
-			Quality = ReSekaiRenderQuality.Fit(quality ?? ReSekaiRenderQuality.Record, Width, Height);
+			ReSekaiQualityProfile wanted = quality ?? ReSekaiRenderQuality.Record;
+			Quality = ReSekaiRenderQuality.Fit(wanted, Width, Height);
+			ChosenSuperSample = Mathf.Clamp(wanted.superSample, 1f, 4f);
+			JitterGrid = ReSekaiRenderQuality.JitterGrid(wanted, Width, Height, out float renderScale);
+			if (forceGrid > 1)
+			{
+				JitterGrid = Mathf.Min(forceGrid, 4);
+				renderScale = Mathf.Max(1f, ChosenSuperSample / JitterGrid);
+			}
+			if (JitterGrid > 1) Quality.superSample = renderScale;
 			if (endMs - startMs < 100L)
 			{
 				LastSucceeded = false;
@@ -555,7 +576,8 @@ namespace ReSekai
 
 				float rate = RecentRate(captured);
 				Progress = (float)captured / totalFrames;
-				StatusText = $"第 2 步 渲染 {captured}/{totalFrames}  {rate:F1} 帧/秒  剩余 {ReSekaiClock.FormatClock((long)((totalFrames - captured) / Mathf.Max(0.01f, rate) * 1000f))}";
+				StatusText = $"第 2 步 渲染 {captured}/{totalFrames}  {rate:F1} 帧/秒  剩余 {ReSekaiClock.FormatClock((long)((totalFrames - captured) / Mathf.Max(0.01f, rate) * 1000f))}"
+					+ (JitterGrid > 1 ? $"  （{PassNote}）" : string.Empty);
 			}
 			DrainReadbacks(0);
 		}
@@ -596,11 +618,54 @@ namespace ReSekai
 			captureTarget.Create();
 		}
 
+		/// <summary>
+		/// The frame again, grid × grid times, the camera moved by a fraction of a render pixel each time, each render
+		/// shrunk to the output size and added up: the samples of one render at the chosen supersampling, without its
+		/// memory. The game's post effects use no earlier frames (its motion blur is a directional blur by strength), and
+		/// rendering again does not move the simulation.
+		/// </summary>
+		private RenderTexture RenderJittered(RenderTexture source)
+		{
+			Camera camera = player.MainCamera;
+			if (camera == null) return source;
+			if (accumMaterial == null)
+			{
+				var shader = Resources.Load<Shader>("resekai/accumulate");
+				if (shader == null || !shader.isSupported) throw new InvalidOperationException("分次渲染的着色器不可用");
+				accumMaterial = new Material(shader);
+			}
+			if (accumTarget == null)
+			{
+				accumTarget = new RenderTexture(Width, Height, 0, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear) { name = "ReSekaiAccumulate" };
+				accumTarget.Create();
+			}
+			int grid = JitterGrid;
+			RenderTexture active = RenderTexture.active;
+			RenderTexture.active = accumTarget;
+			GL.Clear(false, true, Color.clear);
+			RenderTexture.active = active;
+			ReSekaiRenderQuality.Configure(accumMaterial, source, Width, Height, Color.clear, 0f, false);
+			accumMaterial.SetFloat("_VLWeight", 1f / (grid * grid));
+			for (int i = 0; i < grid * grid; i++)
+			{
+				camera.ResetProjectionMatrix();
+				Matrix4x4 projection = camera.projectionMatrix;
+				projection.m02 += ((i % grid + 0.5f) / grid - 0.5f) * 2f / source.width;
+				projection.m12 += ((i / grid + 0.5f) / grid - 0.5f) * 2f / source.height;
+				camera.projectionMatrix = projection;
+				camera.Render();
+				Graphics.Blit(source, accumTarget, accumMaterial);
+			}
+			camera.ResetProjectionMatrix();
+			return accumTarget;
+		}
+
 		private void CaptureFrame(int index)
 		{
 			RenderTexture source = player.RenderTexture;
 			if (source == null) throw new InvalidOperationException("画面纹理丢失");
 			renderGuard.EnsureRendered();
+			if (JitterGrid > 1) source = RenderJittered(source);
 			ReSekaiFrameFormat format = sink.Format;
 			float dither = Quality.dither && format != ReSekaiFrameFormat.Rgba16 ? 1f / 255f : 0f;
 			ReSekaiRenderQuality.Configure(captureMaterial, source, Width, Height, player.FrontView.VisibleFade, dither, sink.TopRowFirst);
@@ -712,6 +777,14 @@ namespace ReSekai
 				Destroy(captureTarget);
 				captureTarget = null;
 			}
+			if (accumTarget != null)
+			{
+				accumTarget.Release();
+				Destroy(accumTarget);
+				accumTarget = null;
+			}
+			if (accumMaterial != null) Destroy(accumMaterial);
+			accumMaterial = null;
 			if (captureMaterial != null) Destroy(captureMaterial);
 			if (fallbackReadback != null) Destroy(fallbackReadback);
 			captureMaterial = null;
@@ -792,6 +865,8 @@ namespace ReSekai
 				bitsPerChannel = png && Quality.png16 ? 16 : 8,
 				quality = Quality.Summary(),
 				renderSize = new[] { Mathf.RoundToInt(Width * ReSekaiRenderQuality.EffectiveScale(Quality, Width, Height)) & ~1, Mathf.RoundToInt(Height * ReSekaiRenderQuality.EffectiveScale(Quality, Width, Height)) & ~1 },
+				rendersPerFrame = JitterGrid * JitterGrid,
+				superSample = ChosenSuperSample,
 				ffmpeg = $"ffmpeg -framerate {Fps} -i {frames}{audio} -c:v libx264 -crf 16 -pix_fmt yuv420p -shortest output.mp4"
 			};
 			File.WriteAllText(Path.Combine(directory, "render_meta.json"), JsonConvert.SerializeObject(meta, Formatting.Indented));

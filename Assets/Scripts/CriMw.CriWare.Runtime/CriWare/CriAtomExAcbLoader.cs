@@ -155,25 +155,25 @@ namespace CriWare
 			Dispose(disposing: false);
 		}
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern global::System.IntPtr criAtomExAcbLoader_Create([global::System.Runtime.InteropServices.InAttribute] ref LoaderConfig config);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomExAcbLoader_Destroy(global::System.IntPtr acb_loader);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern bool criAtomExAcbLoader_LoadAcbFileAsync(global::System.IntPtr acb_loader, global::System.IntPtr acb_binder, string acb_path, global::System.IntPtr awb_binder, string awb_path);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern bool criAtomExAcbLoader_LoadAcbDataAsync(global::System.IntPtr acb_loader, global::System.IntPtr acb_data, int acb_size, global::System.IntPtr awb_binder, string awb_path);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern Status criAtomExAcbLoader_GetStatus(global::System.IntPtr acb_loader);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern bool criAtomExAcbLoader_WaitForCompletion(global::System.IntPtr acb_loader);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern global::System.IntPtr criAtomExAcbLoader_MoveAcbHandle(global::System.IntPtr acb_loader);
 	}
 }

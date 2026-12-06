@@ -390,28 +390,28 @@ namespace CriWare
 			global::System.GC.SuppressFinalize(this);
 		}
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern global::System.IntPtr criAtomExTween_Create(ref Config config, global::System.IntPtr work, int work_size);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomExTween_Destroy(global::System.IntPtr tween);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern float criAtomExTween_GetValue(global::System.IntPtr tween);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomExTween_MoveTo(global::System.IntPtr tween, ushort time_ms, float value);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomExTween_MoveFrom(global::System.IntPtr tween, ushort time_ms, float value);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomExTween_Stop(global::System.IntPtr tween);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomExTween_Reset(global::System.IntPtr tween);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern bool criAtomExTween_IsActive(global::System.IntPtr tween);
 	}
 }

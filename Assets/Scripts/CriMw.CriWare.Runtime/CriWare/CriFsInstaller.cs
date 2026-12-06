@@ -131,25 +131,25 @@ namespace CriWare
 			Dispose(disposing: false);
 		}
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		internal static extern int criFsInstaller_ExecuteMain();
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern int criFsInstaller_Create(out global::System.IntPtr installer, CopyPolicy option);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern int criFsInstaller_Destroy(global::System.IntPtr installer);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern int criFsInstaller_Copy(global::System.IntPtr installer, global::System.IntPtr binder, string src_path, string dst_path, global::System.IntPtr buffer, long buffer_size);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern int criFsInstaller_Stop(global::System.IntPtr installer);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern int criFsInstaller_GetStatus(global::System.IntPtr installer, out Status status);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern int criFsInstaller_GetProgress(global::System.IntPtr installer, out float progress);
 	}
 }

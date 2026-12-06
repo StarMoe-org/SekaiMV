@@ -50,6 +50,9 @@ namespace ReSekai
 			new Info("VL", "SekaiVL", "VirtualLive", 8765, 0x39C5BB, "虚拟演唱会"),
 			new Info("CP", "SekaiCP", "CustomProfile", 8766, 0xA4A9FF, "自定义名片"),
 			new Info("MV", "SekaiMV", "MusicVideo", 8767, 0xF58CB9, "3D MV"),
+			new Info("ST", "SekaiST", "Story", 8768, 0xF2B45A, "剧情"),
+			new Info("SL", "SekaiSL", "SoloLive", 8769, 0x6CC9F5, "打歌"),
+			new Info("MS", "SekaiMS", "MySekai", 8770, 0x8FD46E, "自由建造"),
 		};
 
 		public static Info Find(string product)

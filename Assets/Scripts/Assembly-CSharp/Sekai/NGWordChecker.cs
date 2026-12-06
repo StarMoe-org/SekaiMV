@@ -22,6 +22,15 @@ namespace Sekai
 					return false;
 				}
 				bool isNg = false;
+				if (global::ReSekai.ReSekaiWeb.Active)
+				{
+					// ReSekai web: no worker threads on the page.
+					foreach (string ngWord in nGWordsArray)
+					{
+						if (str.Contains(ngWord)) return true;
+					}
+					return false;
+				}
 				global::System.Threading.Tasks.ParallelLoopResult parallelLoopResult = global::System.Threading.Tasks.Parallel.ForEach(nGWordsArray, (string ngWord, global::System.Threading.Tasks.ParallelLoopState state) =>
 				{
 					if (str.Contains(ngWord))

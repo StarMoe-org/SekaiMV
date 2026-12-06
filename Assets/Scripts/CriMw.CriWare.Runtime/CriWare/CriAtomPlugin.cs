@@ -189,7 +189,8 @@ namespace CriWare
 		public static void SetConfigAdditionalParameters_ANDROID(bool enable_sonicsync, int num_low_delay_memory_voices, int num_low_delay_streaming_voices, int sound_buffering_time, int sound_start_buffering_time, bool use_fast_mixer, bool use_aaudio, int stream_type)
 		{
 			CRIWAREB8664B63(enable_sonicsync, num_low_delay_memory_voices, num_low_delay_streaming_voices, sound_buffering_time, sound_start_buffering_time, use_fast_mixer, enable_sonicsync ? stream_type : 0);
-			if (use_fast_mixer)
+			// ReSekai: this code came from the Android build and runs elsewhere too (WebGL); the Java part only works on Android.
+			if (use_fast_mixer && global::UnityEngine.Application.platform == global::UnityEngine.RuntimePlatform.Android)
 			{
 				using (global::UnityEngine.AndroidJavaClass androidJavaClass = new global::UnityEngine.AndroidJavaClass("com.unity3d.player.UnityPlayer"))
 				{
@@ -416,94 +417,94 @@ namespace CriWare
 			return temporalStorage;
 		}
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void CRIWARE893F494B(int max_virtual_voices, int max_voice_limit_groups, int max_categories, byte max_aisacs, byte max_bus_sends, int max_sequence_events_per_frame, int max_beatsync_callbacks_per_frame, int max_cuelink_callbacks_per_frame, int num_standard_memory_voices, int num_standard_streaming_voices, int num_hca_mx_memory_voices, int num_hca_mx_streaming_voices, int output_sampling_rate, int num_asr_output_channels, CriAtom.SpeakerMapping speakerMapping, bool uses_in_game_preview, float server_frequency, int max_parameter_blocks, int categories_per_playback, int max_faders, int num_buses, float max_pitch, CriAtomEx.SoundRendererType sound_renderer_type, bool enable_sonicsync_for_common);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void CRIWAREA1992BC3(uint max_preivew_objects, uint communication_buffer_size, int playback_position_update_interval);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void CRIWARE7402012B(bool enable_user_pcm_out_mode);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void CRIWARE88F0008E(long buffering_time_pc, bool use_microsoft_spatial_sound);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void CRIWAREC2F00A9B(int output, int pulse_latency_usec);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void CRIWAREA69F40B7(bool enable_sonicsync, uint buffering_time_ios, bool override_ipod_music_ios);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void CRIWAREB8664B63(bool enable_sonicsync, int num_low_delay_memory_voices, int num_low_delay_streaming_voices, int sound_buffering_time, int sound_start_buffering_time, bool apply_hw_property, int stream_type);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void CRIWAREB09AD891(global::System.IntPtr android_context);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void CRIWAREF27CB8CB(bool flag);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void CRIWARE2EA3E3EA();
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		public static extern bool CRIWARE5DA58264();
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void CRIWARE350A7D20();
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void CRIWAREF96375A3(bool pause);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		public static extern uint CRIWAREC8EE65D6();
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		public static extern void CRIWAREDFACE175(int code);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		public static extern void CRIWAREB2032086(global::System.IntPtr cbfunc, string separator_string);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		public static extern void CRIWARE652F4785(global::System.IntPtr cbfunc);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void CRIWARE6376514D();
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		public static extern void CRIWARE8BB08498(global::System.IntPtr cbfunc);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void CRIWARE1982DA00();
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		public static extern void CRIWARED35B0F10(global::System.IntPtr cbfunc);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void CRIWAREB9EDC2C9();
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void CRIWARE03B9E389(int sampling_rate_for_memory, int sampling_rate_for_streaming);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		public static extern void CRIWARE3D80594E();
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		public static extern void CRIWARE86FB4BFD();
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		public static extern void CRIWARE7460322F(global::System.IntPtr acb_hn, CallbackFromNativeDelegate func, global::System.IntPtr obj);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		public static extern ushort CRIWARECC7FD29F(int id);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern bool CRIWARE1EE000FF();
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern int CRIWAREB6760528();
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern int CRIWAREB92B9B3C();
 
 		static CriAtomPlugin()

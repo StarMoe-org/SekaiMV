@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Threading;
@@ -194,7 +193,7 @@ namespace ReSekai
 	/// <summary>Streams raw frames into ffmpeg and muxes the captured audio in the same run.</summary>
 	public sealed class ReSekaiFfmpegSink : ReSekaiFrameSink
 	{
-		private readonly Process process;
+		private readonly ReSekaiChildProcess process;
 		private readonly string path;
 		private readonly StringBuilder log = new StringBuilder();
 		private readonly ReSekaiFrameFormat format;
@@ -240,35 +239,36 @@ namespace ReSekai
 				encoder = $"-c:v libx264 -preset {preset} -crf {options.Crf} ";
 			}
 			string comment = string.IsNullOrEmpty(options.Comment) ? string.Empty : $"-metadata comment=\"{options.Comment.Replace("\"", "'")}\" ";
-			process = new Process
-			{
-				StartInfo = new ProcessStartInfo
-				{
-					FileName = ffmpeg,
-					Arguments = "-y -hide_banner -loglevel warning " + input + audioIn + audioOut + convert + encoder + $"-pix_fmt {pixFmt} " +
-						tags + comment + "-movflags +faststart " + $"\"{path}\"",
-					UseShellExecute = false,
-					CreateNoWindow = true,
-					RedirectStandardInput = true,
-					RedirectStandardError = true
-				}
-			};
-			process.ErrorDataReceived += (_, e) =>
-			{
-				if (e.Data == null) return;
-				lock (log)
-				{
-					if (log.Length < 4000) log.AppendLine(e.Data);
-				}
-			};
-			process.Start();
-			process.BeginErrorReadLine();
+			process = ReSekaiChildProcess.Start(ffmpeg, "-y -hide_banner -loglevel warning " + input + audioIn + audioOut + convert + encoder +
+				$"-pix_fmt {pixFmt} " + tags + comment + "-movflags +faststart " + $"\"{path}\"", true, false, true);
+			new Thread(ReadLog) { IsBackground = true, Name = "ReSekaiFfmpegLog" }.Start();
 			StartWorkers(1, "ReSekaiFfmpegWriter", Loop);
+		}
+
+		private void ReadLog()
+		{
+			try
+			{
+				using (var reader = new StreamReader(process.StandardError))
+				{
+					string line;
+					while ((line = reader.ReadLine()) != null)
+					{
+						lock (log)
+						{
+							if (log.Length < 4000) log.AppendLine(line);
+						}
+					}
+				}
+			}
+			catch (Exception ex) when (ex is IOException || ex is ObjectDisposedException)
+			{
+			}
 		}
 
 		private void Loop()
 		{
-			Stream input = process.StandardInput.BaseStream;
+			Stream input = process.StandardInput;
 			try
 			{
 				foreach (Frame frame in Queue.GetConsumingEnumerable())
@@ -284,7 +284,7 @@ namespace ReSekai
 				Error = "ffmpeg 中途退出：" + LogTail();
 				return;
 			}
-			process.WaitForExit();
+			process.WaitForExit(-1);
 			if (process.ExitCode != 0) Error = $"ffmpeg 退出码 {process.ExitCode}：" + LogTail();
 		}
 
@@ -304,21 +304,7 @@ namespace ReSekai
 		public void Kill()
 		{
 			aborted = true;
-			try
-			{
-				if (process.HasExited) return;
-				if (Application.platform == RuntimePlatform.WindowsPlayer || Application.platform == RuntimePlatform.WindowsEditor)
-				{
-					using (var taskkill = Process.Start(new ProcessStartInfo("taskkill", $"/PID {process.Id} /T /F") { UseShellExecute = false, CreateNoWindow = true }))
-					{
-						taskkill?.WaitForExit(5000);
-					}
-				}
-				if (!process.HasExited) process.Kill();
-			}
-			catch (Exception ex) when (ex is InvalidOperationException || ex is System.ComponentModel.Win32Exception)
-			{
-			}
+			process.Kill();
 		}
 
 		public override void Dispose()
@@ -326,11 +312,7 @@ namespace ReSekai
 			// Ending the input lets ffmpeg finish the file by itself; killing it is the last resort.
 			aborted = true;
 			CompleteAdding();
-			try
-			{
-				if (!IsFinished && !process.WaitForExit(8000)) Kill();
-			}
-			catch (InvalidOperationException) { }
+			if (!IsFinished && !process.WaitForExit(8000)) Kill();
 			base.Dispose();
 			process.Dispose();
 		}
@@ -344,10 +326,9 @@ namespace ReSekai
 		{
 			try
 			{
-				using (var p = new Process { StartInfo = new ProcessStartInfo { FileName = exe, Arguments = arguments, UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true } })
+				using (var p = ReSekaiChildProcess.Start(exe, arguments, false, false, true))
 				{
-					p.Start();
-					string errors = p.StandardError.ReadToEnd();
+					string errors = new StreamReader(p.StandardError).ReadToEnd();
 					if (!p.WaitForExit(20000))
 					{
 						p.Kill();
@@ -376,10 +357,9 @@ namespace ReSekai
 				if (exe == null) return false;
 				try
 				{
-					using (var p = new Process { StartInfo = new ProcessStartInfo { FileName = exe, Arguments = "-hide_banner -encoders", UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true } })
+					using (var p = ReSekaiChildProcess.Start(exe, "-hide_banner -encoders", false, true, false))
 					{
-						p.Start();
-						encoderList = p.StandardOutput.ReadToEnd();
+						encoderList = new StreamReader(p.StandardOutput).ReadToEnd();
 						p.WaitForExit(5000);
 					}
 				}

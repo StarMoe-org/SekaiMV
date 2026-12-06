@@ -61,24 +61,24 @@ public class CriHcaDecoder
 		}
 	}
 
-	[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+	[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 	private static extern void criHcaDecoderUnity_Initialize();
 
-	[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+	[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 	private static extern void criHcaDecoderUnity_Finalize();
 
-	[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+	[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 	private static extern global::System.IntPtr criHcaDecoderUnity_Create(int maxChannels);
 
-	[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+	[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 	private static extern void criHcaDecoderUnity_Destroy(global::System.IntPtr handle);
 
-	[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+	[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 	private static extern void criHcaDecoderUnity_Reset(global::System.IntPtr handle, int numChannels, int samplingRate, int voiceBitrate);
 
-	[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+	[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 	private static extern void criHcaDecoderUnity_DecodeHcaToPcm(global::System.IntPtr handle, global::System.IntPtr data, int dataOffset, int dataLength, global::System.IntPtr output, ref int processedDataLength, ref int outputSampleCount);
 
-	[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+	[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 	private static extern void criHcaDecoderUnity_DecodeHcaToInterleavedPcm(global::System.IntPtr handle, global::System.IntPtr data, int dataOffset, int dataLength, global::System.IntPtr output, ref int processedDataLength, ref int outputSampleCount);
 }

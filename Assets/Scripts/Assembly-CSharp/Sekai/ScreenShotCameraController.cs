@@ -505,6 +505,13 @@ namespace Sekai
 		{
 			_endFrameRendering = false;
 			global::UnityEngine.Rendering.RenderPipelineManager.endFrameRendering += OnEndFrameRendering;
+			if (global::ReSekai.ReSekaiWeb.Active)
+			{
+				// ReSekai web: no thread pool on the page, wait frame by frame.
+				await global::Cysharp.Threading.Tasks.UniTask.WaitUntil(() => _endFrameRendering || ct.IsCancellationRequested);
+				global::UnityEngine.Rendering.RenderPipelineManager.endFrameRendering -= OnEndFrameRendering;
+				return _endFrameRendering;
+			}
 			await global::Cysharp.Threading.Tasks.UniTask.SwitchToThreadPool();
 			bool result;
 			while (true)

@@ -54,6 +54,8 @@ namespace ReSekai
 		/// <summary>Checks when the user leaves it on and the last answer is a day old.</summary>
 		public static void CheckIfDue()
 		{
+			// The page is always the published version.
+			if (ReSekaiWeb.Active) return;
 			long.TryParse(PlayerPrefs.GetString(PrefChecked, "0"), out long last);
 			if (Auto && Current == State.Idle && DateTimeOffset.UtcNow.ToUnixTimeSeconds() - last >= DaySeconds) Check().Forget();
 		}

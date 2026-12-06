@@ -96,15 +96,38 @@ namespace ReSekai
 			GUI.skin = savedSkin;
 		}
 
+		/// <summary>The interface sizes offered on the settings page.</summary>
+		public static readonly string[] SizeNames = { "小", "标准", "大" };
+		private static readonly float[] SizeFactors = { 0.85f, 1f, 1.15f };
+		private const string SizePref = "RESEKAI_UI_SIZE";
+		private static int sizeIndex = -1;
+
+		/// <summary>Index into <see cref="SizeNames"/>; applies from the next frame.</summary>
+		public static int SizeIndex
+		{
+			get
+			{
+				if (sizeIndex < 0) sizeIndex = Mathf.Clamp(PlayerPrefs.GetInt(SizePref, 1), 0, SizeFactors.Length - 1);
+				return sizeIndex;
+			}
+			set
+			{
+				sizeIndex = Mathf.Clamp(value, 0, SizeFactors.Length - 1);
+				PlayerPrefs.SetInt(SizePref, sizeIndex);
+				PlayerPrefs.Save();
+			}
+		}
+
 		private static float ComputeScale()
 		{
 			float scale = Screen.height / ReferenceHeight;
 			if (Application.isMobilePlatform && Screen.dpi > 1f)
 			{
-				// 36 units tall buttons come out at about 7 mm.
-				scale = Mathf.Max(scale, Screen.dpi / 130f);
+				// 36 units tall buttons come out at about 6 mm.
+				scale = Mathf.Max(scale, Screen.dpi / 155f);
 			}
-			return Mathf.Clamp(scale, 0.75f, Mathf.Max(1f, Screen.height / MinVirtualHeight));
+			float factor = SizeFactors[SizeIndex];
+			return Mathf.Clamp(scale * factor, 0.75f * factor, Mathf.Max(1f, Screen.height / MinVirtualHeight));
 		}
 
 		public static Vector2 ScreenToGui(Vector2 screenPoint)
@@ -124,12 +147,14 @@ namespace ReSekai
 			if (skin != null && fonts[0] != null) return;
 			skin = Object.Instantiate(GUI.skin);
 			skin.hideFlags = HideFlags.HideAndDontSave;
-			fonts[(int)ReSekaiFont.Ui] = Font.CreateDynamicFontFromOSFont(new[]
+			fonts[(int)ReSekaiFont.Display] = LoadFont("resekai/SpaceGrotesk-Bold");
+			// The page has no system fonts: its CJK font arrives as a bundle, until then the Latin one stands in.
+			fonts[(int)ReSekaiFont.Ui] = ReSekaiWeb.Active ? ReSekaiWeb.UiFont ?? fonts[(int)ReSekaiFont.Display] : Font.CreateDynamicFontFromOSFont(new[]
 			{
 				"Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans SC", "PingFang SC",
 				"Droid Sans Fallback", "sans-serif", "Arial"
 			}, 15);
-			fonts[(int)ReSekaiFont.Display] = LoadFont("resekai/SpaceGrotesk-Bold");
+			if (ReSekaiWeb.Active && ReSekaiWeb.UiFont == null) ReSekaiWeb.FontLoaded += ResetSkin;
 			fonts[(int)ReSekaiFont.Mono] = LoadFont("resekai/JetBrainsMono-Medium");
 			skin.font = fonts[0];
 
@@ -144,6 +169,16 @@ namespace ReSekai
 			EnsureKit();
 		}
 
+		/// <summary>Builds the skin and the cached styles again (the page's font has arrived).</summary>
+		private static void ResetSkin()
+		{
+			ReSekaiWeb.FontLoaded -= ResetSkin;
+			if (skin != null) Object.Destroy(skin);
+			skin = null;
+			fonts[0] = null;
+			ResetKitStyles();
+		}
+
 		private static Font LoadFont(string resource)
 		{
 			Font font = Resources.Load<Font>(resource);
@@ -152,28 +187,78 @@ namespace ReSekai
 			return fonts[0];
 		}
 
-		/// <summary>Scroll view for touch: dragging anywhere inside scrolls (with inertia), tapping still reaches the buttons.</summary>
+		/// <summary>Finger movement (GUI units) before a touch counts as scrolling or as sliding sideways.</summary>
+		private const float ScrollSlop = 8f;
+
+		/// <summary>The finger a scroll area has taken: it scrolls that area until lifted, wherever it goes.</summary>
+		private static int scrollFinger = -1, scrollOwner;
+
+		/// <summary>A finger that went down inside a scroll area and has not yet moved far enough to say what it is doing.</summary>
+		private static int pendingFinger = -1, pendingOwner;
+		private static Vector2 pendingStart;
+
+		/// <summary>
+		/// Scroll view for touch, with inertia. A finger that goes down inside and first moves up or down scrolls it, and
+		/// keeps scrolling it outside the view until lifted (the press under it is let go). One that first moves sideways
+		/// is left to a slider or bar under it, and one that went down outside (on the play bar, say) is never taken.
+		/// Taps still reach the buttons.
+		/// </summary>
 		public static Vector2 DragScroll(int id, Rect viewport, Vector2 scroll)
 		{
-			Event e = Event.current;
-			if (Input.touchCount == 1)
+			if (Event.current.type == EventType.Repaint)
 			{
-				Touch t = Input.GetTouch(0);
-				Vector2 start = ScreenToGui(t.position);
-				if (e.type == EventType.Repaint && viewport.Contains(start) && t.phase == TouchPhase.Moved)
+				if (Input.touchCount != 1)
 				{
-					float delta = t.deltaPosition.y / Scale;
-					scroll.y += delta;
-					float dt = Mathf.Max(0.001f, t.deltaTime);
-					scrollVelocity[id] = new Vector2(0f, delta / dt);
-					// A moving finger is scrolling, not pressing.
-					if (Mathf.Abs(delta) > 1.5f) GUIUtility.hotControl = 0;
+					// No finger, or a second one: whatever was held is let go.
+					scrollFinger = pendingFinger = -1;
 				}
-			}
-			else if (e.type == EventType.Repaint && scrollVelocity.TryGetValue(id, out Vector2 v) && Mathf.Abs(v.y) > 5f)
-			{
-				scroll.y += v.y * Time.unscaledDeltaTime;
-				scrollVelocity[id] = v * Mathf.Exp(-5f * Time.unscaledDeltaTime);
+				else
+				{
+					Touch t = Input.GetTouch(0);
+					Vector2 at = ScreenToGui(t.position);
+					bool lifted = t.phase == TouchPhase.Ended || t.phase == TouchPhase.Canceled;
+					if (t.phase == TouchPhase.Began && scrollFinger < 0 && viewport.Contains(at))
+					{
+						pendingFinger = t.fingerId;
+						pendingOwner = id;
+						pendingStart = at;
+						scrollVelocity[id] = Vector2.zero;
+					}
+					if (pendingFinger == t.fingerId && pendingOwner == id && !lifted)
+					{
+						Vector2 moved = at - pendingStart;
+						if (Mathf.Abs(moved.y) > ScrollSlop && Mathf.Abs(moved.y) > Mathf.Abs(moved.x))
+						{
+							pendingFinger = -1;
+							scrollFinger = t.fingerId;
+							scrollOwner = id;
+							// The content catches up with the finger, and the button under it is no longer pressed.
+							scroll.y -= moved.y;
+							GUIUtility.hotControl = 0;
+						}
+						else if (Mathf.Abs(moved.x) > ScrollSlop)
+						{
+							pendingFinger = -1;
+						}
+					}
+					else if (scrollFinger == t.fingerId && scrollOwner == id && t.phase == TouchPhase.Moved)
+					{
+						float delta = t.deltaPosition.y / Scale;
+						scroll.y += delta;
+						scrollVelocity[id] = new Vector2(0f, delta / Mathf.Max(0.001f, t.deltaTime));
+					}
+					if (lifted)
+					{
+						if (scrollFinger == t.fingerId) scrollFinger = -1;
+						if (pendingFinger == t.fingerId) pendingFinger = -1;
+					}
+				}
+				bool held = scrollFinger >= 0 && scrollOwner == id;
+				if (!held && scrollVelocity.TryGetValue(id, out Vector2 v) && Mathf.Abs(v.y) > 5f)
+				{
+					scroll.y += v.y * Time.unscaledDeltaTime;
+					scrollVelocity[id] = v * Mathf.Exp(-5f * Time.unscaledDeltaTime);
+				}
 			}
 			scroll.y = Mathf.Max(0f, scroll.y);
 			return scroll;

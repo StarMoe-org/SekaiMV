@@ -94,6 +94,11 @@ namespace ReSekai
 				return false;
 			}
 			token = !string.IsNullOrEmpty(givenToken) ? givenToken : SavedToken();
+			if (ReSekaiWeb.Active)
+			{
+				LastError = "网页版不能开远程控制";
+				return false;
+			}
 			try
 			{
 				var l = new TcpListener(lan ? IPAddress.Any : IPAddress.Loopback, port);

@@ -108,7 +108,7 @@ namespace Sekai
 			if (global::UnityEngine.SystemInfo.supportsAsyncGPUReadback)
 			{
 				global::UnityEngine.Rendering.AsyncGPUReadbackRequest request = global::UnityEngine.Rendering.AsyncGPUReadback.Request(renderTexture);
-				await global::Cysharp.Threading.Tasks.UniTask.SwitchToThreadPool();
+				if (!global::ReSekai.ReSekaiWeb.Active) await global::Cysharp.Threading.Tasks.UniTask.SwitchToThreadPool(); // ReSekai web: no thread pool on the page
 				await global::Cysharp.Threading.Tasks.UniTask.WaitUntil(() => request.done, global::Cysharp.Threading.Tasks.PlayerLoopTiming.Update, ct);
 				await global::Cysharp.Threading.Tasks.UniTask.SwitchToMainThread();
 				if (!request.hasError)
@@ -135,7 +135,7 @@ namespace Sekai
 			if (global::UnityEngine.SystemInfo.supportsAsyncGPUReadback)
 			{
 				global::UnityEngine.Rendering.AsyncGPUReadbackRequest request = global::UnityEngine.Rendering.AsyncGPUReadback.Request(renderTexture);
-				await global::Cysharp.Threading.Tasks.UniTask.SwitchToThreadPool();
+				if (!global::ReSekai.ReSekaiWeb.Active) await global::Cysharp.Threading.Tasks.UniTask.SwitchToThreadPool(); // ReSekai web: no thread pool on the page
 				await global::Cysharp.Threading.Tasks.UniTask.WaitUntil(() => request.done, global::Cysharp.Threading.Tasks.PlayerLoopTiming.Update, ct);
 				await global::Cysharp.Threading.Tasks.UniTask.SwitchToMainThread();
 				if (!request.hasError)
@@ -155,7 +155,7 @@ namespace Sekai
 
 		public static async global::Cysharp.Threading.Tasks.UniTask<byte[]> EncodeToPNGAsync(byte[] bytes, uint width, uint height)
 		{
-			await global::Cysharp.Threading.Tasks.UniTask.SwitchToThreadPool();
+			if (!global::ReSekai.ReSekaiWeb.Active) await global::Cysharp.Threading.Tasks.UniTask.SwitchToThreadPool(); // ReSekai web: no thread pool on the page
 			byte[] encodeBytes = global::UnityEngine.ImageConversion.EncodeArrayToPNG(bytes, global::UnityEngine.Experimental.Rendering.GraphicsFormatUtility.GetGraphicsFormat(global::UnityEngine.TextureFormat.RGBA32, false), width, height);
 			await global::Cysharp.Threading.Tasks.UniTask.SwitchToMainThread();
 			return encodeBytes;
@@ -165,7 +165,7 @@ namespace Sekai
 		{
 			if (runOnThreadPool)
 			{
-				await global::Cysharp.Threading.Tasks.UniTask.SwitchToThreadPool();
+				if (!global::ReSekai.ReSekaiWeb.Active) await global::Cysharp.Threading.Tasks.UniTask.SwitchToThreadPool(); // ReSekai web: no thread pool on the page
 			}
 			global::Unity.Collections.NativeArray<byte> nativeArray;
 			object obj;

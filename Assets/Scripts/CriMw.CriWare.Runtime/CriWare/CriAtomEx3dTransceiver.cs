@@ -707,67 +707,67 @@ namespace CriWare
 
 		internal static class UnsafeNativeMethods
 		{
-			[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+			[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 			internal static extern global::System.IntPtr criAtomEx3dTransceiver_Create(ref Config config, global::System.IntPtr work, int work_size);
 
-			[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+			[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 			internal static extern void criAtomEx3dTransceiver_Destroy(global::System.IntPtr ex_3d_transceiver);
 
-			[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+			[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 			internal static extern void criAtomEx3dTransceiver_Update(global::System.IntPtr ex_3d_transceiver);
 
-			[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+			[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 			internal static extern void criAtomEx3dTransceiver_SetInputPosition(global::System.IntPtr ex_3d_transceiver, ref CriAtomEx.NativeVector position);
 
-			[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+			[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 			internal static extern void criAtomEx3dTransceiver_SetOutputPosition(global::System.IntPtr ex_3d_transceiver, ref CriAtomEx.NativeVector position);
 
-			[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+			[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 			internal static extern void criAtomEx3dTransceiver_SetInputOrientation(global::System.IntPtr ex_3d_transceiver, ref CriAtomEx.NativeVector front, ref CriAtomEx.NativeVector top);
 
-			[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+			[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 			internal static extern void criAtomEx3dTransceiver_SetOutputOrientation(global::System.IntPtr ex_3d_transceiver, ref CriAtomEx.NativeVector front, ref CriAtomEx.NativeVector top);
 
-			[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+			[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 			internal static extern void criAtomEx3dTransceiver_SetOutputConeParameter(global::System.IntPtr ex_3d_transceiver, float inside_angle, float outside_angle, float outside_volume);
 
-			[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+			[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 			internal static extern void criAtomEx3dTransceiver_SetOutputMinMaxAttenuationDistance(global::System.IntPtr ex_3d_transceiver, float min_attenuation_distance, float max_attenuation_distance);
 
-			[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+			[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 			internal static extern void criAtomEx3dTransceiver_SetOutputInteriorPanField(global::System.IntPtr ex_3d_transceiver, float transceiver_radius, float interior_distance);
 
-			[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+			[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 			internal static extern void criAtomEx3dTransceiver_SetInputCrossFadeField(global::System.IntPtr ex_3d_transceiver, float direct_audio_radius, float crossfade_distance);
 
-			[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+			[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 			internal static extern void criAtomEx3dTransceiver_SetOutputVolume(global::System.IntPtr ex_3d_transceiver, float volume);
 
-			[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+			[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 			internal static extern void criAtomEx3dTransceiver_AttachAisac(global::System.IntPtr ex_3d_transceiver, string global_aisac_name);
 
-			[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+			[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 			internal static extern void criAtomEx3dTransceiver_DetachAisac(global::System.IntPtr ex_3d_transceiver, string global_aisac_name);
 
-			[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+			[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 			internal static extern void criAtomEx3dTransceiver_SetMaxAngleAisacDelta(global::System.IntPtr ex_3d_transceiver, float max_delta);
 
-			[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+			[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 			internal static extern void criAtomEx3dTransceiver_SetDistanceAisacControlId(global::System.IntPtr ex_3d_transceiver, ushort aisac_control_id);
 
-			[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+			[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 			internal static extern void criAtomEx3dTransceiver_SetListenerBasedAzimuthAngleAisacControlId(global::System.IntPtr ex_3d_transceiver, ushort aisac_control_id);
 
-			[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+			[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 			internal static extern void criAtomEx3dTransceiver_SetListenerBasedElevationAngleAisacControlId(global::System.IntPtr ex_3d_transceiver, ushort aisac_control_id);
 
-			[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+			[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 			internal static extern void criAtomEx3dTransceiver_SetTransceiverOutputBasedAzimuthAngleAisacControlId(global::System.IntPtr ex_3d_transceiver, ushort aisac_control_id);
 
-			[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+			[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 			internal static extern void criAtomEx3dTransceiver_SetTransceiverOutputBasedElevationAngleAisacControlId(global::System.IntPtr ex_3d_transceiver, ushort aisac_control_id);
 
-			[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+			[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 			internal static extern void criAtomEx3dTransceiver_Set3dRegionHn(global::System.IntPtr ex_3d_transceiver, global::System.IntPtr ex_3d_region);
 		}
 

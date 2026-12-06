@@ -64,6 +64,12 @@ namespace ReSekai
 
 		// ------------------------------------------------------------------ setup
 
+		private static void ResetKitStyles()
+		{
+			textStyles.Clear();
+			fieldStyles.Clear();
+		}
+
 		/// <summary>Called by EnsureSkin once the skin and its fonts exist.</summary>
 		private static void EnsureKit()
 		{

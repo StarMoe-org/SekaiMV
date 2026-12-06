@@ -63,7 +63,7 @@ namespace CriWare
 			return num == 1;
 		}
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern int criAtomExAcb_GetAcbInfo(global::System.IntPtr acbHn, out AcbInfoForMarshaling acbInfo);
 	}
 }

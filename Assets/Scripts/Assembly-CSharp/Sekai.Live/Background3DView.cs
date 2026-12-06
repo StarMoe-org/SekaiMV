@@ -310,7 +310,9 @@ namespace Sekai.Live
 			if (_isCutInSupported)
 			{
 				_cutInDirector.time = time;
-				_cutInDirector.Resume();
+				// ReSekai: started again when it had run to its end and stopped (see TimelineNode.OnResume).
+				if (_cutInDirector.playableGraph.IsValid()) _cutInDirector.Resume();
+				else if (time < _cutInDirector.duration) _cutInDirector.Play();
 			}
 			_mainBgPlayer.Resume(time);
 			foreach (Background3DPlayer cutinBgPlayer in _cutinBgPlayers)

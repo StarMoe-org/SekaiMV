@@ -1661,76 +1661,76 @@ namespace CriWare
 			Dispose(disposing: false);
 		}
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern global::System.IntPtr criAtomExAcb_LoadAcbFile(global::System.IntPtr acb_binder, string acb_path, global::System.IntPtr awb_binder, string awb_path, global::System.IntPtr work, int work_size);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern global::System.IntPtr criAtomExAcb_LoadAcbData(global::System.IntPtr acb_data, int acb_data_size, global::System.IntPtr awb_binder, string awb_path, global::System.IntPtr work, int work_size);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomExAcb_Release(global::System.IntPtr acb_hn);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern int criAtomExAcb_GetNumCues(global::System.IntPtr acb_hn);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern bool criAtomExAcb_ExistsId(global::System.IntPtr acb_hn, int id);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern bool criAtomExAcb_ExistsName(global::System.IntPtr acb_hn, string name);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern int criAtomExAcb_GetNumUsableAisacControlsById(global::System.IntPtr acb_hn, int id);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern int criAtomExAcb_GetNumUsableAisacControlsByName(global::System.IntPtr acb_hn, string name);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern bool criAtomExAcb_GetUsableAisacControlById(global::System.IntPtr acb_hn, int id, ushort index, global::System.IntPtr info);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern bool criAtomExAcb_GetUsableAisacControlByName(global::System.IntPtr acb_hn, string name, ushort index, global::System.IntPtr info);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern bool criAtomExAcb_GetWaveformInfoById(global::System.IntPtr acb_hn, int id, global::System.IntPtr waveform_info);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern bool criAtomExAcb_GetWaveformInfoByName(global::System.IntPtr acb_hn, string name, global::System.IntPtr waveform_info);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern bool criAtomExAcb_GetCueInfoByName(global::System.IntPtr acb_hn, string name, global::System.IntPtr info);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern bool criAtomExAcb_GetCueInfoById(global::System.IntPtr acb_hn, int id, global::System.IntPtr info);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern bool criAtomExAcb_GetCueInfoByIndex(global::System.IntPtr acb_hn, int index, global::System.IntPtr info);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern int criAtomExAcb_GetNumCuePlayingCountByName(global::System.IntPtr acb_hn, string name);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern int criAtomExAcb_GetNumCuePlayingCountById(global::System.IntPtr acb_hn, int id);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern int criAtomExAcb_GetBlockIndexById(global::System.IntPtr acb_hn, int id, string block_name);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern int criAtomExAcb_GetBlockIndexByName(global::System.IntPtr acb_hn, string name, string block_name);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomExAcb_ResetCueTypeStateByName(global::System.IntPtr acb_hn, string name);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomExAcb_ResetCueTypeStateById(global::System.IntPtr acb_hn, int id);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomExAcb_AttachAwbFile(global::System.IntPtr acb_hn, global::System.IntPtr awb_binder, string awb_path, string awb_name, global::System.IntPtr work, int work_size);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomExAcb_DetachAwbFile(global::System.IntPtr acb_hn, string awb_name);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern bool criAtomExAcb_IsReadyToRelease(global::System.IntPtr acb_hn);
 	}
 }

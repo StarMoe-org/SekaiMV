@@ -4602,6 +4602,11 @@ namespace CriWare
 
 			public float coneOutsideAngle;
 
+#if UNITY_WEBGL && !UNITY_EDITOR
+			// ReSekai web: the WebGL CRI library (SekaiGacha's LE 2.45) has this field; its CuePos3dInfo is 4 bytes longer.
+			public float coneOutsideVolume;
+#endif
+
 			public float minAttenuationDistance;
 
 			public float maxAttenuationDistance;
@@ -4626,8 +4631,15 @@ namespace CriWare
 
 			public CuePos3dInfo(byte[] data, int startIndex)
 			{
+#if UNITY_WEBGL && !UNITY_EDITOR
 				coneInsideAngle = global::System.BitConverter.ToSingle(data, startIndex);
 				coneOutsideAngle = global::System.BitConverter.ToSingle(data, startIndex + 4);
+				coneOutsideVolume = global::System.BitConverter.ToSingle(data, startIndex + 8);
+				startIndex += 4;
+#else
+				coneInsideAngle = global::System.BitConverter.ToSingle(data, startIndex);
+				coneOutsideAngle = global::System.BitConverter.ToSingle(data, startIndex + 4);
+#endif
 				minAttenuationDistance = global::System.BitConverter.ToSingle(data, startIndex + 8);
 				maxAttenuationDistance = global::System.BitConverter.ToSingle(data, startIndex + 12);
 				sourceRadius = global::System.BitConverter.ToSingle(data, startIndex + 16);
@@ -4744,6 +4756,12 @@ namespace CriWare
 
 			public SilentMode silentMode;
 
+#if UNITY_WEBGL && !UNITY_EDITOR
+			public float pitch;
+
+			public ushort selectorIndex;
+#endif
+
 			public CueInfo(byte[] data, int startIndex)
 			{
 				this = default;
@@ -4785,9 +4803,17 @@ namespace CriWare
 					CuePos3dInfo cuePos3dInfo = default;
 					pos3dInfo = new CuePos3dInfo(data, startIndex + 72);
 					GameVariableInfo gameVariableInfo = default;
+#if UNITY_WEBGL && !UNITY_EDITOR
+					this.gameVariableInfo = new GameVariableInfo(data, startIndex + 144);
+					volume = global::System.BitConverter.ToSingle(data, startIndex + 156);
+					startIndex2 = startIndex + 160;
+					pitch = global::System.BitConverter.ToSingle(data, startIndex + 164);
+					selectorIndex = global::System.BitConverter.ToUInt16(data, startIndex + 168);
+#else
 					this.gameVariableInfo = new GameVariableInfo(data, startIndex + 140);
 					volume = global::System.BitConverter.ToSingle(data, startIndex + 152);
 					startIndex2 = startIndex + 156;
+#endif
 				}
 				else
 				{
@@ -5207,94 +5233,94 @@ namespace CriWare
 			criAtomEx_EnableBusSendOffsetWhenLevelNotExist(enable);
 		}
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern bool criAtomEx_RegisterAcfFile(global::System.IntPtr binder, string path, global::System.IntPtr work, int workSize);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern bool criAtomEx_RegisterAcfData(global::System.IntPtr acfData, int acfDataSize, global::System.IntPtr work, int workSize);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern bool criAtomEx_RegisterAcfData(byte[] acfData, int acfDataSize, global::System.IntPtr work, int workSize);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomEx_UnregisterAcf();
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomEx_AttachDspBusSetting(string settingName, global::System.IntPtr work, int workSize);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomEx_DetachDspBusSetting();
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomEx_ApplyDspBusSnapshot(string snapshot_name, int time_ms);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern global::System.IntPtr criAtomEx_GetAppliedDspBusSnapshotName();
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern int criAtomEx_GetNumGameVariables();
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern bool criAtomEx_GetGameVariableInfo(ushort index, global::System.IntPtr game_variable_info);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern float criAtomEx_GetGameVariableById(uint game_variable_id);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern float criAtomEx_GetGameVariableByName(string game_variable_name);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomEx_SetGameVariableById(uint game_variable_id, float game_variable_value);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomEx_SetGameVariableByName(string game_variable_name, float game_variable_value);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomEx_SetRandomSeed(uint seed);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomEx_PauseTimer(bool sw);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomEx_Lock();
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomEx_Unlock();
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtom_ResetPerformanceMonitor();
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtom_GetPerformanceInfo(out PerformanceInfo info);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomExAcf_SetGlobalLabelToSelectorByIndex(ushort selector_index, ushort label_index);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomExAcf_SetGlobalLabelToSelectorByName(string selector_name, string label_name);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomEx_SetSpeakerAngleArray(SpeakerSystem speaker_system, ref SpeakerAngles6ch angle_array);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomEx_SetSpeakerAngleArray(SpeakerSystem speaker_system, ref SpeakerAngles8ch angle_array);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomEx_SetVirtualSpeakerAngleArray(SpeakerSystem speaker_system, ref SpeakerAngles6ch angle_array);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomEx_SetVirtualSpeakerAngleArray(SpeakerSystem speaker_system, ref SpeakerAngles8ch angle_array);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomEx_ControlVirtualSpeakerSetting(bool sw);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomEx_EnableBusSendOffsetWhenLevelNotExist(bool enable);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		public static extern void criAtom_EnableSlLatencyCheck_ANDROID(bool sw);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		public static extern int criAtom_GetSlBufferConsumptionLatency_ANDROID();
 
 		static CriAtomEx()

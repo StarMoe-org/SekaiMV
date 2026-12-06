@@ -45,6 +45,7 @@ TextureImporter:
     - serializedVersion: 2
       name: "tex_lock_light"
       rect:
+        serializedVersion: 2
         x: 128
         y: 384
         width: 128
@@ -67,6 +68,7 @@ TextureImporter:
     - serializedVersion: 2
       name: "tex_area_botton_mask"
       rect:
+        serializedVersion: 2
         x: 0
         y: 256
         width: 392

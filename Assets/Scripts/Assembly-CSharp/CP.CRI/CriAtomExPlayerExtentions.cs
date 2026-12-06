@@ -6,7 +6,7 @@ namespace CP.CRI
 {
 	public static class CriAtomExPlayerExtentions
 	{
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		internal static extern uint criAtomExPlayer_Start(global::System.IntPtr player);
 
 		public static uint StartWithoutPlayback(this global::CriWare.CriAtomExPlayer explayer)

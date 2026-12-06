@@ -348,49 +348,49 @@ namespace CriWare
 			Dispose(disposing: false);
 		}
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern uint criFsBinder_Create(out global::System.IntPtr binder);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern uint criFsBinder_Destroy(global::System.IntPtr binder);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern uint criFsBinder_BindCpk(global::System.IntPtr binder, global::System.IntPtr srcBinder, string path, global::System.IntPtr work, int worksize, out uint bindId);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern uint criFsBinder_BindDirectory(global::System.IntPtr binder, global::System.IntPtr srcBinder, string path, global::System.IntPtr work, int worksize, out uint bindId);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern uint criFsBinder_BindFile(global::System.IntPtr binder, global::System.IntPtr srcBinder, string path, global::System.IntPtr work, int worksize, out uint bindId);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern uint criFsBinder_BindFileSection(global::System.IntPtr binder, global::System.IntPtr srcBinder, string path, ulong offset, int size, string sectionName, global::System.IntPtr work, int worksize, out uint bindId);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern int criFsBinder_Unbind(uint bindId);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern int criFsBinder_GetStatus(uint bindId, out Status status);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern int criFsBinder_GetFileSize(global::System.IntPtr binder, string path, out long size);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern int criFsBinder_GetFileSizeById(global::System.IntPtr binder, int id, out long size);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern int criFsBinder_SetPriority(uint bindId, int priority);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern int criFsBinder_GetContentsFileInfo(global::System.IntPtr binder, string path, global::System.IntPtr info);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern int criFsBinder_GetContentsFileInfoById(global::System.IntPtr binder, int id, global::System.IntPtr info);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern int criFsBinder_GetContentsFileInfoByIndex(uint id, int index, global::System.IntPtr info, int num);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern int CRIWARE9D570B0D(uint id);
 	}
 }

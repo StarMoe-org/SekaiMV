@@ -510,34 +510,34 @@ namespace CriWare
 			criAtomAuxIn_SetInputReadStream(handle, stream.callbackFunction, stream.callbackPointer);
 		}
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern global::System.IntPtr criAtomAuxIn_Create([global::System.Runtime.InteropServices.InAttribute] ref Config config, global::System.IntPtr work, int work_size);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomAuxIn_Destroy(global::System.IntPtr aux_in);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomAuxIn_Start(global::System.IntPtr aux_in);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomAuxIn_Stop(global::System.IntPtr aux_in);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomAuxIn_SetVolume(global::System.IntPtr aux_in, float volume);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomAuxIn_SetFrequencyRatio(global::System.IntPtr aux_in, float ratio);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomAuxIn_SetBusSendLevelByName(global::System.IntPtr aux_in, string bus_name, float level);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomAuxIn_SetFormat(global::System.IntPtr aux_in, int num_channels, int sampling_rate);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomAuxIn_GetFormat(global::System.IntPtr aux_in, out int num_channels, out int sampling_rate);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomAuxIn_SetInputReadStream(global::System.IntPtr aux_in, global::System.IntPtr stream_cbfunc, global::System.IntPtr stream_ptr);
 	}
 }

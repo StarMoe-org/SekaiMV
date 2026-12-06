@@ -5,14 +5,13 @@
  *
  ****************************************************************************/
 
-#if !UNITY_WEBGL
+// ReSekai: the editor runs the Windows library even with WebGL as the build target, and the game code uses these pools.
+#if !UNITY_WEBGL || UNITY_EDITOR
 	#define CRIATOMEX_SUPPORT_INSERTION_DSP
 	#define CRIATOMEX_SUPPORT_STANDARD_VOICE_POOL
 	#define CRIATOMEX_SUPPORT_RAW_PCM_VOICE_POOL
-#elif UNITY_WEBGL && UNITY_EDITOR
-	#define CRIATOMEX_SUPPORT_WAVE_VOICE_POOL
 #endif
-#if !(UNITY_WEBGL || UNITY_STADIA)
+#if !(UNITY_WEBGL || UNITY_STADIA) || UNITY_EDITOR
  	#define CRIATOMEX_SUPPORT_WAVE_VOICE_POOL
 #endif
 
@@ -1023,22 +1022,22 @@ namespace CriWare
 			Dispose();
 		}
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void CRIWAREB929680D(int voice_pool_id, out int num_used_voices, out int num_pool_voices);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomExVoicePool_GetNumUsedVoices(global::System.IntPtr pool, out int num_used_voices, out int num_pool_voices);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		public static extern void criAtomExVoicePool_Free(global::System.IntPtr pool);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomExVoicePool_AttachDspTimeStretch(global::System.IntPtr pool, ref ExTimeStretchConfig config, global::System.IntPtr work, int work_size);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomExVoicePool_AttachDspPitchShifter(global::System.IntPtr pool, ref ExPitchShifterConfig config, global::System.IntPtr work, int work_size);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomExVoicePool_DetachDsp(global::System.IntPtr pool);
 	}
 }

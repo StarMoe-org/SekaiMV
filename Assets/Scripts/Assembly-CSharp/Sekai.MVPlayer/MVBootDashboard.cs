@@ -25,6 +25,9 @@ namespace Sekai.MVPlayer
 		/// <summary>Bundles the OutGame screens load synchronously; fetched before entering (SekaiCP's list without the profile ones).</summary>
 		private static readonly string[] PreloadPrefixes = { "font/", "ui/", "character/character_select" };
 
+		/// <summary>The page cannot fetch a bundle while the game waits for it: the menu sounds the MV screen loads synchronously.</summary>
+		private static readonly string[] WebPreloadPrefixes = { "font/", "ui/", "character/character_select", "sound/menu/menu_common" };
+
 		private static readonly Dictionary<UnitType, string> UnitNames = new Dictionary<UnitType, string>
 		{
 			{ UnitType.piapro, "VIRTUAL SINGER" },
@@ -37,6 +40,15 @@ namespace Sekai.MVPlayer
 
 		private static readonly string[] MusicTypeLabels = { "セカイver.", "オリジナルver." };
 
+		/// <summary>The unit filter: the songs' tags in the game's order, with short names that fit a chip.</summary>
+		private static readonly (MusicTag tag, string name)[] TagNames =
+		{
+			(MusicTag.vocaloid, "VIRTUAL SINGER"), (MusicTag.light_music_club, "Leo/need"), (MusicTag.idol, "MMJ"),
+			(MusicTag.street, "VBS"), (MusicTag.theme_park, "WxS"), (MusicTag.school_refusal, "25時"), (MusicTag.other, "其他")
+		};
+
+		private const string PrefOldestFirst = "LIST_OLDEST_FIRST";
+
 		private static bool started;
 
 		private ReSekaiLauncher launcher;
@@ -44,6 +56,11 @@ namespace Sekai.MVPlayer
 		private string search = string.Empty;
 		private string shownFor;
 		private readonly List<MasterMusicAll> shown = new List<MasterMusicAll>();
+		private Dictionary<int, HashSet<MusicTag>> musicTags = new Dictionary<int, HashSet<MusicTag>>();
+		private readonly List<KeyValuePair<MusicTag, int>> tagCounts = new List<KeyValuePair<MusicTag, int>>();
+		private MusicTag? tagFilter;
+		private int foundCount;
+		private bool oldestFirst = PlayerPrefs.GetInt(PrefOldestFirst, 0) == 1;
 		private Vector2 listScroll;
 		private Vector2 detailScroll;
 		private float detailHeight;
@@ -99,7 +116,9 @@ namespace Sekai.MVPlayer
 			{
 				// Back from OutGame or the MV: everything is still loaded.
 				ready = true;
-				launcher.Net = string.IsNullOrEmpty(EnvironmentConfig.AssetBundleUrlBase) ? ReSekaiLauncher.NetState.Offline : ReSekaiLauncher.NetState.Online;
+				// The mirror route never sets the game's bundle address: a finished sync is what counts there.
+				bool online = ReSekaiSource.Mirror ? MVCdn.Last != null : !string.IsNullOrEmpty(EnvironmentConfig.AssetBundleUrlBase);
+				launcher.Net = online ? ReSekaiLauncher.NetState.Online : ReSekaiLauncher.NetState.Offline;
 				BuildMusicList();
 				return;
 			}
@@ -168,7 +187,7 @@ namespace Sekai.MVPlayer
 		private async UniTask PreloadAsync(CancellationToken ct)
 		{
 			AssetBundleManager bundles = CP.SingletonMonoBehaviour<AssetBundleManager>.Instance;
-			List<string> names = bundles.GetServerBundleNamesStartingWith(PreloadPrefixes);
+			List<string> names = bundles.GetServerBundleNamesStartingWith(ReSekai.ReSekaiWeb.Active ? WebPreloadPrefixes : PreloadPrefixes);
 			List<string> missing = MVCdn.GetMissingBundles(names);
 			if (missing.Count > 0)
 			{
@@ -191,6 +210,15 @@ namespace Sekai.MVPlayer
 			musics = Master.GetMasterMusicAllMap().Values
 				.Where(m => m.music != null && m.music.Categories != null && m.music.Categories.Contains(MusicCategory.mv))
 				.OrderByDescending(m => m.music.publishedAt).ThenByDescending(m => m.id).ToList();
+			musicTags = new Dictionary<int, HashSet<MusicTag>>();
+			foreach (KeyValuePair<MusicTag, MasterMusicTag[]> pair in Master.GetMasterMusicTagsMap() ?? new Dictionary<MusicTag, MasterMusicTag[]>())
+			{
+				foreach (MasterMusicTag t in pair.Value ?? Array.Empty<MasterMusicTag>())
+				{
+					if (!musicTags.TryGetValue(t.musicId, out HashSet<MusicTag> set)) musicTags[t.musicId] = set = new HashSet<MusicTag>();
+					set.Add(pair.Key);
+				}
+			}
 			shownFor = null;
 			if (musics.Count > 0 && musics.All(m => m.id != musicId))
 			{
@@ -318,6 +346,62 @@ namespace Sekai.MVPlayer
 		}
 
 		public static string DescribeVocal(MasterMusicVocal v) => VocalName(v);
+
+		/// <summary>The list: the search, then the unit picked, in the order picked; the chips count what the search found.</summary>
+		private void RebuildShown()
+		{
+			List<MasterMusicAll> found = FindMusics(search);
+			foundCount = found.Count;
+			tagCounts.Clear();
+			foreach (var (tag, _) in TagNames)
+			{
+				int n = found.Count(m => HasTag(m.id, tag));
+				if (n > 0) tagCounts.Add(new KeyValuePair<MusicTag, int>(tag, n));
+			}
+			if (tagFilter != null && tagCounts.All(t => t.Key != tagFilter)) tagFilter = null;
+			shown.Clear();
+			shown.AddRange(tagFilter == null ? found : found.Where(m => HasTag(m.id, tagFilter.Value)));
+			if (oldestFirst) shown.Reverse();
+		}
+
+		private bool HasTag(int id, MusicTag tag) => musicTags.TryGetValue(id, out HashSet<MusicTag> set) && set.Contains(tag);
+
+		/// <summary>
+		/// 全部 and one chip per unit found, with counts (as SekaiVL's kinds), wrapping when the panel is narrow. Returns
+		/// the height they take with the gap under them; <paramref name="draw"/> false only measures.
+		/// </summary>
+		private float TagChips(float left, float top, float w, bool compact, bool draw)
+		{
+			if (tagCounts.Count < 2) return 0f;
+			float height = compact ? 30f : 34f;
+			float x = left, y = top, right = left + w;
+			MusicTag? picked = tagFilter;
+			bool changed = false;
+			for (int i = -1; i < tagCounts.Count; i++)
+			{
+				string name = i < 0 ? "全部" : TagNames.First(c => c.tag == tagCounts[i].Key).name;
+				string count = (i < 0 ? foundCount : tagCounts[i].Value).ToString();
+				float cw = G.ChipWidth(name, count);
+				if (x + cw > right + 0.5f && x > left)
+				{
+					x = left;
+					y += height + 8f;
+				}
+				MusicTag? key = i < 0 ? (MusicTag?)null : tagCounts[i].Key;
+				if (draw && G.Chip(new Rect(x, y, cw, height), name, count, tagFilter == key) && tagFilter != key)
+				{
+					picked = key;
+					changed = true;
+				}
+				x += cw + 6f;
+			}
+			float used = y + height + (compact ? 8f : 14f) - top;
+			if (!changed) return used;
+			tagFilter = picked;
+			listScroll = Vector2.zero;
+			RebuildShown();
+			return used;
+		}
 
 		/// <summary>The panel's own steps: pick the MV, the version, the vocal and the members, then play. Null when it starts.</summary>
 		public string RemotePlay(int id, int? vocal, DefaultMusicType? type, bool? original, IList<(int character, UnitType? unit)> members)
@@ -527,14 +611,26 @@ namespace Sekai.MVPlayer
 				G.Text(new Rect(head.xMax - unitWidth, head.y + 2f, unitWidth, head.height), unit, 12, G.TextDim);
 				G.Text(new Rect(head.x, head.y + 2f, head.width - unitWidth, head.height), musics.Count.ToString(), 12, G.TextDim, false, TextAnchor.MiddleRight, false, ReSekaiFont.Mono);
 			}
-			search = G.TextField(col.Take(compact ? 38f : 44f, 12f), "mv-search", search, 40, "搜索歌名或编号", ReSekaiIcon.Search);
+			Rect searchRow = col.Take(compact ? 38f : 44f, 12f);
+			string order = oldestFirst ? "最早在前" : "最新在前";
+			float orderWidth = G.Measure(order, 13) + 46f;
+			search = G.TextField(new Rect(searchRow.x, searchRow.y, searchRow.width - orderWidth - 8f, searchRow.height), "mv-search", search, 40, "搜索歌名或编号", ReSekaiIcon.Search);
+			if (G.Button(new Rect(searchRow.xMax - orderWidth, searchRow.y, orderWidth, searchRow.height), order, oldestFirst ? ReSekaiIcon.ChevronUp : ReSekaiIcon.ChevronDown,
+				G.Look.Line, tip: "按发布时间切换顺序", fontSize: 13))
+			{
+				oldestFirst = !oldestFirst;
+				PlayerPrefs.SetInt(PrefOldestFirst, oldestFirst ? 1 : 0);
+				PlayerPrefs.Save();
+				shownFor = null;
+			}
 			if (shownFor != search)
 			{
 				shownFor = search;
-				shown.Clear();
-				shown.AddRange(FindMusics(search));
+				RebuildShown();
 				listScroll = Vector2.zero;
 			}
+			// On a phone the chips are the top of the list and scroll away with it, or they would leave it a few rows.
+			if (!compact) col.Y += TagChips(col.X, col.Y, col.W, false, true);
 
 			Rect view = new Rect(col.X, col.Y, rect.xMax - col.X - 6f, rect.yMax - col.Y - (compact ? 8f : 14f));
 			if (shown.Count == 0)
@@ -543,14 +639,18 @@ namespace Sekai.MVPlayer
 				GUI.enabled = was;
 				return;
 			}
-			float width = Mathf.Min(G.BeginScroll(10, view, ref listScroll, shown.Count * RowHeight), col.W);
-			int first = Mathf.Max(0, Mathf.FloorToInt(listScroll.y / RowHeight));
-			int last = Mathf.Min(shown.Count - 1, Mathf.CeilToInt((listScroll.y + view.height) / RowHeight));
+			// Measured and drawn at one width (the narrowest the rows get, beside a scroll bar) so they wrap the same.
+			float chipWidth = Mathf.Min(view.width - 12f, col.W);
+			float top = compact ? TagChips(0f, 0f, chipWidth, true, false) : 0f;
+			float width = Mathf.Min(G.BeginScroll(10, view, ref listScroll, top + shown.Count * RowHeight), col.W);
+			if (compact) TagChips(0f, 0f, chipWidth, true, true);
+			int first = Mathf.Max(0, Mathf.FloorToInt((listScroll.y - top) / RowHeight));
+			int last = Mathf.Min(shown.Count - 1, Mathf.CeilToInt((listScroll.y - top + view.height) / RowHeight));
 			for (int i = first; i <= last; i++)
 			{
 				MasterMusicAll m = shown[i];
 				bool on = m.id == musicId;
-				Rect row = new Rect(0f, i * RowHeight, width, RowHeight - 4f);
+				Rect row = new Rect(0f, top + i * RowHeight, width, RowHeight - 4f);
 				if (G.ListRow(row, on, m.id) && !on && !launcher.Busy) SelectMusic(m.id);
 				if (Event.current.type != EventType.Repaint) continue;
 				G.Text(new Rect(row.x + 6f, row.y, 42f, row.height), m.id.ToString(), 13, on ? G.AccentColor : G.TextFaint, false, TextAnchor.MiddleRight, false, ReSekaiFont.Mono);

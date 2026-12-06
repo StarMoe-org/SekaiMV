@@ -1,0 +1,129 @@
+using System;
+using System.IO;
+using System.Text;
+using System.Threading;
+using Cysharp.Threading.Tasks;
+using UnityEngine;
+
+namespace ReSekai
+{
+	/// <summary>
+	/// Where the game's asset bundles come from (settings page 资源来源, kept per app like the other settings).
+	/// - MoeSekai mirror (default): storage-2.pjsk.moe keeps the Android bundles of the current asset version under their
+	///   names, with a JSON index of them (<see cref="ReSekaiWeb.DefaultBundleIndex"/>); nothing is asked of the game's servers.
+	/// - Official: the game's own route, a signed CloudFront cookie, the app info and the encrypted manifest.
+	/// The index carries the official crc and cache names, so files downloaded either way serve both. When the mirror's
+	/// index cannot be had, a sync goes the official way instead (<see cref="FallBack"/>); the next sync tries the mirror
+	/// again. The page always uses the mirror (a browser cannot send the cookie).
+	/// </summary>
+	public static class ReSekaiSource
+	{
+		public static readonly string[] Names = { "MoeSekai 镜像", "官方（签名）" };
+		private const string Pref = "RESEKAI_ASSET_SOURCE";
+		private const string CachedIndexName = "mirror-android.json";
+		private static int index = -1;
+		private static bool fellBack;
+
+		/// <summary>Index into <see cref="Names"/>; applies from the next sync.</summary>
+		public static int Index
+		{
+			get
+			{
+				if (index < 0) index = Mathf.Clamp(PlayerPrefs.GetInt(Pref, 0), 0, Names.Length - 1);
+				return index;
+			}
+			set
+			{
+				index = Mathf.Clamp(value, 0, Names.Length - 1);
+				fellBack = false;
+				PlayerPrefs.SetInt(Pref, index);
+				PlayerPrefs.Save();
+			}
+		}
+
+		/// <summary>
+		/// The mirror is switched off for now: it keeps decrypted, repacked copies of the bundles, and those should not be
+		/// handed out. Every sync goes the official way and the settings page shows no choice; with the mirror serving the
+		/// game's own files this can be turned on again (the page, which cannot send the signature, still uses it).
+		/// </summary>
+		public static readonly bool MirrorEnabled = false;
+
+		/// <summary>Bundles and their index come from the mirror, with no signature (chosen, and not fallen back from).</summary>
+		public static bool Mirror => ReSekaiWeb.Active || (MirrorEnabled && Index == 0 && !fellBack);
+
+		/// <summary>The mirror is chosen but this run went the official way after it failed.</summary>
+		public static bool FellBack => fellBack && !ReSekaiWeb.Active;
+
+		/// <summary>Start of a sync: the chosen source gets its chance again.</summary>
+		public static void ResetFallBack() => fellBack = false;
+
+		/// <summary>
+		/// Appended to an error from the game's servers (<paramref name="url"/>): a 403 there, before any download, means
+		/// they refuse this network, typically a proxy or VPN whose address they block.
+		/// </summary>
+		public static string OfficialHint(string url, long code)
+		{
+			if (code != 403) return string.Empty;
+			string host;
+			try { host = new Uri(url).Host; } catch (UriFormatException) { return string.Empty; }
+			return host.Contains("colorfulpalette") ? "。官方服务器拒绝了当前网络（常见于被屏蔽的代理或 VPN），换个网络或关掉代理再试" : string.Empty;
+		}
+
+		/// <summary>The mirror failed (<paramref name="reason"/>): the official route until the next sync. False on the page, which has no other way.</summary>
+		public static bool FallBack(string reason)
+		{
+			if (ReSekaiWeb.Active || !MirrorEnabled || Index != 0) return false;
+			fellBack = true;
+			Debug.LogWarning("[ReSekaiSource] mirror unavailable, using the official CDN: " + reason);
+			return true;
+		}
+
+		private static string CachedIndex => Path.Combine(ReSekaiPaths.Manifest, CachedIndexName);
+
+		/// <summary>
+		/// The mirror's index, fetched; outside the page a copy stays beside the official manifests for starts without network.
+		/// With <paramref name="reuseVersion"/> the copy is used instead when it is of that asset version (15 MB less per start).
+		/// </summary>
+		public static async UniTask<global::Sekai.AssetBundleInfo> LoadMirrorIndexAsync(CancellationToken ct, string reuseVersion = null)
+		{
+			if (ReSekaiWeb.Active) return await ReSekaiWeb.LoadBundleIndexAsync(ct);
+			if (!string.IsNullOrEmpty(reuseVersion))
+			{
+				global::Sekai.AssetBundleInfo saved = await LoadCachedMirrorIndexAsync();
+				if (saved != null && saved.version == reuseVersion)
+				{
+					Debug.Log($"[ReSekaiSource] saved mirror index {saved.version} reused");
+					return saved;
+				}
+			}
+			string url = ReSekaiWeb.DefaultBundleIndex;
+			string json = await ReSekaiWeb.GetIndexText(url, ct);
+			global::Sekai.AssetBundleInfo info = await ReSekaiWeb.Run(() => ReSekaiWeb.ParseBundleIndex(json, url), ct);
+			try
+			{
+				ReSekaiCache.WriteAllBytes(CachedIndex, Encoding.UTF8.GetBytes(json), replace: true);
+			}
+			catch (IOException ex)
+			{
+				Debug.LogWarning("[ReSekaiSource] index copy: " + ex.Message);
+			}
+			return info;
+		}
+
+		/// <summary>The copy of the mirror's index from the last sync; null when there is none (or on the page).</summary>
+		public static async UniTask<global::Sekai.AssetBundleInfo> LoadCachedMirrorIndexAsync()
+		{
+			string path = CachedIndex;
+			if (ReSekaiWeb.Active || !File.Exists(path)) return null;
+			try
+			{
+				return await ReSekaiWeb.Run(() => ReSekaiWeb.ParseBundleIndex(File.ReadAllText(path, Encoding.UTF8), path));
+			}
+			catch (Exception ex)
+			{
+				Debug.LogWarning("[ReSekaiSource] cached index: " + ex.Message);
+				return null;
+			}
+		}
+	}
+}

@@ -870,34 +870,34 @@ namespace CriWare
 			}
 		}
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		protected static extern global::System.IntPtr criAtomExOutputAnalyzer_Create([global::System.Runtime.InteropServices.InAttribute] ref Config config);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		protected static extern void criAtomExOutputAnalyzer_Destroy(global::System.IntPtr analyzer);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		protected static extern void criAtomExOutputAnalyzer_AttachExPlayer(global::System.IntPtr analyzer, global::System.IntPtr player);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		protected static extern void criAtomExOutputAnalyzer_DetachExPlayer(global::System.IntPtr analyzer, global::System.IntPtr player);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		protected static extern void criAtomExOutputAnalyzer_AttachDspBusByName(global::System.IntPtr analyzer, string busName);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		protected static extern void criAtomExOutputAnalyzer_DetachDspBusByName(global::System.IntPtr analyzer, string busName);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		protected static extern float criAtomExOutputAnalyzer_GetRms(global::System.IntPtr analyzer, int channel);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		protected static extern global::System.IntPtr criAtomExOutputAnalyzer_GetSpectrumLevels(global::System.IntPtr analyzer);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		protected static extern global::System.IntPtr criAtomExOutputAnalyzer_GetPcmData(global::System.IntPtr analyzer, int ch);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		protected static extern void criAtomExOutputAnalyzer_ExecuteQueuedPcmCapturerCallbacks(global::System.IntPtr analyzer, global::System.IntPtr callback);
 	}
 }

@@ -68,10 +68,10 @@ namespace CriWare
 			throw new global::System.Exception("CriAtomExStandardVoicePool() failed.");
 		}
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern global::System.IntPtr criAtomExVoicePool_AllocateStandardVoicePool(ref Config config, global::System.IntPtr work, int work_size);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void CRIWARE1A2FF6E4(ref Config config);
 	}
 }

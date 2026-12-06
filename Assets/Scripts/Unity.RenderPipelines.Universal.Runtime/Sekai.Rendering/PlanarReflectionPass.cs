@@ -80,16 +80,33 @@ namespace Sekai.Rendering
 			};
 			if (flag)
 			{
-				_reflectionRT = global::UnityEngine.Rendering.RTHandles.Alloc(name: _reflectionTexName, width: (info.width <= 2) ? 2 : info.width, height: (info.height <= 2) ? 2 : info.height, slices: 1, depthBufferBits: global::UnityEngine.Rendering.DepthBits.None, colorFormat: global::UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8B8A8_UNorm, filterMode: global::UnityEngine.FilterMode.Point, wrapMode: global::UnityEngine.TextureWrapMode.Clamp);
-				_reflectionDepthRT = global::UnityEngine.Rendering.RTHandles.Alloc(_planarReflectionInfo.width, _planarReflectionInfo.height, 1, global::UnityEngine.Rendering.DepthBits.Depth24, global::UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8B8A8_SRGB, global::UnityEngine.FilterMode.Point, global::UnityEngine.TextureWrapMode.Repeat, global::UnityEngine.Rendering.TextureDimension.Tex2D, enableRandomWrite: false, useMipMap: false, autoGenerateMips: true, isShadowMap: false, 1, 0f, global::UnityEngine.Rendering.MSAASamples.None, bindTextureMS: false, useDynamicScale: false, global::UnityEngine.RenderTextureMemoryless.None, global::UnityEngine.VRTextureUsage.None, _reflectionDepthTexName);
-				global::UnityEngine.Shader.SetGlobalTexture(_reflectionTexName, _reflectionRT);
+				AllocateTargets();
 			}
+		}
+
+		/// <summary>
+		/// ReSekai: the targets used to be made only in <see cref="SetPass"/>, when the renderer feature is created, and
+		/// only if reflection was on at that moment. A stage turns it on later (StageNode, e.g. MV 510), so the pass ran
+		/// with no targets: ConfigureTarget threw on every frame and the whole picture came out as garbage.
+		/// </summary>
+		private void AllocateTargets()
+		{
+			_reflectionRT?.Release();
+			_reflectionDepthRT?.Release();
+			PlanarReflectionInfo info = _planarReflectionInfo;
+			_reflectionRT = global::UnityEngine.Rendering.RTHandles.Alloc(name: _reflectionTexName, width: (info.width <= 2) ? 2 : info.width, height: (info.height <= 2) ? 2 : info.height, slices: 1, depthBufferBits: global::UnityEngine.Rendering.DepthBits.None, colorFormat: global::UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8B8A8_UNorm, filterMode: global::UnityEngine.FilterMode.Point, wrapMode: global::UnityEngine.TextureWrapMode.Clamp);
+			_reflectionDepthRT = global::UnityEngine.Rendering.RTHandles.Alloc(_planarReflectionInfo.width, _planarReflectionInfo.height, 1, global::UnityEngine.Rendering.DepthBits.Depth24, global::UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8B8A8_SRGB, global::UnityEngine.FilterMode.Point, global::UnityEngine.TextureWrapMode.Repeat, global::UnityEngine.Rendering.TextureDimension.Tex2D, enableRandomWrite: false, useMipMap: false, autoGenerateMips: true, isShadowMap: false, 1, 0f, global::UnityEngine.Rendering.MSAASamples.None, bindTextureMS: false, useDynamicScale: false, global::UnityEngine.RenderTextureMemoryless.None, global::UnityEngine.VRTextureUsage.None, _reflectionDepthTexName);
+			global::UnityEngine.Shader.SetGlobalTexture(_reflectionTexName, _reflectionRT);
 		}
 
 		public override void Configure(global::UnityEngine.Rendering.CommandBuffer cmd, global::UnityEngine.RenderTextureDescriptor cameraTextureDescriptor)
 		{
 			if (EnablePlanarReflection)
 			{
+				if (_reflectionRT?.rt == null || _reflectionDepthRT?.rt == null)
+				{
+					AllocateTargets();
+				}
 				ConfigureTarget(_reflectionRT, _reflectionDepthRT);
 				ConfigureClear(global::UnityEngine.Rendering.ClearFlag.All, default);
 			}
@@ -179,6 +196,8 @@ namespace Sekai.Rendering
 		{
 			_reflectionRT?.Release();
 			_reflectionDepthRT?.Release();
+			_reflectionRT = null;
+			_reflectionDepthRT = null;
 		}
 
 		private Plane CameraSpacePlane(global::UnityEngine.Matrix4x4 worldToCameraMatrix, global::UnityEngine.Vector3 pos, global::UnityEngine.Vector3 normal, float sideSign)

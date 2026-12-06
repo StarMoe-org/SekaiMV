@@ -30,19 +30,19 @@ namespace CriWare
 			return criAtomExPlayback_GetAisacControlByName(playback.id, controlName, out value) == 1;
 		}
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern int criAtomExPlayback_GetParameterFloat32(uint id, int parameterId, out float value);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern int criAtomExPlayback_GetParameterUint32(uint id, int parameterId, out uint value);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern int criAtomExPlayback_GetParameterSint32(uint id, int parameterId, out int value);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern int criAtomExPlayback_GetAisacControlById(uint id, uint controlId, out float value);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern int criAtomExPlayback_GetAisacControlByName(uint id, string controlName, out float value);
 	}
 }

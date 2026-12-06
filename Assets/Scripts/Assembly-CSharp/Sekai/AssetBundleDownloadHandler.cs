@@ -67,6 +67,11 @@ namespace Sekai
 
 		protected override void CompleteContent()
 		{
+			// ReSekai: the browser build calls this a second time after Close(); nothing is left to finish then.
+			if (fs == null)
+			{
+				return;
+			}
 			fs.Flush();
 			fs.Close();
 			fs = null;

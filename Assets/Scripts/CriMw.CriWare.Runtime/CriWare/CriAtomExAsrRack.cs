@@ -889,7 +889,7 @@ namespace CriWare
 
 		protected class NativeMethods
 		{
-			[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+			[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 			internal static extern void criAtomExAsrRack_SetDefaultConfig_ANDROID_Macro(ref PlatformConfigAndroid config);
 		}
 
@@ -1152,43 +1152,55 @@ namespace CriWare
 			Dispose();
 		}
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern int criAtomExAsrRack_Create(in Config config, global::System.IntPtr work, int work_size);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern int CRIWARE8661D464([global::System.Runtime.InteropServices.InAttribute] ref Config config, [global::System.Runtime.InteropServices.InAttribute] ref PlatformConfig platformConfig);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomExAsrRack_Destroy(int rackId);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomExAsrRack_AttachDspBusSetting(int rackId, string setting, global::System.IntPtr work, int workSize);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomExAsrRack_DetachDspBusSetting(int rackId);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern global::System.IntPtr criAtomExAsrRack_GetAppliedDspBusSnapshotName(int rackId);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomExAsrRack_ApplyDspBusSnapshot(int rackId, string snapshotName, int timeMs);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void CRIWARE0BE46D52(ref Config config);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomExAsrRack_GetPerformanceInfo(int rackId, out PerformanceInfo perfInfo);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomExAsrRack_ResetPerformanceMonitor(int rackId);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+#if UNITY_WEBGL && !UNITY_EDITOR
+		// The LE library returns a result here; the declaration has to match it to link.
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
+		private static extern int criAtomExAsrRack_SetAisacControlById(int rackId, ushort controlId, float value);
+#else
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomExAsrRack_SetAisacControlById(int rackId, ushort controlId, float value);
+#endif
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+#if UNITY_WEBGL && !UNITY_EDITOR
+		// The LE library returns a result here; the declaration has to match it to link.
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
+		private static extern int criAtomExAsrRack_SetAisacControlByName(int rackId, string controlName, float value);
+#else
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomExAsrRack_SetAisacControlByName(int rackId, string controlName, float value);
+#endif
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomExAsrRack_GetNumRenderedSamples(int rack_id, ref long num_samples, ref int sampling_rate);
 	}
 }

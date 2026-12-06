@@ -29,7 +29,7 @@ namespace CriWare
 			criAtomExDebug_GetResourcesInfo(out resourcesInfo);
 		}
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomExDebug_GetResourcesInfo(out ResourcesInfo resourcesInfo);
 	}
 }

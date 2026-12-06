@@ -62,7 +62,7 @@ namespace CriWare
 			throw new global::System.Exception("CriAtomExRawPcmVoicePool() failed.");
 		}
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern global::System.IntPtr criAtomExVoicePool_AllocateRawPcmVoicePool(ref RawPcmVoicePoolConfig config, global::System.IntPtr work, int work_size);
 	}
 }

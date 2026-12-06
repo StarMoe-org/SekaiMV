@@ -1049,79 +1049,79 @@ namespace CriWare
 			Dispose(disposing: false);
 		}
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern global::System.IntPtr criAtomEx3dSource_Create(ref Config config, global::System.IntPtr work, int work_size);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomEx3dSource_Destroy(global::System.IntPtr ex_3d_source);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		internal static extern void criAtomEx3dSource_Update(global::System.IntPtr ex_3d_source);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomEx3dSource_ResetParameters(global::System.IntPtr ex_3d_source);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		internal static extern void criAtomEx3dSource_SetPosition(global::System.IntPtr ex_3d_source, ref CriAtomEx.NativeVector position);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		internal static extern void criAtomEx3dSource_SetVelocity(global::System.IntPtr ex_3d_source, ref CriAtomEx.NativeVector velocity);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomEx3dSource_SetOrientation(global::System.IntPtr ex_3d_source, ref CriAtomEx.NativeVector front, ref CriAtomEx.NativeVector top);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomEx3dSource_SetConeOrientation(global::System.IntPtr ex_3d_source, ref CriAtomEx.NativeVector cone_orient);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomEx3dSource_SetConeParameter(global::System.IntPtr ex_3d_source, float inside_angle, float outside_angle, float outside_volume);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomEx3dSource_SetMinMaxAttenuationDistance(global::System.IntPtr ex_3d_source, float min_distance, float max_distance);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomEx3dSource_SetInteriorPanField(global::System.IntPtr ex_3d_source, float source_radius, float interior_distance);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomEx3dSource_SetDopplerFactor(global::System.IntPtr ex_3d_source, float doppler_factor);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomEx3dSource_SetVolume(global::System.IntPtr ex_3d_source, float volume);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomEx3dSource_SetMaxAngleAisacDelta(global::System.IntPtr ex_3d_source, float max_delta);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		internal static extern void criAtomEx3dSource_SetAttenuationDistanceSetting(global::System.IntPtr ex_3d_source, bool flag);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		internal static extern bool criAtomEx3dSource_GetAttenuationDistanceSetting(global::System.IntPtr ex_3d_source);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomEx3dSource_SetRandomPositionConfig(global::System.IntPtr ex_3d_source, ref CriAtomEx.Randomize3dConfig config);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomEx3dSource_SetRandomPositionConfig(global::System.IntPtr ex_3d_source, global::System.IntPtr config);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomEx3dSource_SetRandomPositionList(global::System.IntPtr ex_3d_source, CriAtomEx.NativeVector[] position_list, uint length);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomEx3dSource_SetDistanceAisacControlId(global::System.IntPtr ex_3d_source, ushort aisac_control_id);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern bool criAtomEx3dSource_IsDestroyable(global::System.IntPtr ex_3d_source);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern CriAtomEx.NativeVector criAtomEx3dSource_GetPosition(global::System.IntPtr ex_3d_source);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		internal static extern void criAtomEx3dSource_Set3dRegionHn(global::System.IntPtr ex_3d_source, global::System.IntPtr ex_3d_region);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomEx3dSource_SetListenerBasedElevationAngleAisacControlId(global::System.IntPtr ex_3d_source, ushort aisac_control_id);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomEx3dSource_SetSourceBasedElevationAngleAisacControlId(global::System.IntPtr ex_3d_source, ushort aisac_control_id);
 	}
 }

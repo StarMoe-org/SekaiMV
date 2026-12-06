@@ -60,6 +60,8 @@ namespace ReSekai
 					+ "\"loop\":{\"type\":\"boolean\",\"description\":\"打开或关闭区间循环（要已有起点和终点；打开时不在区间里会跳到起点）\"},"
 					+ "\"clear_loop\":{\"type\":\"boolean\",\"description\":\"true 清除循环起点和终点\"},"
 					+ "\"gap\":{\"type\":\"integer\",\"enum\":[0,1,2,3],\"description\":\"每次回到起点后暂停几秒并倒数，再接着放\"},"
+					+ "\"resume_countdown\":{\"type\":\"boolean\",\"description\":\"暂停后按播放（界面按钮或空格）先倒数 3 秒再开始\"},"
+					+ "\"resume\":{\"type\":\"boolean\",\"description\":\"true：暂停中现在倒数 3 秒后继续播放（不看 resume_countdown）\"},"
 					+ "\"bookmark\":{\"type\":\"string\",\"enum\":[\"add\",\"rename\",\"delete\",\"clear\",\"loop\",\"go\"],\"description\":\"书签：add 在 time（默认当前时间）加，可带 label；rename、delete、go（跳过去）、loop（这一段到下一个书签设为循环并跳到开头）用 index；clear 全部删除\"},"
 					+ "\"index\":{\"type\":\"integer\",\"description\":\"书签序号，从 1 开始\"},\"time\":{\"type\":\"number\",\"description\":\"秒\"},\"label\":{\"type\":\"string\",\"description\":\"书签名（最多 24 字）\"},"
 					+ "\"member\":{\"type\":\"integer\",\"description\":\"练习的成员，从 1 开始，0 为不选\"},"
@@ -100,8 +102,17 @@ namespace ReSekai
 					+ "\"output_dir\":{\"type\":\"string\",\"description\":\"只用于这一次的输出文件夹（完整路径）；不给就用程序设置里的\"},"
 					+ "\"audio\":{\"type\":\"boolean\",\"default\":true,\"description\":\"" + (ReSekaiPlayerApp.HasLipSync ? "录声音和 MC 口型" : "录声音") + "，要先实时播放一遍\"},"
 					+ "\"use_keyframes\":{\"type\":\"boolean\",\"default\":false,\"description\":\"按用户的镜头关键帧运动，否则用当前机位\"},"
-					+ "\"quality\":{\"type\":\"object\",\"description\":\"只用于这一次的画质，字段同 quality 工具；没给的取录制画质\"}}"),
+					+ "\"quality\":{\"type\":\"object\",\"description\":\"只用于这一次的画质，字段同 quality 工具；没给的取录制画质\"},"
+					+ "\"jitter\":{\"type\":\"integer\",\"enum\":[2,3,4],\"description\":\"测试用：强制每帧分 n×n 次渲染合成（平时只在显卡内存不够时自动用）\"}}"),
 				Description = "录制视频或图片序列，用当前机位（或跟随设置）。立刻返回，用 status 看进度和输出路径；cancel 会保留已渲染的部分（编码器 10 秒内收不完尾就不保留）。" },
+			new Tool { Name = "perf", Run = (r, c) => r.Perf(c),
+				Schema = Schema("{\"seconds\":{\"type\":\"number\",\"default\":5,\"description\":\"测多少秒（1–30）\"},"
+					+ "\"from\":{\"type\":\"number\",\"description\":\"先跳到这一秒再播放测量；不给就从当前位置\"},"
+					+ "\"uncapped\":{\"type\":\"boolean\",\"default\":false,\"description\":\"测量时不限 60 帧，看真实能跑多快\"},"
+					+ "\"disable\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"description\":\"测量期间停用这些类型的脚本（类型名），测完恢复；用来看它们各占多少\"},"
+					+ "\"display_height\":{\"type\":\"integer\",\"description\":\"测量期间的观看分辨率高度（如 1080、2160），测完恢复\"},"
+					+ "\"quality\":{\"type\":\"object\",\"description\":\"测量期间的观看画质，字段同 quality 工具，测完恢复\"}}"),
+				Description = "性能测量：播放若干秒，统计每帧耗时（整帧、CPU 主线程、渲染线程、GPU，毫秒）和绘制调用数。测完恢复原来的暂停状态。" },
 			new Tool { Name = "quality", Run = (r, c) => r.Quality(c),
 				Schema = Schema("{\"target\":{\"type\":\"string\",\"enum\":[\"preview\",\"record\"],\"default\":\"preview\",\"description\":\"改观看画质还是录制画质\"},"
 					+ "\"preset\":{\"type\":\"string\",\"enum\":[\"original\",\"high\",\"best\",\"extreme\"],\"description\":\"先套用预设（原版/高/最佳/极限），再改下面给出的项\"},"
@@ -228,7 +239,8 @@ namespace ReSekai
 					["start"] = practice.LoopStartMs >= 0L ? (JToken)Math.Round((practice.LoopStartMs - origin) / 1000.0, 3) : null,
 					["end"] = practice.HasLoopRange ? (JToken)Math.Round((practice.LoopEndMs - origin) / 1000.0, 3) : null
 				},
-				["counting_down"] = practice.CountingDown,
+				["counting_down"] = practice.CountingDown, ["countdown_kind"] = practice.CountingDown ? (practice.CountdownIsResume ? "resume" : "loop") : null,
+				["countdown_effect"] = practice.CountdownEffect != null, ["countdown_view"] = practice.CountdownDebug, ["resume_countdown"] = practice.ResumeCountdown,
 				["bookmarks"] = marks,
 				["member"] = practice.Member + 1, ["solo"] = practice.Solo,
 				["stickers"] = practice.StickersShown, ["has_stickers"] = practice.HasStickers, ["effects"] = practice.EffectsShown,
@@ -430,8 +442,10 @@ namespace ReSekai
 			{
 				throw new ArgumentException("gap 只能是 0、1、2、3（整秒）");
 			}
+			if ((bool?)a["resume"] == true && (!p.Clock.IsPaused || practice.CountingDown)) throw new InvalidOperationException("resume 要在暂停中、且没有在倒数时用");
 			if (a["mirror"] != null) practice.Mirror = (bool)a["mirror"];
 			if (a["gap"] != null) practice.GapSec = (int)a["gap"];
+			if (a["resume_countdown"] != null) practice.ResumeCountdown = (bool)a["resume_countdown"];
 			if ((bool?)a["clear_loop"] == true) practice.ClearLoop();
 			if (a["loop_start"] != null && a["loop_end"] != null)
 			{
@@ -481,6 +495,7 @@ namespace ReSekai
 			if (a["stickers"] != null) practice.StickersShown = (bool)a["stickers"];
 			if (a["effects"] != null) practice.EffectsShown = (bool)a["effects"];
 			if (a["blur"] != null) practice.BlurShown = (bool)a["blur"];
+			if ((bool?)a["resume"] == true) practice.StartResumeCountdown();
 			// The hiding is applied at the end of the next frame.
 			for (int i = 0; i < 3; i++) yield return null;
 			JObject state = PracticeState(p, practice);
@@ -868,7 +883,7 @@ namespace ReSekai
 			if (c.Args["quality"] is JObject qa) ReadQuality(quality, qa, true);
 			string encoderProblem = rec.Mode == ReSekaiOfflineRecorder.OutputMode.Video ? ReSekaiOfflineRecorder.EncoderUnavailableReason(quality) : null;
 			if (encoderProblem != null) throw new InvalidOperationException(encoderProblem);
-			rec.StartRender(startMs, endMs, (bool?)c.Args["use_keyframes"] ?? false, quality, outputDir);
+			rec.StartRender(startMs, endMs, (bool?)c.Args["use_keyframes"] ?? false, quality, outputDir, (int?)c.Args["jitter"] ?? 0);
 			if (!rec.IsBusy) throw new InvalidOperationException(rec.LastResult);
 			ReSekaiQualityProfile fitted = rec.Quality;
 			float scale = fitted.superSample;
@@ -885,6 +900,164 @@ namespace ReSekai
 		}
 
 		private static readonly string[] PresetNames = { "original", "high", "best", "extreme" };
+
+		/// <summary>
+		/// Plays for a few seconds and reports what the frames cost: whole frame, the main and render threads and the GPU
+		/// (FrameTimingManager, on with Frame Timing Stats), and the draw counts (release players have the Render counters).
+		/// </summary>
+		private IEnumerator Perf(Call c)
+		{
+			IReSekaiPlayer p = ReadyPlayer();
+			if (p.IsRecorderBusy) throw new InvalidOperationException("录制中不能测");
+			float seconds = Mathf.Clamp((float?)c.Args["seconds"] ?? 5f, 1f, 30f);
+			bool uncapped = (bool?)c.Args["uncapped"] == true;
+			bool wasPaused = p.Clock.IsPaused;
+			if (c.Args["from"] != null)
+			{
+				p.SetPaused(true);
+				p.Seek(Ms(p, c.Args["from"]));
+				for (int i = 0; i < 10; i++) yield return null;
+			}
+			int savedHeight = p.DisplayHeight;
+			bool qualityChanged = false;
+			if (c.Args["quality"] is JObject perfQuality)
+			{
+				ReSekaiQualityProfile trial = ReSekaiRenderQuality.Preview.Clone();
+				ReadQuality(trial, perfQuality, false);
+				p.ApplyQuality(trial);
+				qualityChanged = true;
+			}
+			if (c.Args["display_height"] != null) p.DisplayHeight = (int)c.Args["display_height"];
+			p.SetPaused(false);
+			int savedRate = Application.targetFrameRate;
+			if (uncapped) Application.targetFrameRate = -1;
+			// Let the seek, the first loads and the frame rate settle.
+			for (int i = 0; i < 30; i++) yield return null;
+			var disabled = new List<MonoBehaviour>();
+			if (c.Args["disable"] is JArray disableTypes && disableTypes.Count > 0)
+			{
+				var typeNames = new HashSet<string>(disableTypes.Select(t => (string)t));
+				foreach (MonoBehaviour behaviour in FindObjectsOfType<MonoBehaviour>())
+				{
+					if (behaviour.enabled && typeNames.Contains(behaviour.GetType().Name))
+					{
+						behaviour.enabled = false;
+						disabled.Add(behaviour);
+					}
+				}
+				for (int i = 0; i < 10; i++) yield return null;
+			}
+			var frame = new List<double>();
+			var main = new List<double>();
+			var render = new List<double>();
+			var gpu = new List<double>();
+			var wait = new List<double>();
+			var draws = new List<double>();
+			var setPass = new List<double>();
+			var triangles = new List<double>();
+			var gc = new List<double>();
+			var timings = new FrameTiming[1];
+			using (var drawRec = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Render, "Draw Calls Count"))
+			using (var passRec = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Render, "SetPass Calls Count"))
+			using (var triRec = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Render, "Triangles Count"))
+			using (var gcRec = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Memory, "GC Allocated In Frame"))
+			{
+				ReSekaiLoopTimer.Begin();
+				yield return null;
+				float end = Time.realtimeSinceStartup + seconds;
+				while (Time.realtimeSinceStartup < end && !p.Clock.IsPaused)
+				{
+					yield return null;
+					frame.Add(Time.unscaledDeltaTime * 1000.0);
+					FrameTimingManager.CaptureFrameTimings();
+					if (FrameTimingManager.GetLatestTimings(1, timings) > 0)
+					{
+						main.Add(timings[0].cpuMainThreadFrameTime);
+						render.Add(timings[0].cpuRenderThreadFrameTime);
+						gpu.Add(timings[0].gpuFrameTime);
+						wait.Add(timings[0].cpuMainThreadPresentWaitTime);
+					}
+					if (drawRec.Valid) draws.Add(drawRec.LastValue);
+					if (passRec.Valid) setPass.Add(passRec.LastValue);
+					if (triRec.Valid) triangles.Add(triRec.LastValue);
+					if (gcRec.Valid) gc.Add(gcRec.LastValue / 1024.0);
+				}
+			}
+			List<KeyValuePair<string, double>> loop = ReSekaiLoopTimer.End();
+			foreach (MonoBehaviour behaviour in disabled)
+			{
+				if (behaviour != null) behaviour.enabled = true;
+			}
+			var behaviours = new JArray();
+			foreach (var group in FindObjectsOfType<MonoBehaviour>().Where(b => b.enabled).GroupBy(b => b.GetType())
+				.Select(g => new { Type = g.Key, Count = g.Count(), Magic = PerFrameMethods(g.Key) }).Where(g => g.Magic.Length > 0)
+				.OrderByDescending(g => g.Count).Take(40))
+			{
+				behaviours.Add($"{group.Type.Name} ×{group.Count} {group.Magic}");
+			}
+			var cameras = new JArray();
+			foreach (Camera cam in Camera.allCameras)
+			{
+				cameras.Add($"{cam.name} depth {cam.depth} {(cam.targetTexture != null ? "→ texture" : "→ screen")}");
+			}
+			if (uncapped) Application.targetFrameRate = savedRate;
+			long at = p.Clock.CurrentTimeMs;
+			Vector2Int measuredRender = p.RenderSize, measuredOutput = p.CurrentOutputSize;
+			string measuredQuality = p.ActiveQuality?.Summary();
+			if (c.Args["display_height"] != null) p.DisplayHeight = savedHeight;
+			if (qualityChanged) p.ApplyQuality(ReSekaiRenderQuality.Preview);
+			var steps = new JArray();
+			double loopTotal = loop.Sum(x => x.Value);
+			foreach (KeyValuePair<string, double> step in loop.Take(16))
+			{
+				steps.Add(new JArray(step.Key, Math.Round(step.Value, 2)));
+			}
+			if (wasPaused) p.SetPaused(true);
+			JObject Stats(List<double> v)
+			{
+				if (v.Count == 0) return null;
+				var sorted = v.OrderBy(x => x).ToList();
+				return new JObject
+				{
+					["avg"] = Math.Round(v.Average(), 2), ["p50"] = Math.Round(sorted[sorted.Count / 2], 2),
+					["p95"] = Math.Round(sorted[Math.Min(sorted.Count - 1, (int)(sorted.Count * 0.95))], 2), ["max"] = Math.Round(sorted[sorted.Count - 1], 2)
+				};
+			}
+			c.Json(new JObject
+			{
+				["frames"] = frame.Count, ["fps"] = frame.Count > 0 ? Math.Round(1000.0 / frame.Average(), 1) : 0, ["uncapped"] = uncapped, ["until"] = Sec(at - p.Clock.StartMs),
+				["frame_ms"] = Stats(frame), ["main_ms"] = Stats(main), ["render_thread_ms"] = Stats(render), ["gpu_ms"] = Stats(gpu), ["present_wait_ms"] = Stats(wait),
+				["loop_ms"] = Math.Round(loopTotal, 2), ["loop_steps"] = steps, ["disabled"] = disabled.Count,
+				["behaviours"] = behaviours, ["cameras"] = cameras,
+				["draw_calls"] = Stats(draws), ["setpass_calls"] = Stats(setPass), ["triangles"] = Stats(triangles), ["gc_kb_per_frame"] = Stats(gc),
+				["screen"] = new JArray(Screen.width, Screen.height), ["output_size"] = new JArray(measuredOutput.x, measuredOutput.y),
+				["render_size"] = new JArray(measuredRender.x, measuredRender.y), ["quality"] = measuredQuality, ["characters"] = p.CharacterCount,
+				["device"] = $"{SystemInfo.graphicsDeviceName} ({SystemInfo.graphicsDeviceType}), {SystemInfo.processorType}"
+			});
+		}
+
+		private static readonly Dictionary<Type, string> perFrameMethods = new Dictionary<Type, string>();
+
+		/// <summary>Which of Update / LateUpdate / FixedUpdate a script type has (Unity calls them every frame), as "U L F".</summary>
+		private static string PerFrameMethods(Type type)
+		{
+			if (perFrameMethods.TryGetValue(type, out string found)) return found;
+			const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public
+				| System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly;
+			var marks = new List<string>();
+			foreach (var (method, mark) in new[] { ("Update", "U"), ("LateUpdate", "L"), ("FixedUpdate", "F") })
+			{
+				for (Type t = type; t != null && t != typeof(MonoBehaviour); t = t.BaseType)
+				{
+					if (t.GetMethod(method, flags, null, Type.EmptyTypes, null) != null)
+					{
+						marks.Add(mark);
+						break;
+					}
+				}
+			}
+			return perFrameMethods[type] = string.Join(" ", marks);
+		}
 
 		private IEnumerator Quality(Call c)
 		{

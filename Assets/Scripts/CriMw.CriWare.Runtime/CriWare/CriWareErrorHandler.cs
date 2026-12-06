@@ -422,7 +422,7 @@ namespace CriWare
 
 		private static class NativeMethod
 		{
-			[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+			[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 			internal static extern global::System.IntPtr CRIWAREC0ED7C62();
 		}
 

@@ -16,13 +16,13 @@ namespace CriWare
 
 		internal static class NativeMethod
 		{
-			[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+			[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 			internal static extern void criErr_SetCallback(ErrorCallbackFunc callback);
 
-			[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+			[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 			internal static extern void criErr_SetCallback(global::System.IntPtr callback);
 
-			[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+			[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 			internal static extern global::System.IntPtr criErr_ConvertIdToMessage(global::System.IntPtr errmsgPtr, uint p1, uint p2);
 		}
 

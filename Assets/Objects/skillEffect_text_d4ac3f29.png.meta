@@ -45,6 +45,7 @@ TextureImporter:
     - serializedVersion: 2
       name: "skillEffect_text_8"
       rect:
+        serializedVersion: 2
         x: 318
         y: 0
         width: 33
@@ -67,6 +68,7 @@ TextureImporter:
     - serializedVersion: 2
       name: "skillEffect_text_10"
       rect:
+        serializedVersion: 2
         x: 401
         y: 0
         width: 14
@@ -89,6 +91,7 @@ TextureImporter:
     - serializedVersion: 2
       name: "skillEffect_text_5"
       rect:
+        serializedVersion: 2
         x: 198
         y: 0
         width: 32
@@ -111,6 +114,7 @@ TextureImporter:
     - serializedVersion: 2
       name: "skillEffect_text_9"
       rect:
+        serializedVersion: 2
         x: 360
         y: 0
         width: 32
@@ -133,6 +137,7 @@ TextureImporter:
     - serializedVersion: 2
       name: "skillEffect_text_2"
       rect:
+        serializedVersion: 2
         x: 76
         y: 0
         width: 32
@@ -155,6 +160,7 @@ TextureImporter:
     - serializedVersion: 2
       name: "skillEffect_text_7"
       rect:
+        serializedVersion: 2
         x: 278
         y: 0
         width: 32
@@ -177,6 +183,7 @@ TextureImporter:
     - serializedVersion: 2
       name: "skillEffect_text_12"
       rect:
+        serializedVersion: 2
         x: 469
         y: 0
         width: 37
@@ -199,6 +206,7 @@ TextureImporter:
     - serializedVersion: 2
       name: "skillEffect_text_1"
       rect:
+        serializedVersion: 2
         x: 38
         y: 0
         width: 29
@@ -221,6 +229,7 @@ TextureImporter:
     - serializedVersion: 2
       name: "skillEffect_text_4"
       rect:
+        serializedVersion: 2
         x: 159
         y: 0
         width: 31
@@ -243,6 +252,7 @@ TextureImporter:
     - serializedVersion: 2
       name: "skillEffect_text_11"
       rect:
+        serializedVersion: 2
         x: 424
         y: 0
         width: 37
@@ -265,6 +275,7 @@ TextureImporter:
     - serializedVersion: 2
       name: "skillEffect_text_3"
       rect:
+        serializedVersion: 2
         x: 117
         y: 0
         width: 32
@@ -287,6 +298,7 @@ TextureImporter:
     - serializedVersion: 2
       name: "skillEffect_text_6"
       rect:
+        serializedVersion: 2
         x: 237
         y: 0
         width: 32
@@ -309,6 +321,7 @@ TextureImporter:
     - serializedVersion: 2
       name: "skillEffect_text_0"
       rect:
+        serializedVersion: 2
         x: 5
         y: 0
         width: 30

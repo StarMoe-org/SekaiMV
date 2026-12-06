@@ -22,7 +22,12 @@ namespace CriWare
 
 		public const bool supportsCriFsWebInstaller = true;
 
+#if UNITY_WEBGL && !UNITY_EDITOR
+		// ReSekai web: the CRI LE WebGL libraries are linked into the page (Plugins/WebGL/CriWare, with ReSekaiCriShim.c).
+		public const string pluginName = "__Internal";
+#else
 		public const string pluginName = "cri_ware_unity";
+#endif
 
 		public const global::System.Runtime.InteropServices.CallingConvention pluginCallingConvention = global::System.Runtime.InteropServices.CallingConvention.Winapi;
 
@@ -42,7 +47,12 @@ namespace CriWare
 
 		public static string installTargetPath => global::UnityEngine.Application.persistentDataPath;
 
+#if UNITY_WEBGL && !UNITY_EDITOR
+		// ReSekai web: WebGL players have no UnityEngine.Caching (and install nothing).
+		public static string installCachePath => global::UnityEngine.Application.temporaryCachePath;
+#else
 		public static string installCachePath => global::UnityEngine.Caching.currentCacheForWriting.path;
+#endif
 
 		public static global::UnityEngine.GameObject managerObject
 		{
@@ -115,10 +125,10 @@ namespace CriWare
 			return CriAtomPlugin.GetCpuUsage();
 		}
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		public static extern int CRIWARECE8DBD94();
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		public static extern void criWareUnity_SetRenderingEventOffsetForMana(int offset);
 	}
 }

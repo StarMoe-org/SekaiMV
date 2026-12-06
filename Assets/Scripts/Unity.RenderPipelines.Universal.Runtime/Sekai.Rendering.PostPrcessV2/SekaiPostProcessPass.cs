@@ -1486,6 +1486,9 @@ namespace Sekai.Rendering.PostPrcessV2
 					throw new global::System.IndexOutOfRangeException();
 				}
 				global::UnityEngine.Rendering.RTHandle rTHandle3 = blurMidHandle4[1];
+#if UNITY_WEBGL && !UNITY_EDITOR
+				WebSnapshot(cmd, WebSnapshotMid, Property.BlurMidNames[1], rTHandle3);
+#endif
 				Blur(cmd, rTHandle3, rTHandle3, blurTmpHandle3[0], material, 5, (float)num / (float)num2, 1f / ((float)num2 + (float)num2));
 				cmd.SetGlobalVector(Property.InvRenderTargetSize, new global::UnityEngine.Vector4
 				{
@@ -1532,12 +1535,38 @@ namespace Sekai.Rendering.PostPrcessV2
 					throw new global::System.IndexOutOfRangeException();
 				}
 				global::UnityEngine.Rendering.RTHandle rTHandle4 = blurLowHandle4[1];
+#if UNITY_WEBGL && !UNITY_EDITOR
+				WebSnapshot(cmd, WebSnapshotLow, Property.BlurLowNames[1], rTHandle4);
+#endif
 				Blur(cmd, rTHandle4, rTHandle4, blurTmpHandle4[1], material, 6, (float)num / (float)num2, 1f / ((float)num2 + (float)num2));
+#if UNITY_WEBGL && !UNITY_EDITOR
+				cmd.SetGlobalTexture(Property.BlurLowNames[1], m_BlurLowHandle[1].rt);
+				cmd.ReleaseTemporaryRT(WebSnapshotMid);
+				cmd.ReleaseTemporaryRT(WebSnapshotLow);
+#endif
 				coCHandle = m_CoCHandle;
 				pass = 7;
 			}
 			global::UnityEngine.Rendering.Blitter.BlitCameraTexture(cmd, coCHandle, destination, material, pass);
 		}
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+		private static readonly int WebSnapshotMid = global::UnityEngine.Shader.PropertyToID("_ReSekaiWebBlurFgMidCopy");
+
+		private static readonly int WebSnapshotLow = global::UnityEngine.Shader.PropertyToID("_ReSekaiWebBlurFgLowCopy");
+
+		/// <summary>
+		/// ReSekai web: the foreground blur passes also sample, through a global texture, the texture they blur into. A phone
+		/// GPU reads the old pixels there; WebGL refuses the whole draw (feedback loop) and the depth of field goes wrong.
+		/// The global points at a copy of the old pixels for the duration of the blur.
+		/// </summary>
+		private static void WebSnapshot(global::UnityEngine.Rendering.CommandBuffer cmd, int copyId, string globalName, global::UnityEngine.Rendering.RTHandle target)
+		{
+			cmd.GetTemporaryRT(copyId, target.rt.descriptor, global::UnityEngine.FilterMode.Bilinear);
+			cmd.Blit(target.nameID, copyId);
+			cmd.SetGlobalTexture(globalName, copyId);
+		}
+#endif
 
 		private void Blur(global::UnityEngine.Rendering.CommandBuffer cmd, global::UnityEngine.Rendering.RTHandle from, global::UnityEngine.Rendering.RTHandle to, global::UnityEngine.Rendering.RTHandle sampling, global::UnityEngine.Material material, int blurPass, float widthOverHeight, float oneOverBaseSize)
 		{

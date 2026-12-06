@@ -35,13 +35,13 @@ namespace CriWare
 			return criAtomLatencyEstimator_GetCurrentInfo_ANDROID();
 		}
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomLatencyEstimator_Initialize_ANDROID();
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern void criAtomLatencyEstimator_Finalize_ANDROID();
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern EstimatorInfo criAtomLatencyEstimator_GetCurrentInfo_ANDROID();
 	}
 }

@@ -13,13 +13,13 @@ namespace CriWare
 
 		private static class UnsafeNativeMethods
 		{
-			[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+			[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 			internal static extern global::System.IntPtr criAtomEx3dRegion_Create(ref Config config, global::System.IntPtr work, int work_size);
 
-			[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+			[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 			internal static extern void criAtomEx3dRegion_Destroy(global::System.IntPtr ex_3d_region);
 
-			[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+			[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 			internal static extern bool criAtomEx3dRegion_IsDestroyable(global::System.IntPtr ex3dRegion);
 		}
 

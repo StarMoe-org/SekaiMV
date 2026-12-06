@@ -194,7 +194,11 @@ namespace Sekai
 		private async global::Cysharp.Threading.Tasks.UniTask ForceGCAsync()
 		{
 			global::System.GC.Collect(0, global::System.GCCollectionMode.Optimized, blocking: true, compacting: true);
-			await global::Cysharp.Threading.Tasks.UniTask.RunOnThreadPool(global::System.GC.WaitForPendingFinalizers);
+			if (!global::ReSekai.ReSekaiWeb.Active)
+			{
+				// ReSekai web: a page has no thread pool (the task would never finish).
+				await global::Cysharp.Threading.Tasks.UniTask.RunOnThreadPool(global::System.GC.WaitForPendingFinalizers);
+			}
 			global::System.GC.Collect(0, global::System.GCCollectionMode.Optimized, blocking: true, compacting: true);
 		}
 

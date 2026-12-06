@@ -400,25 +400,25 @@ namespace CriWare
 
 		private class NativeMethods
 		{
-			[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+			[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 			internal static extern int criAtomExOutputPort_CalculateWorkSize([global::System.Runtime.InteropServices.InAttribute] Config config);
 
-			[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+			[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 			internal static extern global::System.IntPtr criAtomExOutputPort_Create(ref Config config, global::System.IntPtr work, int workSize);
 
-			[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+			[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 			internal static extern void criAtomExOutputPort_Destroy(global::System.IntPtr outputPort);
 
-			[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+			[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 			internal static extern void criAtomExOutputPort_SetAsrRackId(global::System.IntPtr outputPort, int rackId);
 
-			[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+			[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 			internal static extern void criAtomExOutputPort_SetVibrationChannelLevel(global::System.IntPtr outputPort, int channel, float level);
 
-			[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+			[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 			internal static extern void criAtomExOutputPort_SetMonauralMix(global::System.IntPtr outputPort, bool monauralMix);
 
-			[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+			[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 			internal static extern bool criAtomExOutputPort_IsDestroyable(global::System.IntPtr outputPort);
 		}
 

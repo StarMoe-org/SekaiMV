@@ -315,14 +315,14 @@ namespace Sekai.Core.Live
 		protected override void OnExit()
 		{
 			global::Sekai.NativeInput.Disable();
-			global::UnityEngine.Scripting.GarbageCollector.GCMode = global::UnityEngine.Scripting.GarbageCollector.Mode.Enabled;
+			global::ReSekai.ReSekaiWeb.SetGCMode(global::UnityEngine.Scripting.GarbageCollector.Mode.Enabled);
 			CP.SingletonMonoBehaviour<global::Sekai.SoundManager>.Instance.StopAll();
 			CP.SingletonMonoBehaviour<global::Sekai.Movie.MovieManager>.Instance.FreeAll();
 			global::UnityEngine.Screen.sleepTimeout = -2;
 			global::Sekai.Live.ScreenConfig.ResetResolution();
 			BackgroundTexture.Release();
 			BackgroundTexture = null;
-			global::UnityEngine.Scripting.GarbageCollector.GCMode = global::UnityEngine.Scripting.GarbageCollector.Mode.Enabled;
+			global::ReSekai.ReSekaiWeb.SetGCMode(global::UnityEngine.Scripting.GarbageCollector.Mode.Enabled);
 		}
 
 		protected internal global::System.Collections.IEnumerator LiveStart(float waitTime)
@@ -331,7 +331,7 @@ namespace Sekai.Core.Live
 			yield return null;
 			global::System.GC.Collect(0, global::System.GCCollectionMode.Forced, blocking: true, compacting: true);
 			global::System.GC.WaitForPendingFinalizers();
-			global::UnityEngine.Scripting.GarbageCollector.GCMode = global::UnityEngine.Scripting.GarbageCollector.Mode.Disabled;
+			global::ReSekai.ReSekaiWeb.SetGCMode(global::UnityEngine.Scripting.GarbageCollector.Mode.Disabled);
 			if (!BootData.MusicData.PlayStartEffectEnabled)
 			{
 				global::Sekai.LiveTransitioner.SafeForceFinish();
@@ -373,7 +373,7 @@ namespace Sekai.Core.Live
 			yield return null;
 			global::System.GC.Collect(0, global::System.GCCollectionMode.Forced, blocking: true, compacting: true);
 			global::System.GC.WaitForPendingFinalizers();
-			global::UnityEngine.Scripting.GarbageCollector.GCMode = global::UnityEngine.Scripting.GarbageCollector.Mode.Disabled;
+			global::ReSekai.ReSekaiWeb.SetGCMode(global::UnityEngine.Scripting.GarbageCollector.Mode.Disabled);
 			yield return StartCoroutine(MusicReady());
 			CP.SingletonMonoBehaviour<global::Sekai.SoundManager>.Instance.ResumePreparedPlaybackIngame();
 			long num = currentMusicTimeMs;

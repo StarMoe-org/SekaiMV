@@ -20,6 +20,9 @@ namespace ReSekai
 	///   4. Converts ASTC textures to BC7, which desktop GPUs can sample, and keeps the result on disk.
 	///   5. Uses a self-contained, exact LZ4 block codec (avoiding IL2CPP-decompiled LZ4Codec truncation bugs
 	///      that previously truncated .resS archive node names).
+	/// - In the browser (WebGL 2): only the targetPlatform is patched (Android=13 -> WebGL=20). WebGL 2 runs the GLES3x
+	///   shader programs as they are, and Unity decompresses ASTC itself where the browser cannot sample it.
+	///   The result is a session file, like the downloads (in browser memory, not in the wasm heap).
 	/// </summary>
 	public static partial class ReSekaiBundlePatcher
 	{
@@ -29,14 +32,34 @@ namespace ReSekai
 		public static Stream OpenBundleStream(string storagePath)
 		{
 #if UNITY_ANDROID || UNITY_IOS || UNITY_EDITOR
-			return new global::Sekai.AssetBundleStream(new FileStream(storagePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite));
+			return OpenAsStored(storagePath);
 #else
 			int runtimeTargetPlatform = GetRuntimeTargetPlatform();
 			if (runtimeTargetPlatform < 0)
 			{
-				return new global::Sekai.AssetBundleStream(new FileStream(storagePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite));
+				return OpenAsStored(storagePath);
 			}
 
+#if UNITY_WEBGL
+			// The patched copy goes to a session file: the page's files keep their bytes in browser memory, outside the
+			// wasm heap (which never shrinks, and WebGL drawing breaks past 2 GB). A MemoryStream would hold the whole
+			// bundle in the managed heap for as long as the bundle is open.
+			string cachePath = GetPatchedPath(storagePath);
+			Stream cached = TryOpenPatched(cachePath);
+			if (cached != null) return cached;
+			byte[] plain = ReadDecrypted(storagePath);
+			try
+			{
+				byte[] patched = PatchUnityFsBundle(plain, runtimeTargetPlatform);
+				return StorePatched(cachePath, patched) ?? new MemoryStream(patched, writable: false);
+			}
+			catch (Exception ex)
+			{
+				lock (failedPaths) failedPaths.Add(storagePath);
+				Debug.LogError($"[ReSekaiBundlePatcher] '{storagePath}': {ex.GetType().Name}: {ex.Message}");
+				return new MemoryStream(plain, writable: false);
+			}
+#else
 			string cachePath = GetPatchedPath(storagePath);
 			Stream cached = TryOpenPatched(cachePath);
 			if (cached != null) return cached;
@@ -69,6 +92,23 @@ namespace ReSekai
 				return new MemoryStream(decrypted, writable: false);
 			}
 #endif
+#endif
+		}
+
+		/// <summary>
+		/// The stored file as Unity has to read it. The game's own files start with a 4-byte header and an inverted
+		/// start that <see cref="global::Sekai.AssetBundleStream"/> undoes; the mirror keeps the bundles decrypted
+		/// (plain UnityFS), and read through that stream they had no valid header: on the phone every bundle from the
+		/// mirror failed to load and was downloaded again on each try.
+		/// </summary>
+		private static Stream OpenAsStored(string storagePath)
+		{
+			FileStream file = new FileStream(storagePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+			byte[] head = new byte[7];
+			bool plain = ReadFully(file, head, 0, head.Length) == head.Length && head[0] == (byte)'U' && head[1] == (byte)'n'
+				&& head[2] == (byte)'i' && head[3] == (byte)'t' && head[4] == (byte)'y' && head[5] == (byte)'F' && head[6] == (byte)'S';
+			file.Position = 0L;
+			return plain ? (Stream)file : new global::Sekai.AssetBundleStream(file);
 		}
 
 		// =========================================================================
@@ -318,6 +358,8 @@ namespace ReSekai
 			return 24; // BuildTarget.StandaloneLinux64
 #elif UNITY_STANDALONE_OSX
 			return 2;  // BuildTarget.StandaloneOSX
+#elif UNITY_WEBGL
+			return 20; // BuildTarget.WebGL
 #else
 			return -1;
 #endif
@@ -501,7 +543,12 @@ namespace ReSekai
 				CopyFromBlocks(blocks, blkStarts, pFirst, pLast, node.Offset, probeBuf, 0, probeBuf.Length);
 
 				// Quick check: does this SerializedFile contain shaders or textures?
+#if UNITY_WEBGL
+				// Meshes whose vertices sit in the .resS (see InlineMeshVertices).
+				bool needsObjectPatch = SerializedFileContainsClassId(probeBuf, 43);
+#else
 				bool needsObjectPatch = SerializedFileContainsClassId(probeBuf, 48);
+#endif
 #if UNITY_STANDALONE
 				needsObjectPatch |= SerializedFileContainsClassId(probeBuf, 28) || SerializedFileContainsClassId(probeBuf, 89);
 #endif
@@ -510,7 +557,7 @@ namespace ReSekai
 				{
 					// Full CAB decompression & Shader GLES3x -> OpenGLCore + targetPlatform patch
 					if (FindOverlappingBlocks(blocks, blkStarts, node.Offset, node.Offset + node.Size, out int cFirst, out int cLast)
-						&& EnsureBlocksDecompressed(src, blocks, cFirst, cLast))
+						&& EnsureBlocksDecompressedOrRepack(src, blocks, cFirst, cLast, pFirst, pLast, out var unpacked))
 					{
 						byte[] cab = new byte[(int)node.Size];
 						CopyFromBlocks(blocks, blkStarts, cFirst, cLast, node.Offset, cab, 0, cab.Length);
@@ -526,6 +573,7 @@ namespace ReSekai
 							anyPatched = true;
 							continue;
 						}
+						Repack(blocks, unpacked);
 					}
 				}
 
@@ -816,6 +864,9 @@ namespace ReSekai
 			// Patch every Shader (48) and Texture2D / Cubemap (28 / 89) object
 			var objData = new byte[objCount][];
 			bool anyShaderPatched = false;
+#if UNITY_WEBGL
+			var meshStreams = new Dictionary<string, byte[]>();
+#endif
 			for (int oi = 0; oi < objCount; oi++)
 			{
 				int srcOff = (int)((long)dataOffset + objects[oi].ByteStart);
@@ -832,6 +883,17 @@ namespace ReSekai
 				}
 				byte[] copy = new byte[srcLen];
 				Buffer.BlockCopy(cab, srcOff, copy, 0, srcLen);
+#if UNITY_WEBGL
+				if (objects[oi].ClassId == 43)
+				{
+					byte[] inlined = InlineMeshVertices(copy, typeTrees[objects[oi].TypeIndex], readNode, meshStreams);
+					if (inlined != null)
+					{
+						copy = inlined;
+						anyShaderPatched = true;
+					}
+				}
+#endif
 #if UNITY_STANDALONE
 				if (IsTextureClass(objects[oi].ClassId))
 				{
@@ -863,6 +925,10 @@ namespace ReSekai
 			}
 #endif
 
+#if UNITY_WEBGL
+			// No streamed mesh: the caller patches the platform in the header only.
+			if (!anyShaderPatched) return cab;
+#endif
 			bool tpNeedsPatch = curPlatform != targetPlatform && curPlatform >= -2 && curPlatform <= 64;
 			if (!anyShaderPatched && !tpNeedsPatch)
 			{
@@ -917,6 +983,119 @@ namespace ReSekai
 				return ms.ToArray();
 			}
 		}
+
+#if UNITY_WEBGL
+		/// <summary>
+		/// ReSekai web: an Android bundle keeps the vertices of big static meshes in its .resS (Mesh.m_StreamData). The
+		/// WebGL player never uploads those: it draws the mesh with whatever vertex buffer the previous draw left bound
+		/// (spikes and wedges across the screen, walls in one flat colour). This moves the vertices back into
+		/// m_VertexData, where a WebGL build keeps them. Null when the mesh has nothing streamed or looks unexpected.
+		/// </summary>
+		private static byte[] InlineMeshVertices(byte[] obj, TtNode[] tree, Func<string, byte[]> readNode, Dictionary<string, byte[]> streams)
+		{
+			var at = new MeshFields();
+			try
+			{
+				// The walk must end exactly at the end of the object, or the layout was misread.
+				int pos = 0;
+				WalkMesh(tree, 0, obj, ref pos, at);
+				if (pos != obj.Length) return null;
+			}
+			catch (Exception)
+			{
+				return null;
+			}
+			if (at.DataLength < 0 || at.StreamOffset < 0 || !at.DataAligned || at.DataEnd > at.StreamOffset) return null;
+			uint size = BitConverter.ToUInt32(obj, at.StreamSize);
+			if (size == 0u || BitConverter.ToInt32(obj, at.DataLength) != 0) return null;
+			string node = at.StreamPath.Substring(at.StreamPath.LastIndexOf('/') + 1);
+			if (!streams.TryGetValue(node, out byte[] source))
+			{
+				streams[node] = source = readNode(node);
+			}
+			long offset = at.StreamOffsetBytes == 8 ? BitConverter.ToInt64(obj, at.StreamOffset) : BitConverter.ToUInt32(obj, at.StreamOffset);
+			if (source == null || offset < 0L || offset + size > source.Length) return null;
+
+			using (var ms = new MemoryStream(obj.Length + (int)size + 8))
+			{
+				ms.Write(obj, 0, at.DataLength);
+				WriteInt32LE(ms, (int)size);
+				ms.Write(source, (int)offset, (int)size);
+				while ((ms.Length & 3L) != 0L) ms.WriteByte(0);
+				ms.Write(obj, at.DataEnd, at.StreamOffset - at.DataEnd);
+				ms.Write(new byte[at.StreamOffsetBytes + 4 + 4], 0, at.StreamOffsetBytes + 4 + 4); // offset 0, size 0, path ""
+				ms.Write(obj, at.StreamEnd, obj.Length - at.StreamEnd);
+				return ms.ToArray();
+			}
+		}
+
+		private sealed class MeshFields
+		{
+			public int DataLength = -1;   // m_VertexData.m_DataSize: int32 length, then the bytes
+			public int DataEnd = -1;
+			public bool DataAligned;
+			public int StreamOffset = -1; // m_StreamData: offset, size, path
+			public int StreamOffsetBytes = 8;
+			public int StreamSize = -1;
+			public string StreamPath = string.Empty;
+			public int StreamEnd = -1;
+		}
+
+		private static void WalkMesh(TtNode[] tree, int index, byte[] buf, ref int pos, MeshFields at)
+		{
+			TtNode node = tree[index];
+			bool aligned = (node.MetaFlag & 0x4000) != 0;
+			if (node.Name == "m_StreamData" && node.Children.Count == 3)
+			{
+				at.StreamOffset = pos;
+				at.StreamOffsetBytes = tree[node.Children[0]].ByteSize;
+				at.StreamSize = pos + at.StreamOffsetBytes;
+				int pathLength = BitConverter.ToInt32(buf, at.StreamSize + 4);
+				at.StreamPath = Encoding.UTF8.GetString(buf, at.StreamSize + 8, pathLength);
+				pos = (at.StreamSize + 8 + pathLength + 3) & ~3;
+				at.StreamEnd = pos;
+				return;
+			}
+			if (node.Name == "m_DataSize" && node.Children.Count == 2 && at.DataLength < 0)
+			{
+				// TypelessData: int32 length, then the bytes.
+				at.DataLength = pos;
+				at.DataAligned = aligned || (tree[node.Children[1]].MetaFlag & 0x4000) != 0;
+				int length = BitConverter.ToInt32(buf, pos);
+				if (length < 0 || pos + 4 + length > buf.Length) throw new InvalidDataException("bad vertex data in mesh object");
+				pos += 4 + length;
+				if (at.DataAligned) pos = (pos + 3) & ~3;
+				at.DataEnd = pos;
+				return;
+			}
+			if ((node.TypeFlags & 1) != 0 && node.Children.Count == 2)
+			{
+				int count = BitConverter.ToInt32(buf, pos);
+				pos += 4;
+				TtNode element = tree[node.Children[1]];
+				if (count < 0 || count > buf.Length) throw new InvalidDataException("bad array in mesh object");
+				if (element.Children.Count == 0)
+				{
+					pos += count * element.ByteSize;
+				}
+				else
+				{
+					for (int i = 0; i < count; i++) WalkMesh(tree, node.Children[1], buf, ref pos, at);
+				}
+				if (aligned) pos = (pos + 3) & ~3;
+				return;
+			}
+			if (node.Children.Count == 0)
+			{
+				pos += Math.Max(0, node.ByteSize);
+			}
+			else
+			{
+				foreach (int child in node.Children) WalkMesh(tree, child, buf, ref pos, at);
+			}
+			if (aligned) pos = (pos + 3) & ~3;
+		}
+#endif
 
 		private static TtNode[] ParseTypeTree(byte[] buf, int nodesStart, int nodeCnt, int strStart, int strBytes)
 		{
@@ -1313,6 +1492,36 @@ namespace ReSekai
 				}
 			}
 			return firstBlock >= 0;
+		}
+
+		/// <summary>
+		/// <see cref="EnsureBlocksDecompressed"/> for a whole serialized file that may turn out to need no change. Lists the
+		/// blocks it unpacked outside [keepFirst, keepLast] (the header blocks, patched in place), so that
+		/// <see cref="Repack"/> can write them out compressed again. The web checks every bundle with meshes this way;
+		/// other platforms keep the list empty and so behave as before.
+		/// </summary>
+		private static bool EnsureBlocksDecompressedOrRepack(byte[] src, List<BlockEntry> blocks, int firstBlock, int lastBlock, int keepFirst, int keepLast, out List<int> unpacked)
+		{
+			unpacked = new List<int>();
+#if UNITY_WEBGL
+			for (int bi = firstBlock; bi <= lastBlock; bi++)
+			{
+				if (blocks[bi].RawBytes == null && (bi < keepFirst || bi > keepLast)) unpacked.Add(bi);
+			}
+#endif
+			if (EnsureBlocksDecompressed(src, blocks, firstBlock, lastBlock)) return true;
+			Repack(blocks, unpacked);
+			return false;
+		}
+
+		private static void Repack(List<BlockEntry> blocks, List<int> unpacked)
+		{
+			foreach (int bi in unpacked)
+			{
+				BlockEntry blk = blocks[bi];
+				blk.RawBytes = null;
+				blocks[bi] = blk;
+			}
 		}
 
 		private static bool EnsureBlocksDecompressed(byte[] src, List<BlockEntry> blocks, int firstBlock, int lastBlock)

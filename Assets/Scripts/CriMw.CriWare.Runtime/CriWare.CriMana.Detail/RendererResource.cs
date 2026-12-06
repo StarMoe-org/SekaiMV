@@ -650,19 +650,19 @@ namespace CriWare.CriMana.Detail
 			}
 		}
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		protected static extern bool CRIWARE9F502893(int player_id, int num_textures, global::System.IntPtr[] tex_ptrs, [global::System.Runtime.InteropServices.InAttribute][global::System.Runtime.InteropServices.OutAttribute] global::CriWare.CriMana.FrameInfo frame_info, ref bool frame_drop);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		protected static extern bool CRIWARE1A1436DD(int player_id, int num_textures, [global::System.Runtime.InteropServices.InAttribute][global::System.Runtime.InteropServices.OutAttribute] global::System.IntPtr[] tex_ptrs);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		protected static extern bool CRIWAREDEF25F94(int player_id, int num_textures, [global::System.Runtime.InteropServices.InAttribute][global::System.Runtime.InteropServices.OutAttribute] global::System.IntPtr[] tex_ptrs);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		protected static extern bool CRIWARE5F215F75(int player_id, int num_textures, [global::System.Runtime.InteropServices.InAttribute][global::System.Runtime.InteropServices.OutAttribute] global::System.IntPtr[] tex_ptrs);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		protected internal static extern sbyte CRIWARE412BF0B2(int player_id);
 	}
 }

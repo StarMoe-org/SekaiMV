@@ -786,31 +786,13 @@ namespace Sekai
 			}
 		}
 
+		/// <summary>
+		/// SekaiMV: the game's menu (top right) leads to screens this app does not have (the costume screen is its only game
+		/// screen), so the button stays hidden whatever a screen's header asks for.
+		/// </summary>
 		public void ShowMenuButton(bool isAnim = true)
 		{
-			if (menuButtonDisplayState == DisplayState.Show)
-			{
-				return;
-			}
-			global::UnityEngine.CanvasGroup canvasGroup = menuButtonCanvasGroup;
-			menuButtonDisplayState = DisplayState.Show;
-			canvasGroup.interactable = false;
-			menuButtonCanvasGroup.gameObject.SetActive(value: true);
-			_menuButtonPadding.gameObject.SetActive(value: true);
-			global::UnityEngine.CanvasGroup canvasGroup2 = menuButtonCanvasGroup;
-			if (isAnim)
-			{
-				AlphaCanvasGroup(canvasGroup2, 1f, () =>
-				{
-					menuButtonCanvasGroup.interactable = true;
-				});
-			}
-			else
-			{
-				KillAlphaCanvasGroupAnimation(canvasGroup2, callCompleteCallback: false);
-				menuButtonCanvasGroup.alpha = 1f;
-				menuButtonCanvasGroup.interactable = true;
-			}
+			HideMenuButton(isAnim: false);
 		}
 
 		public void HideMenuButton(bool isAnim = true)

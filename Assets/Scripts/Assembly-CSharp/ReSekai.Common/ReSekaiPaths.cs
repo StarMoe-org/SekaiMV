@@ -31,7 +31,7 @@ namespace ReSekai
 		{
 			get
 			{
-#if UNITY_ANDROID && !UNITY_EDITOR
+#if (UNITY_ANDROID || UNITY_WEBGL) && !UNITY_EDITOR
 				return Path.Combine(AppData, "Shared");
 #else
 				return Path.Combine(Path.GetDirectoryName(AppData.TrimEnd('/', '\\')), "Shared");
@@ -48,11 +48,14 @@ namespace ReSekai
 		/// <summary>Master data JSON (plain, as downloaded), one folder per data version.</summary>
 		public static string Master => Path.Combine(Cache, "master");
 
-		/// <summary>Downloaded bundles, one file per bundle version (see <see cref="BundleFile"/>).</summary>
-		public static string Bundles => Path.Combine(Cache, "bundles");
+		/// <summary>
+		/// Downloaded bundles, one file per bundle version (see <see cref="BundleFile"/>). In the browser they only live
+		/// for the session: the HTTP cache keeps them between visits (<see cref="ReSekaiWeb"/>).
+		/// </summary>
+		public static string Bundles => ReSekaiWeb.Active ? ReSekaiWeb.SessionFolder + "/bundles" : Path.Combine(Cache, "bundles");
 
 		/// <summary>Bundles converted for desktop GPUs.</summary>
-		public static string Patched => Path.Combine(Cache, "patched");
+		public static string Patched => ReSekaiWeb.Active ? ReSekaiWeb.SessionFolder + "/patched" : Path.Combine(Cache, "patched");
 
 		/// <summary>
 		/// File of one bundle version: the game's cache folder and file name plus the version hash, so apps and versions
@@ -65,8 +68,8 @@ namespace ReSekai
 			return string.IsNullOrEmpty(cacheDirectoryName) ? Bundles + "/" + name : Bundles + "/" + cacheDirectoryName + "/" + name;
 		}
 
-		/// <summary>This app's list of the bundles it has (the game's client bundle info).</summary>
-		public static string BundleIndex => Path.Combine(AppData, "data");
+		/// <summary>This app's list of the bundles it has (the game's client bundle info); per session in the browser.</summary>
+		public static string BundleIndex => ReSekaiWeb.Active ? ReSekaiWeb.SessionFolder + "/data" : Path.Combine(AppData, "data");
 
 		/// <summary>The user's own app data (CP: profile cards).</summary>
 		public static string User => Path.Combine(AppData, "user");

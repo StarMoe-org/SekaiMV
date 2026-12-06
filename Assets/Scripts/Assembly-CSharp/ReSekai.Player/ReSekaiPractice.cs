@@ -32,6 +32,9 @@ namespace ReSekai
 		private const string StickersPref = "PRACTICE_STICKERS";
 		private const string EffectsPref = "PRACTICE_EFFECTS";
 		private const string BlurPref = "PRACTICE_BLUR";
+		private const string ResumeCountdownPref = "PRACTICE_RESUME_COUNTDOWN";
+		/// <summary>The count-down before playing on from a pause, as the live's after its pause menu.</summary>
+		public const int ResumeCountdownSec = 3;
 
 		/// <summary>The screen effects that blur or bend the picture (<see cref="BlurNow"/> bits), for the remote control.</summary>
 		public static readonly string[] BlurKinds = { "depth_of_field", "soft_focus", "motion_blur", "distortion" };
@@ -59,6 +62,9 @@ namespace ReSekai
 		private long lastTimeMs = long.MinValue;
 		private float countdownUntil = -1f;
 		private float countdownLength;
+		/// <summary>The count-down is the one before playing on from a pause, not the loop's.</summary>
+		private bool countdownResume;
+		private ReSekaiCountdown countdownView;
 
 		private readonly HashSet<Renderer> hidden = new HashSet<Renderer>();
 		/// <summary>The shadow casting of what is hidden, given back when it is shown again.</summary>
@@ -98,11 +104,19 @@ namespace ReSekai
 		public bool CountingDown => countdownUntil > 0f;
 		public float CountdownRemaining => CountingDown ? Mathf.Max(0f, countdownUntil - Time.unscaledTime) : 0f;
 		public float CountdownLength => countdownLength;
+		public bool CountdownIsResume => CountingDown && countdownResume;
+
+		/// <summary>The live's count-down effect while it shows (the HUD lays it over the screen); null: the HUD draws numbers.</summary>
+		public ReSekaiCountdown CountdownEffect => countdownView != null && countdownView.Texture != null ? countdownView : null;
+
+		/// <summary>The effect's state in words, for the remote control.</summary>
+		public string CountdownDebug => countdownView != null ? countdownView.Describe() : "none";
 
 		public void Setup(IReSekaiPlayer owner, ReSekaiPlayerHud owningHud)
 		{
 			player = owner;
 			hud = owningHud;
+			countdownView = gameObject.AddComponent<ReSekaiCountdown>();
 		}
 
 		/// <summary>The practice part of a player (it lives beside the HUD on the player's object).</summary>
@@ -112,7 +126,7 @@ namespace ReSekai
 
 		// ------------------------------------------------------------------ settings kept between runs
 
-		private int mirror = -1, gap = -1, stickers = -1, effects = -1, blur = -1;
+		private int mirror = -1, gap = -1, stickers = -1, effects = -1, blur = -1, resumeCountdown = -1;
 
 		private static bool Pref(ref int cache, string key, bool fallback)
 		{
@@ -150,6 +164,13 @@ namespace ReSekai
 				gap = Mathf.Clamp(value, 0, 5);
 				PlayerPrefs.SetInt(GapPref, gap);
 			}
+		}
+
+		/// <summary>Play after a pause counts down <see cref="ResumeCountdownSec"/> seconds first.</summary>
+		public bool ResumeCountdown
+		{
+			get => Pref(ref resumeCountdown, ResumeCountdownPref, false);
+			set => SetPref(ref resumeCountdown, ResumeCountdownPref, value);
 		}
 
 		/// <summary>The MV's stickers and frames with its own camera; with the free camera they are always left out.</summary>
@@ -275,21 +296,57 @@ namespace ReSekai
 		private void CancelCountdown()
 		{
 			countdownUntil = -1f;
+			countdownResume = false;
+		}
+
+		/// <summary>
+		/// Play pressed while paused, with <see cref="ResumeCountdown"/> on: counts down, then plays. False when playing
+		/// should simply go on (switched off, not paused, or already counting: a second press skips the count-down).
+		/// </summary>
+		public bool TryResumeWithCountdown()
+		{
+			return ResumeCountdown && StartResumeCountdown();
+		}
+
+		/// <summary>Counts down <see cref="ResumeCountdownSec"/> seconds from a pause, then plays. False when not paused or busy.</summary>
+		public bool StartResumeCountdown()
+		{
+			if (!Ready || CountingDown || !player.Clock.IsPaused || player.IsRecorderBusy) return false;
+			countdownResume = true;
+			countdownLength = ResumeCountdownSec;
+			countdownUntil = Time.unscaledTime + ResumeCountdownSec;
+			return true;
 		}
 
 		/// <summary>The loop went away during its pause: playback goes on from where it waits.</summary>
 		private void EndCountdown()
 		{
-			if (!CountingDown) return;
+			if (!CountingDown || countdownResume) return;
 			CancelCountdown();
 			if (Ready && player.Clock.IsPaused && !player.IsRecorderBusy) player.SetPaused(false);
 		}
 
 		private void Update()
 		{
+			UpdatePlayback();
+			ShowCountdown();
+		}
+
+		/// <summary>The live's numbers for 3, 2 and 1; a longer count-down starts with the HUD's own.</summary>
+		private void ShowCountdown()
+		{
+			if (countdownView == null) return;
+			float remaining = CountdownRemaining;
+			int digit = CountingDown ? Mathf.Max(1, Mathf.CeilToInt(remaining - 0.001f)) : 0;
+			countdownView.Show(digit, digit - remaining);
+		}
+
+		private void UpdatePlayback()
+		{
 			if (!Ready)
 			{
 				lastTimeMs = long.MinValue;
+				CancelCountdown();
 				return;
 			}
 			if (!loaded)
@@ -303,7 +360,7 @@ namespace ReSekai
 			if (CountingDown)
 			{
 				// Played by hand, recording, or the loop switched off: the count-down is over.
-				if (player.IsRecorderBusy || !clock.IsPaused || !LoopActive) CancelCountdown();
+				if (player.IsRecorderBusy || !clock.IsPaused || (!countdownResume && !LoopActive)) CancelCountdown();
 				else if (Time.unscaledTime >= countdownUntil)
 				{
 					CancelCountdown();
@@ -332,6 +389,7 @@ namespace ReSekai
 			}
 			player.SetPaused(true);
 			player.Seek(LoopStartMs);
+			countdownResume = false;
 			countdownLength = gap;
 			countdownUntil = Time.unscaledTime + gap;
 		}
@@ -551,7 +609,10 @@ namespace ReSekai
 			}
 			if (!EffectsShown)
 			{
-				foreach (ParticleSystemRenderer p in FindObjectsOfType<ParticleSystemRenderer>(true)) wanted.Add(p);
+				foreach (ParticleSystemRenderer p in FindObjectsOfType<ParticleSystemRenderer>(true))
+				{
+					if (countdownView == null || !countdownView.Owns(p)) wanted.Add(p);
+				}
 				foreach (Sekai.Core.MeshFlareParaController f in FindObjectsOfType<Sekai.Core.MeshFlareParaController>(true)) Collect(f.gameObject);
 			}
 			foreach (Renderer r in hidden)

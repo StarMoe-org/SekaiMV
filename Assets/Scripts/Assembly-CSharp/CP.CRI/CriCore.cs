@@ -31,12 +31,75 @@ namespace CP.CRI
 			manaConfig.numberOfDecoders = 32;
 			manaConfig.numberOfMaxEntries = 8;
 			atomConfig.iosOverrideIPodMusic = true;
+			if (global::ReSekai.ReSekaiWeb.Active)
+			{
+				// ReSekai web, as SekaiGacha: the Web Audio output runs at 48 kHz, and the WebGL CRI library has no movies.
+				atomConfig.outputSamplingRate = 48000;
+				criWareInitializer.initializesMana = false;
+			}
 			gameObject.SetActive(value: true);
 			global::CriWare.CriAtom criAtom = gameObject.AddComponent<global::CriWare.CriAtom>();
 			global::CriWare.CriWareErrorHandler criWareErrorHandler = gameObject.AddComponent<global::CriWare.CriWareErrorHandler>();
-			bool flag = global::CriWare.CriAtomEx.RegisterAcf(null, global::System.IO.Path.Combine(global::CriWare.Common.streamingAssetsPath, acfFileName));
+			string acfPath = global::System.IO.Path.Combine(global::CriWare.Common.streamingAssetsPath, acfFileName);
+			if (global::ReSekai.ReSekaiWeb.Active)
+			{
+				// ReSekai web: a page cannot read files synchronously, so the ACF is fetched and registered from memory
+				// (it arrives long before the first song is loaded).
+				StartCoroutine(RegisterAcfWeb(acfPath));
+			}
+			else
+			{
+				bool flag = global::CriWare.CriAtomEx.RegisterAcf(null, acfPath);
+			}
 			players = new global::System.Collections.Generic.Dictionary<string, global::CriWare.CriAtomExPlayer>();
 			AddPlayer(string.Empty, new global::CriWare.CriAtomExPlayer(enableAudioSyncedTimer: false));
+		}
+
+		private readonly global::System.Collections.Generic.HashSet<string> webCueSheetsLoading = new global::System.Collections.Generic.HashSet<string>();
+
+		private readonly global::System.Collections.Generic.List<byte[]> webCueSheetData = new global::System.Collections.Generic.List<byte[]>();
+
+		private global::System.Collections.IEnumerator AddCueSheetWeb(string cueSheetName, string acbFileName)
+		{
+			string url = global::CriWare.Common.IsStreamingAssetsPath(acbFileName) ? global::System.IO.Path.Combine(global::CriWare.Common.streamingAssetsPath, acbFileName) : acbFileName;
+			using (global::UnityEngine.Networking.UnityWebRequest request = global::UnityEngine.Networking.UnityWebRequest.Get(url))
+			{
+				yield return request.SendWebRequest();
+				webCueSheetsLoading.Remove(cueSheetName);
+				if (request.result != global::UnityEngine.Networking.UnityWebRequest.Result.Success)
+				{
+					global::UnityEngine.Debug.LogError("[ReSekaiWeb] cue sheet " + url + ": " + request.error);
+					yield break;
+				}
+				if (!HasLoad(cueSheetName))
+				{
+					byte[] data = request.downloadHandler.data;
+					// Kept like the game keeps its bundle ACBs (AcbDataMemoryContainer), for as long as the sheet may be loaded.
+					webCueSheetData.Add(data);
+					AddCueSheet(cueSheetName, data);
+				}
+			}
+		}
+
+		private global::System.Collections.IEnumerator RegisterAcfWeb(string url)
+		{
+			using (global::UnityEngine.Networking.UnityWebRequest request = global::UnityEngine.Networking.UnityWebRequest.Get(url))
+			{
+				yield return request.SendWebRequest();
+				if (request.result != global::UnityEngine.Networking.UnityWebRequest.Result.Success)
+				{
+					global::UnityEngine.Debug.LogError("[ReSekaiWeb] ACF " + url + ": " + request.error);
+					yield break;
+				}
+				byte[] data = request.downloadHandler.data;
+				// CRI reads the ACF from this memory for as long as it is registered, so it is never freed.
+				global::System.IntPtr acf = global::System.Runtime.InteropServices.Marshal.AllocHGlobal(data.Length);
+				global::System.Runtime.InteropServices.Marshal.Copy(data, 0, acf, data.Length);
+				if (!global::CriWare.CriAtomEx.RegisterAcf(acf, data.Length))
+				{
+					global::UnityEngine.Debug.LogError("[ReSekaiWeb] ACF not accepted: " + url);
+				}
+			}
 		}
 
 		protected void AddPlayer(string category, global::CriWare.CriAtomExPlayer player)
@@ -92,6 +155,16 @@ namespace CP.CRI
 
 		protected virtual void AddCueSheet(string cueSheetName, string acbFileName)
 		{
+			if (global::ReSekai.ReSekaiWeb.Active)
+			{
+				// ReSekai web: CRI cannot read a file synchronously in a page (the load would never return):
+				// fetch it, then add it from memory.
+				if (webCueSheetsLoading.Add(cueSheetName))
+				{
+					StartCoroutine(AddCueSheetWeb(cueSheetName, acbFileName));
+				}
+				return;
+			}
 			try
 			{
 				global::CriWare.CriAtomCueSheet criAtomCueSheet = global::CriWare.CriAtom.AddCueSheet(cueSheetName, acbFileName, null);
@@ -300,6 +373,13 @@ namespace CP.CRI
 		public bool ExistsCueName(string cueName)
 		{
 			return cueSheetDictionary?.ContainsKey(cueName) ?? false;
+		}
+
+		/// <summary>ReSekai: a loaded cue's entry (its categories, for ReSekaiAudio's count-down hold).</summary>
+		public bool TryGetCueInfo(string cueName, out CueInfo info)
+		{
+			info = null;
+			return cueName != null && cueSheetDictionary != null && cueSheetDictionary.TryGetValue(cueName, out info);
 		}
 	}
 }

@@ -140,7 +140,7 @@ PlayerSettings:
   loadStoreDebugModeEnabled: 0
   visionOSBundleVersion: "1.0"
   tvOSBundleVersion: "1.0"
-  bundleVersion: "2.3.0"
+  bundleVersion: "2.4.0"
   preloadedAssets:
   - {fileID: 0}
   - {fileID: 0}
@@ -171,7 +171,7 @@ PlayerSettings:
   applicationIdentifier:
     Android: "com.metamiku.resekai.musicvideo"
   overrideDefaultApplicationIdentifier: 1
-  AndroidBundleVersionCode: 6
+  AndroidBundleVersionCode: 7
   AndroidMinSdkVersion: 23
   scriptingBackend:
     Android: 1
@@ -181,12 +181,12 @@ PlayerSettings:
   apiCompatibilityLevel: 3
   activeInputHandler: 2
   windowsGamepadBackendHint: 0
-  cloudProjectId: "87580087-4368-48b7-aa2f-9558bb6fa26d"
+  cloudProjectId: 
   framebufferDepthMemorylessMode: 0
   qualitySettingsNames:
   - "Sekal"
-  projectName: "Sekai"
-  organizationId: "colorfulpalette"
+  projectName: 
+  organizationId: 
   cloudEnabled: 0
   legacyClampBlendShapeWeights: 1
   hmiLoadingImage: {fileID: 0}

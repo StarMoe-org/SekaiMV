@@ -56,6 +56,9 @@ namespace Sekai.Core
 
 		protected virtual void OnApplicationFocus(bool hasFocus)
 		{
+			// ReSekai: on a desktop, another window taking the focus does not send the app away (it runs in the background,
+			// PlayerSettings.runInBackground), so nothing pauses; phones pause here as in the game.
+			if (!global::UnityEngine.Application.isMobilePlatform) return;
 			if (isPause != !hasFocus)
 			{
 				isPause = !hasFocus;

@@ -45,6 +45,7 @@ TextureImporter:
     - serializedVersion: 2
       name: "traceLine_eff_1"
       rect:
+        serializedVersion: 2
         x: 33
         y: 112
         width: 240
@@ -67,6 +68,7 @@ TextureImporter:
     - serializedVersion: 2
       name: "traceLine_eff_3"
       rect:
+        serializedVersion: 2
         x: 33
         y: 0
         width: 240
@@ -89,6 +91,7 @@ TextureImporter:
     - serializedVersion: 2
       name: "traceLine_eff_2"
       rect:
+        serializedVersion: 2
         x: 33
         y: 56
         width: 240
@@ -111,6 +114,7 @@ TextureImporter:
     - serializedVersion: 2
       name: "traceLine_eff_0"
       rect:
+        serializedVersion: 2
         x: 33
         y: 168
         width: 240

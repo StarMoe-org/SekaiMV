@@ -209,6 +209,8 @@ namespace ReSekai
 		/// </summary>
 		public static void SweepOldVersions(IEnumerable<string> currentBundleFiles)
 		{
+			// The page's bundles only live for the session.
+			if (ReSekaiWeb.Active) return;
 			if (Interlocked.Exchange(ref sweepStarted, 1) != 0)
 			{
 				return;

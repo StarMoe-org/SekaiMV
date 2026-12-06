@@ -2969,25 +2969,25 @@ namespace CriWare
 	{
 		private class NativeMethods
 		{
-			[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+			[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 			internal static extern int criFs_GetNumUsedBinders(ref int curNum, ref int maxNum, ref int limit);
 
-			[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+			[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 			internal static extern int criFs_GetNumUsedLoaders(ref int curNum, ref int maxNum, ref int limit);
 
-			[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+			[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 			internal static extern int criFs_GetNumUsedGroupLoaders(ref int curNum, ref int maxNum, ref int limit);
 
-			[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+			[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 			internal static extern int criFs_GetNumUsedStdioHandles(ref int curNum, ref int maxNum, ref int limit);
 
-			[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+			[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 			internal static extern int criFs_GetNumUsedInstallers(ref int curNum, ref int maxNum, ref int limit);
 
-			[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+			[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 			internal static extern int criFs_GetNumBinds(ref int curNum, ref int maxNum, ref int limit);
 
-			[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+			[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 			internal static extern int criFs_GetNumOpenedFiles(ref int curNum, ref int maxNum, ref int limit);
 		}
 

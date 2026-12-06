@@ -1,0 +1,136 @@
+fileFormatVersion: 2
+guid: 776ac5b89b34e427185f4e774d524cc8
+TextureImporter:
+  serializedVersion: 13
+  internalIDToNameTable: []
+  externalObjects: {}
+  mipmaps:
+    enableMipMap: 0
+    sRGBTexture: 1
+    mipMapMode: 0
+  isReadable: 0
+  maxTextureSize: 512
+  nPOTScale: 0
+  textureSettings:
+    serializedVersion: 2
+    filterMode: 1
+    aniso: 1
+    mipBias: 0
+    wrapU: 1
+    wrapV: 1
+    wrapW: 0
+  spriteMode: 2
+  spritePixelsToUnits: 108
+  spriteExtrude: 1
+  spriteMeshType: 1
+  alignment: 0
+  spritePivot:
+    x: 0.5
+    y: 0.5
+  spriteBorder:
+    x: 0
+    y: 0
+    z: 0
+    w: 0
+  textureType: 8
+  textureShape: 1
+  alphaUsage: 1
+  alphaIsTransparency: 1
+  spriteGenerateFallbackPhysicsShape: 1
+  spriteTessellationDetail: -1
+  swizzle: 50462976
+  spriteSheet:
+    serializedVersion: 2
+    sprites:
+    - serializedVersion: 2
+      name: "tex_live_countdown_3"
+      rect:
+        serializedVersion: 2
+        x: 0
+        y: 0
+        width: 256
+        height: 256
+      alignment: 9
+      pivot:
+        x: 0.5
+        y: 0.5
+      border:
+        x: 0
+        y: 0
+        z: 0
+        w: 0
+      spriteID: "c5aa3d535cf8da48c0dfa039afc5c86d"
+      internalID: 799688949309990796
+      outline: []
+      physicsShape: []
+      bones: []
+      tessellationDetail: -1
+    - serializedVersion: 2
+      name: "tex_live_countdown_1"
+      rect:
+        serializedVersion: 2
+        x: 0
+        y: 256
+        width: 256
+        height: 256
+      alignment: 9
+      pivot:
+        x: 0.5
+        y: 0.5
+      border:
+        x: 0
+        y: 0
+        z: 0
+        w: 0
+      spriteID: "f89fa1c0a4c52ad807cee5055b0670ac"
+      internalID: 76274453729519082
+      outline: []
+      physicsShape: []
+      bones: []
+      tessellationDetail: -1
+    - serializedVersion: 2
+      name: "tex_live_countdown_2"
+      rect:
+        serializedVersion: 2
+        x: 256
+        y: 256
+        width: 256
+        height: 256
+      alignment: 9
+      pivot:
+        x: 0.5
+        y: 0.5
+      border:
+        x: 0
+        y: 0
+        z: 0
+        w: 0
+      spriteID: "b3c89d6883c71fa0a31126aa702893f5"
+      internalID: 990265506909105383
+      outline: []
+      physicsShape: []
+      bones: []
+      tessellationDetail: -1
+    spriteID: ""
+    nameFileIdTable:
+      tex_live_countdown_3: 799688949309990796
+      tex_live_countdown_1: 76274453729519082
+      tex_live_countdown_2: 990265506909105383
+  userData: ""
+  assetBundleName: ""
+  assetBundleVariant: ""
+  platformSettings:
+  - serializedVersion: 3
+    buildTarget: "DefaultTexturePlatform"
+    maxTextureSize: 512
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    overridden: 0
+  - serializedVersion: 3
+    buildTarget: "Android"
+    maxTextureSize: 512
+    textureFormat: 50
+    textureCompression: 1
+    compressionQuality: 50
+    overridden: 1

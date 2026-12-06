@@ -82,9 +82,27 @@ namespace ReSekai
 
 		// ------------------------------------------------------------------ count-down
 
+		/// <summary>The play button and Space: from a pause, with the practice switch on, it counts down first.</summary>
+		private void PlayOrPause()
+		{
+			if (practice != null && practice.TryResumeWithCountdown()) return;
+			player.TogglePause();
+		}
+
 		private void DrawCountdown(Rect area)
 		{
 			if (!practice.CountingDown || Event.current.type != EventType.Repaint) return;
+			ReSekaiCountdown effect = practice.CountdownEffect;
+			if (effect != null)
+			{
+				// The live's own numbers over the whole screen, as in the live. Drawn in pixels, whether or not this call
+				// follows the HUD's scale.
+				Matrix4x4 matrix = GUI.matrix;
+				GUI.matrix = Matrix4x4.identity;
+				Graphics.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), effect.Texture, effect.BlendMaterial);
+				GUI.matrix = matrix;
+				return;
+			}
 			float remaining = practice.CountdownRemaining;
 			int n = Mathf.Max(1, Mathf.CeilToInt(remaining - 0.001f));
 			// Each number pops in and settles.
@@ -94,7 +112,7 @@ namespace ReSekai
 			G.Round(c, size / 2f, new Color(0f, 0f, 0f, 0.5f));
 			G.RoundOutline(c, size / 2f, 3f, LoopColor);
 			G.Text(c, n.ToString(), 64, Color.white, true, TextAnchor.MiddleCenter);
-			G.ShadowText(new Rect(area.center.x - 160f, c.yMax + 10f, 320f, 24f), "回到循环起点，准备", 14, G.TextColor, false, TextAnchor.MiddleCenter, true);
+			if (!practice.CountdownIsResume) G.ShadowText(new Rect(area.center.x - 160f, c.yMax + 10f, 320f, 24f), "回到循环起点，准备", 14, G.TextColor, false, TextAnchor.MiddleCenter, true);
 		}
 
 		// ------------------------------------------------------------------ time bar
@@ -290,6 +308,8 @@ namespace ReSekai
 			int gap = G.Segmented(new Rect(gapRow.x + 100f, gapRow.y, gapRow.width - 100f, gapRow.height), GapLabels, Array.IndexOf(ReSekaiPractice.Gaps, practice.GapSec), 12, -1, null, true);
 			if (gap >= 0) practice.GapSec = ReSekaiPractice.Gaps[gap];
 			G.LCaption("停顿时画面停在起点并倒数，可以先摆好起始动作");
+			bool resume = G.LSwitchRow("继续播放前倒数", practice.ResumeCountdown, "暂停后按播放，先倒数 3 秒再开始");
+			if (resume != practice.ResumeCountdown) practice.ResumeCountdown = resume;
 		}
 
 		private void DrawBookmarkSection()

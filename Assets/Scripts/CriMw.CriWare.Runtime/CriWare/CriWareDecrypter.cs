@@ -169,7 +169,7 @@ namespace CriWare
 			return temporalStorage;
 		}
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		public static extern int CRIWARE6B3B300F(bool enable_atom_decryption, bool enable_mana_decryption, CallbackFromNativeDelegate func, global::System.IntPtr obj);
 	}
 }

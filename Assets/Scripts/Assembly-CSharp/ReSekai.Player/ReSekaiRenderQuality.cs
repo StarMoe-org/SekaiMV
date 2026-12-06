@@ -157,7 +157,8 @@ namespace ReSekai
 
 		/// <summary>
 		/// The largest supersampling that fits the GPU: within its texture limit, and with the render targets (the
-		/// target, the pipeline's colour copy, the game's three scene buffers, SMAA's) in about 60% of its memory.
+		/// target, the pipeline's colour copy, the game's scene and post buffers, SMAA's, the stage screens') in about 60%
+		/// of its memory.
 		/// Past that the driver pages to system memory and a frame takes minutes.
 		/// </summary>
 		public static float EffectiveScale(ReSekaiQualityProfile q, int width, int height)
@@ -165,7 +166,7 @@ namespace ReSekai
 			float limit = Mathf.Max(4096, SystemInfo.maxTextureSize);
 			float scale = Mathf.Clamp(q.superSample, 1f, 4f);
 			scale = Mathf.Min(scale, limit / Mathf.Max(1, width), limit / Mathf.Max(1, height));
-			double maxPixels = RenderBudgetBytes / BytesPerPixel(EffectiveMsaa(q, width, height));
+			double maxPixels = BudgetFor(q) / BytesPerPixel(EffectiveMsaa(q, width, height));
 			scale = Mathf.Min(scale, (float)Math.Sqrt(maxPixels / Math.Max(1.0, (double)width * height)));
 			return Mathf.Max(1f, Mathf.Floor(scale * 4f) / 4f);
 		}
@@ -178,7 +179,7 @@ namespace ReSekai
 		{
 			int msaa = q.msaa >= 8 ? 8 : q.msaa >= 4 ? 4 : q.msaa >= 2 ? 2 : 1;
 			double pixels = Math.Max(1.0, (double)width * height);
-			while (msaa > 1 && pixels * BytesPerPixel(msaa) > RenderBudgetBytes) msaa /= 2;
+			while (msaa > 1 && pixels * BytesPerPixel(msaa) > BudgetFor(q)) msaa /= 2;
 			return msaa;
 		}
 
@@ -191,12 +192,44 @@ namespace ReSekai
 			return fitted;
 		}
 
-		private static double BytesPerPixel(int msaa) => msaa * 24.0 + 12.0;
+		/// <summary>
+		/// GPU memory per rendered pixel. Measured 2026-12-05 (SekaiMV, the process's dedicated GPU memory while recording
+		/// 1080p at 1–4× supersampling): about 60 bytes without MSAA (the target, URP's copies, the game's scene and post
+		/// buffers, SMAA's), where 36 had been assumed; 4K at 4× then passed the check, needed more than the 8 GB card had,
+		/// and took the driver down.
+		/// </summary>
+		private static double BytesPerPixel(int msaa) => msaa * 24.0 + 40.0;
+
+		/// <summary>
+		/// The stage screens' camera renders on its own at the monitor level, up to 4096 × 2304 whatever the output size
+		/// (about 650 MB more measured at the top level): taken off the budget first.
+		/// </summary>
+		private static double MonitorBytes(int level) =>
+			level <= 0 ? 0.0 : Math.Min(4096.0 * 2304.0, 1024.0 * 576.0 * Math.Pow(4.0, level)) * BytesPerPixel(1);
+
+		private static double BudgetFor(ReSekaiQualityProfile q) => Math.Max(RenderBudgetBytes * 0.25, RenderBudgetBytes - MonitorBytes(q.monitor));
 
 		private static double RenderBudgetBytes =>
 			(SystemInfo.graphicsMemorySize > 0 ? SystemInfo.graphicsMemorySize : 4096) * 1048576.0 * 0.6;
 
 		public static bool NeedsResolve(ReSekaiQualityProfile q) => q.superSample > 1.01f;
+
+		/// <summary>
+		/// How a recording keeps the chosen supersampling when one render of that size does not fit: the same frame is
+		/// rendered grid × grid times at <paramref name="renderScale"/>, each moved by a fraction of a pixel, and averaged
+		/// (ReSekaiOfflineRecorder.RenderJittered). The output gets the samples of one render at the chosen scale, in the
+		/// memory of the smaller one, for about grid² times the rendering. 1 when the chosen scale fits.
+		/// </summary>
+		public static int JitterGrid(ReSekaiQualityProfile wanted, int width, int height, out float renderScale)
+		{
+			float chosen = Mathf.Clamp(wanted.superSample, 1f, 4f);
+			float fits = EffectiveScale(wanted, width, height);
+			renderScale = fits;
+			if (fits + 0.01f >= chosen) return 1;
+			int grid = Mathf.Clamp(Mathf.CeilToInt(chosen / fits - 0.01f), 2, 4);
+			renderScale = Mathf.Max(1f, chosen / grid);
+			return grid;
+		}
 
 		/// <summary>The ffmpeg found has libx265.</summary>
 		public static bool CanUseH265

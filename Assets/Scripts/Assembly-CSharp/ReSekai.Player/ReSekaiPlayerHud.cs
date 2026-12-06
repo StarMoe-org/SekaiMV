@@ -59,7 +59,12 @@ namespace ReSekai
 		private Drawer drawer = Drawer.None;
 		private Vector2 drawerScroll;
 		private string toast = string.Empty;
+		private float toastAt;
 		private float toastUntil;
+		// With the controls hidden (often to record the screen) a message goes away sooner, and fades out.
+		private const float HiddenToastSec = 1.2f;
+		private const float ToastFadeSec = 0.3f;
+		private static bool hideHintShown;
 		private bool scrubbing;
 		private long scrubTargetMs;
 		private string confirmText;
@@ -102,7 +107,7 @@ namespace ReSekai
 		private Vector3 activityMouse;
 
 		// Hidden HUD: the restore button fades out, and comes back while the pointer is near it or after a tap there.
-		private const float RevealAfterHideSec = 2f;
+		private const float RevealAfterHideSec = 1f;
 		private const float RevealAfterTapSec = 3f;
 		private const float RevealLingerSec = 0.6f;
 		private const float CursorIdleSec = 2f;
@@ -153,7 +158,10 @@ namespace ReSekai
 			restoreAlpha = 1f;
 			mouseMovedAt = now;
 			lastMousePosition = Input.mousePosition;
-			Toast(Application.isMobilePlatform ? "轻点右上角恢复界面" : "鼠标移到右上角或按 H 恢复界面");
+			toastUntil = 0f;
+			// Once per run: after that the screen goes clean right away.
+			if (!hideHintShown) Toast(Application.isMobilePlatform ? "轻点右上角恢复界面" : "鼠标移到右上角或按 H 恢复界面");
+			hideHintShown = true;
 		}
 
 		/// <summary>Hiding is applied every frame: Unity shows the cursor again when the window regains focus.</summary>
@@ -205,7 +213,7 @@ namespace ReSekai
 				ShowCursor(now < revealUntil || now - mouseMovedAt < CursorIdleSec);
 			}
 			float target = now < revealUntil ? 1f : 0f;
-			float speed = target > restoreAlpha ? 8f : 2f;
+			float speed = target > restoreAlpha ? 8f : 4f;
 			restoreAlpha = Mathf.MoveTowards(restoreAlpha, target, speed * Time.unscaledDeltaTime);
 		}
 
@@ -242,7 +250,8 @@ namespace ReSekai
 		public void Toast(string message, float seconds = 3f)
 		{
 			toast = message;
-			toastUntil = Time.realtimeSinceStartup + seconds;
+			toastAt = Time.realtimeSinceStartup;
+			toastUntil = toastAt + seconds;
 		}
 
 		public bool IsOverUi(Vector2 screenPoint)
@@ -269,7 +278,7 @@ namespace ReSekai
 			if (Input.GetKeyDown(KeyCode.Escape)) Back();
 			if (confirmText != null || player.IsRecorderBusy) return;
 			if (Input.GetKeyDown(KeyCode.H)) SetHudVisible(!hudVisible);
-			if (Input.GetKeyDown(KeyCode.Space)) player.TogglePause();
+			if (Input.GetKeyDown(KeyCode.Space)) PlayOrPause();
 			if (Input.GetKeyDown(KeyCode.K)) CaptureAndSelect();
 			bool shift = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
 			bool ctrl = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl) || Input.GetKey(KeyCode.LeftCommand) || Input.GetKey(KeyCode.RightCommand);
@@ -296,6 +305,7 @@ namespace ReSekai
 				return;
 			}
 			UpdateAutoFade();
+			CheckPreviewFit();
 			if (player.IsRecorderBusy)
 			{
 				ShowCursor(true);
@@ -703,7 +713,7 @@ namespace ReSekai
 			float playW = compact ? 60f : G.ButtonWidth("播放", ReSekaiIcon.Play, 14, 48f, null, ReSekaiIcon.None, null, true, 20f);
 			if (G.Button(row.Left(playW), playText, paused ? ReSekaiIcon.Play : ReSekaiIcon.Pause, Look.Accent, tip: "播放 / 暂停（空格）", fontSize: 14, radius: 24f))
 			{
-				player.TogglePause();
+				PlayOrPause();
 			}
 			if (G.Button(row.Left(44f, 44f), null, ReSekaiIcon.StepForward, Look.Soft, tip: "下一帧（→）", radius: 22f)) player.StepFrame(1);
 			if (ReSekaiPlayerApp.HasChapters && G.Button(row.Left(44f, 44f), null, ReSekaiIcon.ChapterNext, Look.Soft, tip: "下一章", radius: 22f)) player.JumpChapter(1);
@@ -1117,6 +1127,7 @@ namespace ReSekai
 			ReSekaiQualityProfile q = forRecording ? ReSekaiRenderQuality.Record : ReSekaiRenderQuality.Preview;
 			string before = JsonUtility.ToJson(q);
 			G.LCaption(forRecording ? "录制时用，不在乎速度，可以开到最高" : "看的时候用，开太高会卡");
+			DrawQualityInUse(q, forRecording);
 
 			G.LLabel("预设");
 			pick = G.LSegmented(ReSekaiRenderQuality.PresetLabels, -1);
@@ -1128,7 +1139,18 @@ namespace ReSekai
 			if (pick >= 0) q.superSample = ReSekaiRenderQuality.SuperSampleSteps[pick];
 			Vector2Int target = forRecording ? new Vector2Int(player.Recorder.Width, player.Recorder.Height) : player.CurrentOutputSize;
 			float fits = ReSekaiRenderQuality.EffectiveScale(q, target.x, target.y);
-			if (fits + 0.01f < q.superSample) G.LCaption($"{target.x}×{target.y} 下显卡内存只够 {fits:0.##}×，会自动降到这个倍数", G.WarnColor);
+			if (fits + 0.01f < q.superSample)
+			{
+				if (forRecording)
+				{
+					int grid = ReSekaiRenderQuality.JitterGrid(q, target.x, target.y, out float renderScale);
+					G.LCaption($"{target.x}×{target.y} 下显卡内存放不下一次 {q.superSample:0.##}×：录制时每帧分 {grid * grid} 次按 {renderScale:0.##}× 渲染再合成，画质不变，比一次渲染稍慢", G.WarnColor);
+				}
+				else
+				{
+					G.LCaption($"{target.x}×{target.y} 下显卡内存只够 {fits:0.##}×，预览已降到 {fits:0.##}×（录制不受影响）", G.WarnColor);
+				}
+			}
 
 			GUILayout.Space(4f);
 			Rect pair = G.LRect(68f);
@@ -1177,6 +1199,61 @@ namespace ReSekai
 				qualitySaveAt = Time.unscaledTime + 1f;
 				if (!forRecording && !player.IsRecorderBusy) player.ApplyQuality(ReSekaiRenderQuality.Preview);
 			}
+		}
+
+		/// <summary>What the settings come to right now, and when a change takes effect: nothing about quality is hidden.</summary>
+		private void DrawQualityInUse(ReSekaiQualityProfile q, bool forRecording)
+		{
+			if (forRecording)
+			{
+				ReSekaiOfflineRecorder rec = player.Recorder;
+				int grid = ReSekaiRenderQuality.JitterGrid(q, rec.Width, rec.Height, out float scale);
+				string how = grid > 1 ? $"每帧分 {grid * grid} 次按 {Mathf.RoundToInt(rec.Width * scale)}×{Mathf.RoundToInt(rec.Height * scale)} 渲染合成"
+					: $"按 {Mathf.RoundToInt(rec.Width * scale)}×{Mathf.RoundToInt(rec.Height * scale)} 渲染";
+				G.LCaption($"录 {rec.Width}×{rec.Height} 时：{how}。{MsaaCut(q, rec.Width, rec.Height)}改动在下次开始录制时生效" + (rec.IsBusy ? "（这次录制照开始时的设置）" : string.Empty) + "。", G.TextDim);
+				return;
+			}
+			Vector2Int size = player.CurrentOutputSize;
+			Vector2Int render = player.RenderSize;
+			int msaa = ReSekaiRenderQuality.EffectiveMsaa(q, size.x, size.y);
+			string state = player.IsRecorderBusy ? "录制中，改动在录制结束后生效" : "改动立即生效";
+			G.LCaption($"正在用：按 {render.x}×{render.y} 渲染（超采样 {render.x / (float)Mathf.Max(1, size.x):0.##}×，MSAA {(msaa > 1 ? msaa + "×" : "关")}），输出 {size.x}×{size.y}。{state}。", G.TextDim);
+		}
+
+		/// <summary>Said wherever a recording's settings are shown when its MSAA has to come down (MSAA cannot be split into passes).</summary>
+		private static string MsaaCut(ReSekaiQualityProfile q, int width, int height)
+		{
+			int wanted = q.msaa >= 8 ? 8 : q.msaa >= 4 ? 4 : q.msaa >= 2 ? 2 : 1;
+			int msaa = ReSekaiRenderQuality.EffectiveMsaa(q, width, height);
+			return msaa < wanted ? $"显卡内存不够 MSAA {wanted}×，录制降到 {(msaa > 1 ? msaa + "×" : "关")}。" : string.Empty;
+		}
+
+		private string previewFitShown;
+
+		/// <summary>A toast whenever watching cannot get the chosen supersampling or MSAA (the panel also says so in red).</summary>
+		private void CheckPreviewFit()
+		{
+			if (player.IsRecorderBusy) return;
+			ReSekaiQualityProfile q = ReSekaiRenderQuality.Preview;
+			Vector2Int size = player.CurrentOutputSize;
+			if (size.x < 16 || size.y < 16) return;
+			float fits = ReSekaiRenderQuality.EffectiveScale(q, size.x, size.y);
+			int msaa = ReSekaiRenderQuality.EffectiveMsaa(q, size.x, size.y);
+			string notice = null;
+			if (fits + 0.01f < q.superSample)
+			{
+				notice = $"显卡内存不够按 {q.superSample:0.##}× 超采样预览 {size.x}×{size.y}，已降到 {fits:0.##}×（录制会分次渲染，画质不降）";
+			}
+			else if (msaa < q.msaa)
+			{
+				notice = $"显卡内存不够 MSAA {q.msaa}×，预览已降到 " + (msaa > 1 ? msaa + "×" : "关");
+			}
+			string key = notice == null ? null : notice + size;
+			if (key == previewFitShown) return;
+			previewFitShown = key;
+			if (notice == null) return;
+			Debug.Log("[ReSekaiPlayerHud] " + notice);
+			Toast(notice, 6f);
 		}
 
 		// ---- 录制
@@ -1278,10 +1355,11 @@ namespace ReSekai
 			if (G.Button(new Rect(foot.x, foot.yMax - 48f, w, 48f), "开始录制", ReSekaiIcon.Record, Look.Accent, fontSize: 15, radius: 14f))
 			{
 				string audioNote = rec.IncludeAudio ? $"先实时播放 {ReSekaiClock.FormatClock(rangeEndMs - rangeStartMs)} 录声音，再逐帧渲染。" : "不含声音，MC 嘴不会动。";
-				ReSekaiQualityProfile rq = ReSekaiRenderQuality.Fit(ReSekaiRenderQuality.Record, rec.Width, rec.Height);
-				float scale = rq.superSample;
-				string renderNote = scale > 1.01f ? $"按 {Mathf.RoundToInt(rec.Width * scale)}×{Mathf.RoundToInt(rec.Height * scale)} 渲染。" : string.Empty;
-				Ask($"{rec.Width}×{rec.Height} {rec.Fps} 帧，{frames} 帧，约 {Gb(bytes)}。{renderNote}\n{audioNote}", () => rec.StartRender(rangeStartMs, rangeEndMs));
+				int grid = ReSekaiRenderQuality.JitterGrid(ReSekaiRenderQuality.Record, rec.Width, rec.Height, out float scale);
+				string renderNote = grid > 1
+					? $"显卡内存放不下一次 {ReSekaiRenderQuality.Record.superSample:0.##}× 超采样：每帧分 {grid * grid} 次按 {Mathf.RoundToInt(rec.Width * scale)}×{Mathf.RoundToInt(rec.Height * scale)} 渲染再合成，画质不变，比一次渲染稍慢（像素总量一样，多出每次渲染的固定开销）。"
+					: scale > 1.01f ? $"按 {Mathf.RoundToInt(rec.Width * scale)}×{Mathf.RoundToInt(rec.Height * scale)} 渲染。" : string.Empty;
+				Ask($"{rec.Width}×{rec.Height} {rec.Fps} 帧，{frames} 帧，约 {Gb(bytes)}。{renderNote}{MsaaCut(ReSekaiRenderQuality.Record, rec.Width, rec.Height)}\n{audioNote}", () => rec.StartRender(rangeStartMs, rangeEndMs));
 			}
 			GUI.enabled = enabled;
 			return foot.y - 10f;
@@ -1349,8 +1427,12 @@ namespace ReSekai
 
 		private void DrawToast(Rect area)
 		{
-			if (Time.realtimeSinceStartup >= toastUntil || string.IsNullOrEmpty(toast)) return;
 			bool bars = hudVisible && !player.IsRecorderBusy;
+			float until = hudVisible || player.IsRecorderBusy ? toastUntil : Mathf.Min(toastUntil, toastAt + HiddenToastSec);
+			float left = until - Time.realtimeSinceStartup;
+			if (left <= 0f || string.IsNullOrEmpty(toast)) return;
+			Color previous = GUI.color;
+			GUI.color = new Color(previous.r, previous.g, previous.b, previous.a * Mathf.Clamp01(left / ToastFadeSec));
 			Rect stage = bars ? StageRect(area) : new Rect(area.x + Margin, area.y + Margin, area.width - Margin * 2f, area.height - Margin * 2f);
 			float maxW = Mathf.Min(560f, stage.width - 24f);
 			float w = Mathf.Clamp(G.Measure(toast, 14) + 40f, 160f, Mathf.Max(160f, maxW));
@@ -1360,6 +1442,7 @@ namespace ReSekai
 			G.Round(r, radius, new Color(0.02f, 0.024f, 0.04f, 0.94f));
 			G.RoundOutline(r, radius, 1f, G.HairlineStrong);
 			G.Paragraph(new Rect(r.x + 18f, r.y + 8f, w - 36f, h - 18f), toast, 14, G.TextColor, false, TextAnchor.MiddleCenter);
+			GUI.color = previous;
 		}
 
 		private void DrawConfirm(Rect area)

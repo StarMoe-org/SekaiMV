@@ -618,13 +618,28 @@ namespace ReSekai
 			var right = two ? new Sheet(cardHeights, columnWidth + 20f, 0f, columnWidth) : left;
 
 			if (host.MasterUrl != null) DrawSourceCard(left);
-			DrawCacheCard(left);
-			DrawUpdateCard(left);
+			if (!ReSekaiWeb.Active && ReSekaiSource.MirrorEnabled) DrawAssetSourceCard(left);
+			// The page has no cache folder, no update to fetch and cannot listen for a remote control.
+			if (!ReSekaiWeb.Active)
+			{
+				DrawCacheCard(left);
+				DrawUpdateCard(left);
+			}
 			host.LeftCards?.Invoke(left);
-			DrawRemoteCard(right);
+			DrawDisplayCard(right);
+			if (!ReSekaiWeb.Active) DrawRemoteCard(right);
 			host.RightCards?.Invoke(right);
 			settingsHeight = Mathf.Max(left.ColumnY, right.ColumnY) - 20f + 4f;
 			G.EndScroll();
+		}
+
+		private void DrawDisplayCard(Sheet s)
+		{
+			s.Begin("display", "界面大小");
+			int picked = G.Segmented(s.Take(48f), G.SizeNames, G.SizeIndex, 14);
+			if (picked >= 0 && picked != G.SizeIndex) G.SizeIndex = picked;
+			s.Note("按钮和文字的大小，所有页面和播放界面都跟着变，立刻生效。");
+			s.End();
 		}
 
 		private void DrawSourceCard(Sheet s)
@@ -652,9 +667,25 @@ namespace ReSekai
 			GUI.enabled = was;
 		}
 
+		private void DrawAssetSourceCard(Sheet s)
+		{
+			bool was = GUI.enabled;
+			GUI.enabled = was && !busy;
+			s.Begin("assets", "资源来源");
+			int picked = G.Segmented(s.Take(48f), ReSekaiSource.Names, ReSekaiSource.Index, 14);
+			if (picked >= 0 && picked != ReSekaiSource.Index) ReSekaiSource.Index = picked;
+			s.Note(ReSekaiSource.FellBack
+				? "镜像这次连不上，已改用官方；下次同步会先试镜像。"
+				: ReSekaiSource.Mirror
+				? "从 MoeSekai 镜像（storage-2.pjsk.moe）直接下载游戏资源，不用签名，也不连官方服务器；镜像连不上时自动改用官方。下次同步时生效。"
+				: "向官方取下载签名，再从官方 CDN 下载游戏资源。两边下的文件通用。下次同步时生效。");
+			s.End();
+			GUI.enabled = was;
+		}
+
 		private void DrawCacheCard(Sheet s)
 		{
-			if (cacheSize == null) cacheSize = Task.Run(() => ReSekaiCache.Size());
+			if (cacheSize == null) cacheSize = ReSekaiWeb.Task(() => ReSekaiCache.Size());
 			if (cacheRootInput == null) cacheRootInput = ReSekaiCache.ConfiguredRoot;
 			bool was = GUI.enabled;
 			GUI.enabled = was && !busy;

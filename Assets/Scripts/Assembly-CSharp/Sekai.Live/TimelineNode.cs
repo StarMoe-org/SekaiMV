@@ -267,7 +267,11 @@ namespace Sekai.Live
 			while (true)
 			{
 				global::UnityEngine.Playables.PlayableDirector playableDirector = nodeDirectors[(nint)num];
-				playableDirector.Resume();
+				// ReSekai: a timeline shorter than the song (MV 540's characters: 102.65 s of 103.14 s) stops at its end and
+				// drops its graph, and Resume() does not start it again: after a seek back (replay, the recorder's second
+				// pass) its objects kept their last pose. Started again, as at music start, when the time is inside it.
+				if (playableDirector.playableGraph.IsValid()) playableDirector.Resume();
+				else if (time < playableDirector.duration) playableDirector.Play();
 				playableDirector.time = time;
 				if (num2 + 1 >= nodeDirectors.Length)
 				{

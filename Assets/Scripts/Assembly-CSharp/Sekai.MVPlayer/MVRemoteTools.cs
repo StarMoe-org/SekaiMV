@@ -44,10 +44,46 @@ namespace ReSekai
 						+ "\"original_members\":{\"type\":\"boolean\",\"description\":\"用 MV 自带的角色和服装（不用位置上的）\"},"
 						+ "\"members\":{\"type\":\"array\",\"items\":{\"type\":\"object\"},\"description\":\"每个位置的角色，按位置顺序 [{character: 角色编号, unit: 团体（piapro、light_sound、idol、street、theme_park、school_refusal，虚拟歌手可选）}]，个数要等于位置数\"}}", "id"),
 					Description = "从列表页播放 3D MV（缺资源会先下载）。立刻返回，用 status 看进度，screen 变成 mv 且 phase 为 Ready 即可操作。" },
-				new Tool { Name = "exit_mv", Run = (r, c) => r.ExitMv(c), Schema = Schema("{}"), Description = "退出 MV，回到列表页。" }
+				new Tool { Name = "exit_mv", Run = (r, c) => r.ExitMv(c), Schema = Schema("{}"), Description = "退出 MV，回到列表页。" },
+				new Tool { Name = "timelines", Run = (r, c) => r.Timelines(c), Schema = Schema("{}"),
+					Description = "诊断用：场景里每条时间线（PlayableDirector）的状态、时间、长度、结尾方式和图是否还在，以及受时间线驱动的 Animator。" }
 			};
 			tools.AddRange(PlayerTools());
 			return tools;
+		}
+
+		/// <summary>Diagnostics: every PlayableDirector (state, time, length, wrap mode, graph) and the animators timelines drive.</summary>
+		private IEnumerator Timelines(Call c)
+		{
+			var directors = new JArray();
+			foreach (UnityEngine.Playables.PlayableDirector d in Resources.FindObjectsOfTypeAll<UnityEngine.Playables.PlayableDirector>())
+			{
+				if (d == null || !d.gameObject.scene.IsValid()) continue;
+				Transform parent = d.transform.parent;
+				directors.Add(new JObject
+				{
+					["name"] = (parent != null ? parent.name + "/" : string.Empty) + d.name,
+					["asset"] = d.playableAsset != null ? d.playableAsset.name : null,
+					["active"] = d.isActiveAndEnabled, ["state"] = d.state.ToString(), ["graph"] = d.playableGraph.IsValid(),
+					["time"] = Math.Round(d.time, 3), ["duration"] = Math.Round(d.duration, 3), ["wrap"] = d.extrapolationMode.ToString(),
+					["update"] = d.timeUpdateMode.ToString()
+				});
+			}
+			var animators = new JArray();
+			foreach (Animator a in FindObjectsOfType<Animator>())
+			{
+				if (!a.hasBoundPlayables && a.runtimeAnimatorController == null) continue;
+				animators.Add(new JObject
+				{
+					["name"] = a.name, ["enabled"] = a.enabled, ["bound"] = a.hasBoundPlayables,
+					["controller"] = a.runtimeAnimatorController != null ? a.runtimeAnimatorController.name : null,
+					["culling"] = a.cullingMode.ToString(), ["speed"] = Math.Round(a.speed, 3)
+				});
+				if (animators.Count >= 40) break;
+			}
+			IReSekaiPlayer p = Player();
+			c.Json(new JObject { ["clock"] = p != null && p.Clock != null ? Math.Round(p.Clock.CurrentTimeSec, 3) : 0.0, ["directors"] = directors, ["animators"] = animators });
+			yield break;
 		}
 
 		private IEnumerator Status(Call c)
@@ -78,6 +114,11 @@ namespace ReSekai
 				if (!clock.IsPaused && !p.IsAudioMutedForRender && CP.SingletonMonoBehaviour<SoundManager>.Instance.TryGetAudioSyncedUnityTimer(out long audioMs) && audioMs > 0L)
 				{
 					o["audio_time"] = Sec(audioMs - clock.StartMs);
+				}
+				else if (clock.IsPaused && ReSekaiAudio.IsHolding && CP.SingletonMonoBehaviour<SoundManager>.Instance.TryGetAudioSyncedUnityTimer(out long heldMs))
+				{
+					// The song while the count-down's beeps are let through: it should stand still.
+					o["held_audio_ms"] = heldMs;
 				}
 			}
 			c.Json(o);

@@ -149,34 +149,34 @@ namespace CriWare
 			Dispose(disposing: false);
 		}
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern int criFsLoader_Create(out global::System.IntPtr loader);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern int criFsLoader_Destroy(global::System.IntPtr loader);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern int criFsLoader_Load(global::System.IntPtr loader, global::System.IntPtr binder, string path, long offset, long load_size, global::System.IntPtr buffer, long buffer_size);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern int criFsLoader_LoadById(global::System.IntPtr loader, global::System.IntPtr binder, int id, long offset, long load_size, global::System.IntPtr buffer, long buffer_size);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern int criFsLoader_Stop(global::System.IntPtr loader);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern int criFsLoader_GetStatus(global::System.IntPtr loader, out Status status);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern int criFsLoader_SetReadUnitSize(global::System.IntPtr loader, long unit_size);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern int criFsLoader_LoadWithoutDecompression(global::System.IntPtr loader, global::System.IntPtr binder, string path, long offset, long load_size, global::System.IntPtr buffer, long buffer_size);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern int criFsLoader_LoadWithoutDecompressionById(global::System.IntPtr loader, global::System.IntPtr binder, int id, long offset, long load_size, global::System.IntPtr buffer, long buffer_size);
 
-		[global::System.Runtime.InteropServices.DllImportAttribute("cri_ware_unity")]
+		[global::System.Runtime.InteropServices.DllImportAttribute(global::CriWare.Common.pluginName)]
 		private static extern int criFsLoader_DecompressData(global::System.IntPtr loader, global::System.IntPtr src, long src_size, global::System.IntPtr dst, long dst_size);
 	}
 }
