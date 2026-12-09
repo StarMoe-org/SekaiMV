@@ -158,6 +158,8 @@ namespace Sekai
 
 		private BootData _bootData;
 
+		private global::UnityEngine.GameObject favoriteButton;
+
 		private bool IsTryOn => currentSelectMode == SelectMode.TryOn;
 
 		protected override void OnBoot(BootArgBase bootArg)
@@ -343,6 +345,46 @@ namespace Sekai
 			tryOnToggle.OnToggleOff = SwitchWear;
 			decideButton.onClick.RemoveAllListeners();
 			decideButton.onClick.AddListener(OnClickDecideButton);
+			if (favoriteButton == null)
+			{
+				favoriteButton = global::Sekai.MVPlayer.CostumeFavorites.CreateButton(sortOrder, sortDropdown.transform as global::UnityEngine.RectTransform, GetPageCostume, OnClickFavorite);
+			}
+		}
+
+		/// <summary>The costume selected on the page shown: what the star button stars.</summary>
+		private CostumeSelectCell.ViewData GetPageCostume()
+		{
+			return _currentPage switch
+			{
+				CostumePage.Body => viewUseCase.SelectedBodyCostume,
+				CostumePage.Accessory => viewUseCase.SelectedAccessoryCostume,
+				CostumePage.Hair => viewUseCase.SelectedHairCostume,
+				_ => null,
+			};
+		}
+
+		/// <summary>
+		/// Stars or unstars the selected costume and sorts the page again, so a starred one goes up at once (the list scrolls
+		/// to the top to show it there). Only the order changes: cells keep their colours and selection.
+		/// </summary>
+		private void OnClickFavorite(CostumeSelectCell.ViewData data)
+		{
+			bool on = global::Sekai.MVPlayer.CostumeFavorites.Toggle(data);
+			UserCharacterCostume3D worn = userCharacterCostume3D;
+			SortOrderBy order = sortOrder.SortOrderBy;
+			switch (_currentPage)
+			{
+			case CostumePage.Body:
+				bodyList = _costumeSelectSortOrder.SortCostumes(_sortKey, bodyAllMap, CostumePartType.body, order, worn.bodyCostume3dId, _headCostume, _hairCostume);
+				break;
+			case CostumePage.Accessory:
+				accessoryList = _costumeSelectSortOrder.SortCostumes(_sortKey, accessoryAllMap, CostumePartType.head, order, worn.headCostume3dId, _bodyCostume, _hairCostume);
+				break;
+			case CostumePage.Hair:
+				hairList = _costumeSelectSortOrder.SortCostumes(_sortKey, hairAllMap, CostumePartType.hair, order, worn.hairCostume3dId, _bodyCostume, _headCostume);
+				break;
+			}
+			costumeSelectView.RefreshScroller(resetContentPosition: on);
 		}
 
 		private void InitSelectView()

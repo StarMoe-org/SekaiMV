@@ -91,7 +91,7 @@ namespace Sekai.MVPlayer
 					Debug.LogError("[SekaiMV] character3ds.json missing: " + path);
 					return new MasterCharacter3D[0];
 				}
-				return CP.BinarySerializer.Deserialize<MasterCharacter3D[]>(MVJson.JsonToMsgpack(File.ReadAllText(path))) ?? new MasterCharacter3D[0];
+				return CP.BinarySerializer.Deserialize<MasterCharacter3D[]>(ReSekai.ReSekaiJson.JsonToMsgpack(File.ReadAllText(path))) ?? new MasterCharacter3D[0];
 			}
 			catch (Exception ex)
 			{

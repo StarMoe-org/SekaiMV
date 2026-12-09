@@ -125,7 +125,8 @@ namespace Sekai.MVPlayer
 
 		/// <summary>
 		/// Port of DeckView.SetDeckView (MV-only branch): a slot with a card but no hair or body costume gets the costume
-		/// the character wears in the unit version GetMVOnlyDeckFixCostumeUnitType picks.
+		/// the character wears in the unit version GetMVOnlyDeckFixCostumeUnitType picks. Own addition: a costume the
+		/// player picked for that character before (MVPresets) comes first.
 		/// </summary>
 		public static void FillCostumes()
 		{
@@ -143,8 +144,14 @@ namespace Sekai.MVPlayer
 				{
 					continue;
 				}
-				UnitType unit = deck.GetMVOnlyDeckFixCostumeUnitType(M.GetMasterGameCharacter(slot.characterId), M.GetMasterCard(slot.cardId));
-				UserCharacterCostume3D worn = Users.GetCharacterCostume3D(slot.characterId, unit);
+				MVPresets.Costume kept = MVPresets.WornBy(slot.characterId, slot.unit);
+				if (kept != null)
+				{
+					Put(costume, kept);
+					dirty = true;
+					continue;
+				}
+				UserCharacterCostume3D worn = DefaultWorn(deck, slot);
 				if (worn == null)
 				{
 					continue;
@@ -161,7 +168,85 @@ namespace Sekai.MVPlayer
 			}
 		}
 
-		/// <summary>Fills the slots with the MV's own members (the starting point before the player changes anyone).</summary>
+		/// <summary>The costume the character wears in the game's own setup for the slot's costume unit version.</summary>
+		private static UserCharacterCostume3D DefaultWorn(MVOnlyDeckCacheData deck, MVOnlyDeckCharacterLocalData slot)
+		{
+			UnitType unit = deck.GetMVOnlyDeckFixCostumeUnitType(M.GetMasterGameCharacter(slot.characterId), M.GetMasterCard(slot.cardId));
+			return Users.GetCharacterCostume3D(slot.characterId, unit);
+		}
+
+		private static void Put(MVOnlyDeckCostumeLocalData costume, MVPresets.Costume kept)
+		{
+			costume.bodyCostume3dId = kept.body;
+			costume.headCostume3dId = kept.head;
+			costume.hairCostume3dId = kept.hair;
+			costume.SetUnitType(CP.TextUtility.StringToEnum(kept.unit, UnitType.none));
+		}
+
+		/// <summary>True when the slot wears something other than the character's own default.</summary>
+		public static bool HasOwnCostume(int index)
+		{
+			MVOnlyDeckCacheData deck = MVOnlyDeckCacheData.LoadFromStorage();
+			if (index >= deck.MVOnlyDeckCharacterDatas.Length || index >= deck.MVOnlyDeckCostumeDatas.Length) return false;
+			MVOnlyDeckCharacterLocalData slot = deck.MVOnlyDeckCharacterDatas[index];
+			MVOnlyDeckCostumeLocalData costume = deck.MVOnlyDeckCostumeDatas[index];
+			if (slot.cardId == 0 || costume.bodyCostume3dId == 0) return false;
+			UserCharacterCostume3D worn = DefaultWorn(deck, slot);
+			return worn != null && (worn.bodyCostume3dId != costume.bodyCostume3dId || worn.headCostume3dId != costume.headCostume3dId
+				|| worn.hairCostume3dId != costume.hairCostume3dId);
+		}
+
+		/// <summary>Back to the character's default costume, and forgets the one picked for it.</summary>
+		public static void ResetCostume(int index)
+		{
+			MVOnlyDeckCharacterLocalData slot = Slots[index];
+			MVPresets.ForgetWorn(slot.characterId, slot.unit);
+			MVOnlyDeckCacheData.ResetMVOnlyDeckCostumeForMember(index);
+			FillCostumes();
+		}
+
+		/// <summary>The first <paramref name="count"/> slots with a card, as preset members.</summary>
+		public static List<MVPresets.Member> Capture(int count)
+		{
+			MVOnlyDeckCacheData deck = MVOnlyDeckCacheData.LoadFromStorage();
+			var members = new List<MVPresets.Member>();
+			for (int i = 0; i < count && i < deck.MVOnlyDeckCharacterDatas.Length; i++)
+			{
+				MVOnlyDeckCharacterLocalData slot = deck.MVOnlyDeckCharacterDatas[i];
+				if (slot.cardId == 0) break;
+				MVOnlyDeckCostumeLocalData costume = i < deck.MVOnlyDeckCostumeDatas.Length ? deck.MVOnlyDeckCostumeDatas[i] : null;
+				members.Add(new MVPresets.Member { character = slot.characterId, unit = slot.unit, costume = MVPresets.From(costume) });
+			}
+			return members;
+		}
+
+		/// <summary>
+		/// Puts preset members into the first slots (as many as both have; the other slots stay) with their costumes.
+		/// Null when done, else why not (the slots before the failing one are already changed).
+		/// </summary>
+		public static string ApplyMembers(IList<MVPresets.Member> members, int count)
+		{
+			for (int i = 0; i < count && i < members.Count; i++)
+			{
+				MVPresets.Member m = members[i];
+				MasterGameCharacter character = M.GetMasterGameCharacter(m.character);
+				if (character == null) return $"没有编号为 {m.character} 的角色";
+				UnitType unit = CP.TextUtility.StringToEnum(m.unit, UnitType.none);
+				if (!Units(character).Contains(unit)) unit = character.UnitType;
+				if (!SetSlot(i, character.id, unit)) return "没有可用的卡";
+				if (m.costume == null) continue;
+				MVOnlyDeckCacheData deck = MVOnlyDeckCacheData.LoadFromStorage();
+				Put(deck.MVOnlyDeckCostumeDatas[i], m.costume);
+				MVOnlyDeckCacheData.SaveToStorage(deck);
+			}
+			return null;
+		}
+
+		/// <summary>
+		/// Fills the slots with the MV's own members (the starting point before the player changes anyone), each in the
+		/// costume picked for that character before or else its default: a character that stood in the same slot keeps
+		/// nothing from the MV before.
+		/// </summary>
 		public static void SetOriginalMembers(int musicId)
 		{
 			List<MasterMusicVideoCharacter> members = OriginalMembers(musicId).OrderBy(m => m.seq).ToList();
@@ -171,7 +256,9 @@ namespace Sekai.MVPlayer
 				int characterId = M.GameCharacterUnitId2GameCharacterId(members[i].gameCharacterUnitId);
 				UnitType unit = M.GameCharacterUnitId2UnitType(members[i].gameCharacterUnitId);
 				SetSlot(i, characterId, unit);
+				MVOnlyDeckCacheData.ResetMVOnlyDeckCostumeForMember(i);
 			}
+			FillCostumes();
 		}
 
 		/// <summary>True when every slot the MV plays has a card (MusicVideoLiveBootData only builds LiveModelData from slots with a card).</summary>

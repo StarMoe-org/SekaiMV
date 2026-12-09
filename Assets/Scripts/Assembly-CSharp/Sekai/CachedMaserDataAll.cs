@@ -146,7 +146,8 @@ namespace Sekai
 		[global::MessagePack.KeyAttribute("costume3dModelNotAvailablePatterns")]
 		public global::Sekai.ApiData.MasterCostume3dModelNotAvailablePattern[] costume3dModelNotAvailablePatterns;
 
-		
+		[global::MessagePack.IgnoreMemberAttribute]
+		private SnippetMasterCostume3dModelDefaultHairCacheData _costume3dModelDefaultHairsData;
 
 		[global::MessagePack.KeyAttribute("defaultAccessoryCostume3dModels")]
 		public global::System.Collections.Generic.Dictionary<int, global::Sekai.MasterCostume3DModel> defaultAccessoryCostume3dModels;
@@ -1213,7 +1214,26 @@ namespace Sekai
 
 		
 
-		
+		[global::MessagePack.IgnoreMemberAttribute]
+		public SnippetMasterCostume3dModelDefaultHairCacheData Costume3dModelDefaultHairsData
+		{
+			get
+			{
+				SnippetMasterCostume3dModelDefaultHairCacheData costume3dModelDefaultHairsData = _costume3dModelDefaultHairsData;
+				if (costume3dModelDefaultHairsData == null)
+				{
+					_costume3dModelDefaultHairsData = SnippetMasterCacheUtility.LoadFromStorage<SnippetMasterCostume3dModelDefaultHairCacheData>(snippetCachePath);
+					costume3dModelDefaultHairsData = _costume3dModelDefaultHairsData;
+					if (costume3dModelDefaultHairsData != null)
+					{
+						return costume3dModelDefaultHairsData;
+					}
+					_costume3dModelDefaultHairsData = new SnippetMasterCostume3dModelDefaultHairCacheData();
+					costume3dModelDefaultHairsData = _costume3dModelDefaultHairsData;
+				}
+				return costume3dModelDefaultHairsData;
+			}
+		}
 
 		[global::MessagePack.IgnoreMemberAttribute]
 		public SnippetMasterResourceBoxCacheData ResourceBoxData
@@ -1263,8 +1283,8 @@ namespace Sekai
 			
 			
 			
-			
-			
+			_costume3dModelDefaultHairsData?.Dispose();
+			_costume3dModelDefaultHairsData = null;
 			
 			
 			
@@ -2597,13 +2617,13 @@ namespace Sekai
 				}
 			}
 			costume3dModelNotAvailablePatterns = masterDataAll.costume3dModelNotAvailablePatterns;
-			
+			SnippetMasterCostume3dModelDefaultHairCacheData snippetMasterCostume3dModelDefaultHairCacheData = new SnippetMasterCostume3dModelDefaultHairCacheData(masterDataAll.costume3dModelDefaultHairs.Length);
 			global::Sekai.ApiData.MasterCostume3dModelDefaultHair[] costume3dModelDefaultHairs = masterDataAll.costume3dModelDefaultHairs;
 			if (costume3dModelDefaultHairs != null)
 			{
-				
+				global::System.Array.Copy(costume3dModelDefaultHairs, snippetMasterCostume3dModelDefaultHairCacheData.costume3dModelDefaultHairs, costume3dModelDefaultHairs.Length);
 			}
-			
+			SnippetMasterCacheUtility.SaveToStorage(snippetMasterCostume3dModelDefaultHairCacheData, snippetCachePath);
 			cardCostume3ds = masterDataAll.cardCostume3ds;
 			costume2ds = new global::System.Collections.Generic.Dictionary<int, global::Sekai.ApiData.MasterCostume2d[]>();
 			if (masterDataAll.costume2ds != null)

@@ -1976,15 +1976,21 @@ namespace Sekai
 
 		public global::Sekai.ApiData.MasterCostume3dModelDefaultHair[] GetMasterCostume3dModelDefaultHairs()
 		{
-			
+			if (cachedMaster.Costume3dModelDefaultHairsData.costume3dModelDefaultHairs != null)
+			{
+				return cachedMaster.Costume3dModelDefaultHairsData.costume3dModelDefaultHairs;
+			}
 			global::CP.LogUtility.LogError("MasterCostume3dModelDefaultHairがnullです");
 			return null;
 		}
 
 		public global::Sekai.ApiData.MasterCostume3dModelDefaultHair GetMasterCostume3dModelDefaultHair(int accessoryId, UnitType selectUnitType)
 		{
-			
-			
+			global::Sekai.ApiData.MasterCostume3dModelDefaultHair[] costume3dModelDefaultHairs = cachedMaster.Costume3dModelDefaultHairsData.costume3dModelDefaultHairs;
+			if (costume3dModelDefaultHairs != null && costume3dModelDefaultHairs.Length != 0)
+			{
+				return costume3dModelDefaultHairs.FirstOrDefault((global::Sekai.ApiData.MasterCostume3dModelDefaultHair x) => x.headCostume3dId == accessoryId && x.Unit == selectUnitType);
+			}
 			global::CP.LogUtility.LogError((global::CP.LogFilterType)0, $"MasterCostume3dModelDefaultHairがnullです accessoryId: {accessoryId}");
 			return null;
 		}

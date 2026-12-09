@@ -39,7 +39,7 @@ namespace Sekai
 			case SortOrderBy.Asc:
 				source = maps.Values.OrderBy((CostumeSelectCell.ViewData x) =>
 				{
-					return this.GetSortValue(x, partType, costume3dId, costume1, costume2);
+					return this.GetTier(x, partType, costume3dId, costume1, costume2);
 				});
 				break;
 			default:
@@ -48,7 +48,7 @@ namespace Sekai
 			case SortOrderBy.Desc:
 				source = maps.Values.OrderBy((CostumeSelectCell.ViewData x) =>
 				{
-					return this.GetSortValue(x, partType, costume3dId, costume1, costume2);
+					return this.GetTier(x, partType, costume3dId, costume1, costume2);
 				}).ThenByDescending((CostumeSelectCell.ViewData x) =>
 				{
 					CostumeSelectSortOrder costumeSelectSortOrder = this;
@@ -68,7 +68,7 @@ namespace Sekai
 			case SortOrderBy.Asc:
 				source = maps.Values.OrderBy((CostumeSelectCell.ViewData x) =>
 				{
-					return this.GetSortValue(x, partType, costume3dId, costume1, costume2);
+					return this.GetTier(x, partType, costume3dId, costume1, costume2);
 				}).ThenBy((CostumeSelectCell.ViewData x) => x.DefautCostumeStatus.obtainedAt);
 				break;
 			default:
@@ -77,7 +77,7 @@ namespace Sekai
 			case SortOrderBy.Desc:
 				source = maps.Values.OrderBy((CostumeSelectCell.ViewData x) =>
 				{
-					return this.GetSortValue(x, partType, costume3dId, costume1, costume2);
+					return this.GetTier(x, partType, costume3dId, costume1, costume2);
 				}).ThenByDescending((CostumeSelectCell.ViewData x) => x.DefautCostumeStatus.obtainedAt).ThenByDescending((CostumeSelectCell.ViewData x) =>
 				{
 					CostumeSelectSortOrder costumeSelectSortOrder = this;
@@ -97,7 +97,7 @@ namespace Sekai
 			case SortOrderBy.Asc:
 				source = maps.Values.OrderBy((CostumeSelectCell.ViewData x) =>
 				{
-					return this.GetSortValue(x, partType, costume3dId, costume1, costume2);
+					return this.GetTier(x, partType, costume3dId, costume1, costume2);
 				}).ThenBy((CostumeSelectCell.ViewData x) => x.DefautCostume.Costume3dRarity);
 				break;
 			default:
@@ -106,7 +106,7 @@ namespace Sekai
 			case SortOrderBy.Desc:
 				source = maps.Values.OrderBy((CostumeSelectCell.ViewData x) =>
 				{
-					return this.GetSortValue(x, partType, costume3dId, costume1, costume2);
+					return this.GetTier(x, partType, costume3dId, costume1, costume2);
 				}).ThenByDescending((CostumeSelectCell.ViewData x) => x.DefautCostume.Costume3dRarity).ThenByDescending((CostumeSelectCell.ViewData x) =>
 				{
 					CostumeSelectSortOrder costumeSelectSortOrder = this;
@@ -116,6 +116,18 @@ namespace Sekai
 				break;
 			}
 			return source.ToList();
+		}
+
+		/// <summary>
+		/// The game's tier (<see cref="GetSortValue"/>), with starred costumes (own feature, see
+		/// <see cref="global::Sekai.MVPlayer.CostumeFavorites"/>) moved up right after the worn one and its same-series parts;
+		/// among themselves they keep the game's tiers and then the chosen sort.
+		/// </summary>
+		private int GetTier(CostumeSelectCell.ViewData viewData, CostumePartType partType, int costume3dId, MasterCostume3DDataModel costume1, MasterCostume3DDataModel costume2)
+		{
+			CostumeSelectCell.SortValue value = GetSortValue(viewData, partType, costume3dId, costume1, costume2);
+			int group = value <= CostumeSelectCell.SortValue.BodySameSeriesIncompatible ? 0 : (global::Sekai.MVPlayer.CostumeFavorites.Has(viewData) ? 1 : 2);
+			return group * 100 + (int)value;
 		}
 
 		private CostumeSelectCell.SortValue GetSortValue(CostumeSelectCell.ViewData viewData, CostumePartType partType, int costume3dId, MasterCostume3DDataModel costume1, MasterCostume3DDataModel costume2)

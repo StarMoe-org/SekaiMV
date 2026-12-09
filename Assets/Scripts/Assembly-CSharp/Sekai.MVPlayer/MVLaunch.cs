@@ -104,11 +104,15 @@ namespace Sekai.MVPlayer
 			};
 		}
 
+		/// <summary>The slot's costume when the costume screen opened (MVPresets keeps a change).</summary>
+		private static MVPresets.Costume costumeBefore;
+
 		/// <summary>Port of DeckCardView.OnClickCostumeSelect for an MV-only deck slot; back returns to the start panel.</summary>
 		private static void OpenCostume(int slot)
 		{
 			MVOnlyDeckCacheData deck = MVOnlyDeckCacheData.LoadFromStorage();
 			MVOnlyDeckCharacterLocalData member = deck.MVOnlyDeckCharacterDatas[slot];
+			costumeBefore = MVPresets.From(deck.MVOnlyDeckCostumeDatas[slot]);
 			MasterGameCharacter character = M.GetMasterGameCharacter(member.characterId);
 			MasterCard card = member.cardId != 0 ? M.GetMasterCard(member.cardId) : null;
 			if (character == null)
@@ -144,6 +148,7 @@ namespace Sekai.MVPlayer
 			await ScreenManager.Instance.RemoveScreenAsync(MenuScreenType.LiveCostumeSelect);
 			// The costume screen only changes the cached deck; the game saves it when the deck screen is left, the panel here.
 			MVOnlyDeckCacheData.SaveToStorage(MVOnlyDeckCacheData.LoadFromStorage());
+			KeepCostume(CostumeSlot);
 			// OnExited destroys the preview without being awaited; its studio removes itself when done.
 			float until = Time.realtimeSinceStartup + 5f;
 			while (Object.FindObjectOfType<CharacterModelRenderStudio>() != null && Time.realtimeSinceStartup < until)
@@ -151,6 +156,18 @@ namespace Sekai.MVPlayer
 				await UniTask.Yield();
 			}
 			BackToPanel();
+		}
+
+		/// <summary>A costume picked in the costume screen: that character wears it from now on, and this MV keeps its slots.</summary>
+		private static void KeepCostume(int slot)
+		{
+			MVOnlyDeckCacheData deck = MVOnlyDeckCacheData.LoadFromStorage();
+			if (slot < 0 || slot >= deck.MVOnlyDeckCostumeDatas.Length || slot >= deck.MVOnlyDeckCharacterDatas.Length) return;
+			MVPresets.Costume now = MVPresets.From(deck.MVOnlyDeckCostumeDatas[slot]);
+			if (now == null || MVPresets.Same(now, costumeBefore)) return;
+			MVOnlyDeckCharacterLocalData member = deck.MVOnlyDeckCharacterDatas[slot];
+			MVPresets.RememberWorn(member.characterId, member.unit, now);
+			MVPresets.KeepSong();
 		}
 	}
 }

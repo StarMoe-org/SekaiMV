@@ -9182,6 +9182,10 @@ namespace MessagePack.Resolvers
 					2759
 				},
 				{
+					typeof(global::Sekai.SnippetMasterCostume3dModelDefaultHairCacheData),
+					2855
+				},
+				{
 					typeof(global::Sekai.ApiData.UserSerialCodeProcessRequest),
 					2761
 				},
@@ -9563,6 +9567,7 @@ namespace MessagePack.Resolvers
 						2764 => new MessagePack.Formatters.Sekai.ApiData.MasterAdRewardFormatter(), 
 						2761 => new global::MessagePack.Formatters.Sekai.ApiData.UserSerialCodeProcessRequestFormatter(), 
 						2759 => new global::MessagePack.Formatters.Sekai.SnippetMasterResourceBoxCacheDataFormatter(), 
+						2855 => new global::MessagePack.Formatters.Sekai.SnippetMasterCostume3dModelDefaultHairCacheDataFormatter(), 
 						2758 => new MessagePack.Formatters.Sekai.ApiData.MasterAreaSpiritWorldTreeReactionLotteryFormatter(), 
 						2757 => new global::MessagePack.Formatters.Sekai.DebugAddUnitExpRequestFormatter(), 
 						2756 => new global::MessagePack.Formatters.Sekai.ApiData.UserMysekaiHarvestRequestFormatter(), 

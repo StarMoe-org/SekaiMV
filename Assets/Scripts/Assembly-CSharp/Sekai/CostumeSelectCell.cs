@@ -505,6 +505,8 @@ namespace Sekai
 
 		private UnitType selectUnitType;
 
+		private global::UnityEngine.UI.Image favoriteBadge;
+
 		[global::UnityEngine.SerializeField]
 		private UIPartsSwitchFadeController uiPartsSwitchFadeController;
 
@@ -578,6 +580,23 @@ namespace Sekai
 			ViewData viewData7 = this.viewData;
 			icon.SetUp(viewData7.Icons);
 			SetupFade();
+			SetFavoriteBadge();
+		}
+
+		/// <summary>Star on a starred cell (own feature, see <see cref="global::Sekai.MVPlayer.CostumeFavorites"/>).</summary>
+		private void SetFavoriteBadge()
+		{
+			bool on = global::Sekai.MVPlayer.CostumeFavorites.Has(viewData);
+			if (favoriteBadge == null)
+			{
+				if (!on)
+				{
+					return;
+				}
+				favoriteBadge = global::Sekai.MVPlayer.CostumeFavorites.CreateBadge(thumbnailRoot.parent);
+			}
+			favoriteBadge.transform.SetAsLastSibling();
+			favoriteBadge.gameObject.SetActive(on);
 		}
 
 		private void SetActiveInfoView()

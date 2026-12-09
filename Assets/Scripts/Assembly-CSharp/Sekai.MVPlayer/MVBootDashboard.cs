@@ -75,6 +75,11 @@ namespace Sekai.MVPlayer
 		private int pickSlot = -1;
 		private MasterGameCharacter pickCharacter;
 
+		/// <summary>The lineup presets dialog is open.</summary>
+		private bool lineupsOpen;
+		private string lineupName;
+		private Vector2 lineupScroll;
+
 		private static MasterDataManager Master => CP.SingletonMonoBehaviour<MasterDataManager>.Instance;
 
 		/// <summary>
@@ -135,6 +140,7 @@ namespace Sekai.MVPlayer
 		{
 			if (!Input.GetKeyDown(KeyCode.Escape)) return;
 			if (pickSlot >= 0 && !launcher.Asking) ClosePicker();
+			else if (lineupsOpen && !launcher.Asking) lineupsOpen = false;
 			else launcher.Back();
 		}
 
@@ -293,15 +299,24 @@ namespace Sekai.MVPlayer
 
 		private string SlotsKey => $"{musicId}:{(int)MusicType}";
 
-		/// <summary>A new MV (or member table) starts from its own members; the slots stay as the player left them otherwise.</summary>
+		/// <summary>
+		/// A new MV (or member table) gets the members and costumes the player left on it before (MVPresets), else starts
+		/// from its own members; the slots stay as the player left them otherwise.
+		/// </summary>
 		private void EnsureSlots()
 		{
+			int count = MVDeck.SlotCount(musicId);
 			if (PlayerPrefs.GetString(PrefSlotsMusic, string.Empty) != SlotsKey || !MVDeck.IsComplete(musicId))
 			{
-				MVDeck.SetOriginalMembers(musicId);
+				List<MVPresets.Member> kept = MVPresets.SongMembers(SlotsKey);
+				if (kept == null || kept.Count < count || MVDeck.ApplyMembers(kept, count) != null)
+				{
+					MVDeck.SetOriginalMembers(musicId);
+				}
 				PlayerPrefs.SetString(PrefSlotsMusic, SlotsKey);
 				PlayerPrefs.Save();
 			}
+			MVPresets.SetCurrent(SlotsKey, count);
 			MVDeck.FillCostumes();
 		}
 
@@ -328,6 +343,15 @@ namespace Sekai.MVPlayer
 		public bool IsBusy => launcher.Busy;
 
 		public bool IsReady => ready;
+
+		public bool HasMusic(int id) => musics.Any(m => m.id == id);
+
+		/// <summary>A message in the status line and as a toast (MVLaunchArgs: a song another app asked for).</summary>
+		public void ShowNotice(string text)
+		{
+			launcher.Status = text;
+			launcher.Say(text);
+		}
 
 		public string StatusLine => launcher.Status;
 
@@ -461,6 +485,7 @@ namespace Sekai.MVPlayer
 						return $"{CharacterName(character)}（{UnitName(unit)}）没有可用的卡";
 					}
 				}
+				MVPresets.KeepSong();
 			}
 			if (original.HasValue)
 			{
@@ -518,6 +543,7 @@ namespace Sekai.MVPlayer
 			else
 			{
 				UseSlots();
+				MVPresets.KeepSong();
 			}
 			ClosePicker();
 		}
@@ -567,7 +593,7 @@ namespace Sekai.MVPlayer
 		private void OnGUI()
 		{
 			bool picking = pickSlot >= 0;
-			Rect body = launcher.Begin(picking);
+			Rect body = launcher.Begin(picking || lineupsOpen);
 			if (launcher.Page == 1)
 			{
 				launcher.DrawSettings(body);
@@ -589,6 +615,11 @@ namespace Sekai.MVPlayer
 			{
 				launcher.BeginModal();
 				DrawPicker();
+			}
+			else if (lineupsOpen)
+			{
+				launcher.BeginModal();
+				DrawLineups();
 			}
 			launcher.End();
 		}
@@ -806,7 +837,8 @@ namespace Sekai.MVPlayer
 		{
 			Rect head = col.Take(40f, 10f);
 			G.Text(new Rect(head.x, head.y, head.width - 120f, 22f), "舞台成员", 15, G.TextColor, true);
-			G.Line(new Rect(head.x, head.y + 21f, head.width - 120f, 18f), originalMember ? "现在用 MV 自带的角色和服装" : "每个位置的角色和服装", 12, G.TextDim);
+			string headNote = originalMember ? "现在用 MV 自带的角色和服装" : MVPresets.HasSong(SlotsKey) ? "这首 MV 记住了你改过的角色和服装" : "每个位置的角色和服装";
+			G.Line(new Rect(head.x, head.y + 21f, head.width - 120f, 18f), headNote, 12, G.TextDim);
 			Rect toggle = new Rect(head.xMax - 44f, head.y + 6f, 44f, 24f);
 			G.Text(new Rect(toggle.x - 76f, toggle.y, 64f, 24f), "原版成员", 13, G.TextDim, false, TextAnchor.MiddleRight);
 			originalMember = G.Switch(toggle, originalMember, 0x7D01, "用 MV 自带的角色和服装");
@@ -831,6 +863,14 @@ namespace Sekai.MVPlayer
 				bool e = GUI.enabled;
 				GUI.enabled = e && c != null;
 				if (G.Button(buttons.FromRight(58f, 38f), "换装", ReSekaiIcon.None, G.Look.Panel, false, "打开游戏的换装界面", null, 13, ReSekaiIcon.None, null, true)) OpenCostume(i);
+				if (c != null && MVDeck.HasOwnCostume(i)
+					&& G.Button(buttons.FromRight(38f, 38f), null, ReSekaiIcon.Undo, G.Look.Ghost, false, "恢复这个角色的默认服装", null, 0, ReSekaiIcon.None, null, null, 10f))
+				{
+					MVDeck.ResetCostume(i);
+					UseSlots();
+					MVPresets.KeepSong();
+					launcher.Status = $"{CharacterName(c)} 换回了默认服装，以后上台也穿默认的";
+				}
 				GUI.enabled = e;
 				if (G.Button(buttons.FromRight(72f, 38f), "换角色", ReSekaiIcon.None, G.Look.Panel, false, null, null, 13, ReSekaiIcon.None, null, true))
 				{
@@ -859,9 +899,20 @@ namespace Sekai.MVPlayer
 			}
 			GUI.color = saved;
 			col.Space(6f);
-			Rect reset = col.Take(40f, 0f);
-			float resetWidth = Mathf.Min(reset.width, G.ButtonWidth("恢复原版成员到位置", ReSekaiIcon.Undo, 13, 40f, null, ReSekaiIcon.None, null, false, 14f));
-			if (G.Button(new Rect(reset.x, reset.y, resetWidth, 40f), "恢复原版成员到位置", ReSekaiIcon.Undo, G.Look.Line, false, null, null, 13)) MVDeck.SetOriginalMembers(musicId);
+			var actions = new G.Row(col.Take(40f, 0f), 8f);
+			if (G.Button(actions.Left(G.ButtonWidth("阵容预设", ReSekaiIcon.List, 13, 40f, null, ReSekaiIcon.None, null, false, 14f)), "阵容预设", ReSekaiIcon.List, G.Look.Line,
+				false, "把成员和服装存成预设，或套用到这首 MV", null, 13))
+			{
+				lineupsOpen = true;
+				lineupName = null;
+				lineupScroll = Vector2.zero;
+			}
+			float resetWidth = Mathf.Min(actions.Free, G.ButtonWidth("恢复原版成员到位置", ReSekaiIcon.Undo, 13, 40f, null, ReSekaiIcon.None, null, false, 14f));
+			if (G.Button(actions.Left(resetWidth), "恢复原版成员到位置", ReSekaiIcon.Undo, G.Look.Line, false, "这首 MV 不再记住改动，角色穿各自记住的服装", null, 13))
+			{
+				MVPresets.ForgetSong(SlotsKey);
+				MVDeck.SetOriginalMembers(musicId);
+			}
 			return col.Y;
 		}
 
@@ -892,6 +943,103 @@ namespace Sekai.MVPlayer
 				G.Line(new Rect(r.x, r.center.y - 20f, tw, 22f), VocalCaption(vocal), 14, G.TextColor, true);
 				G.Line(new Rect(r.x, r.center.y + 1f, tw, 18f), members + " · 资源在进入后由游戏的加载界面下载", 12, G.TextDim);
 			}
+		}
+
+		// ------------------------------------------------------------------ lineup presets
+
+		private const float LineupRowHeight = 58f;
+
+		private void DrawLineups()
+		{
+			Rect area = G.Area;
+			IReadOnlyList<MVPresets.Lineup> lineups = MVPresets.Lineups;
+			float w = Mathf.Min(area.width - 24f, 680f);
+			float listHeight = lineups.Count == 0 ? 40f : lineups.Count * LineupRowHeight - 6f;
+			float h = Mathf.Min(area.height - 24f, 22f + 44f + 18f + 44f + 16f + listHeight + 24f);
+			Rect box = new Rect(area.center.x - w / 2f, area.center.y - h / 2f, w, h);
+			G.FloatingPanel(box, 22f);
+			G.Line(new Rect(box.x + 24f, box.y + 22f, w - 110f, 24f), "阵容预设", 18, G.TextColor, true);
+			G.Line(new Rect(box.x + 24f, box.y + 46f, w - 110f, 18f), "存下现在每个位置的角色和服装，在任何 MV 上一键套用", 12, G.TextDim);
+			if (G.Button(new Rect(box.xMax - 24f - 44f, box.y + 22f, 44f, 44f), null, ReSekaiIcon.Close, G.Look.Panel, false, "关闭", null, 0, ReSekaiIcon.None, null, null, 22f))
+			{
+				lineupsOpen = false;
+				return;
+			}
+
+			int count = MVDeck.SlotCount(musicId);
+			if (lineupName == null) lineupName = MVPresets.NextName();
+			var row = new G.Row(new Rect(box.x + 24f, box.y + 84f, w - 48f, 44f), 8f);
+			string clean = MVPresets.CleanName(lineupName);
+			bool was = GUI.enabled;
+			GUI.enabled = was && clean.Length > 0 && MVDeck.IsComplete(musicId);
+			float saveWidth = G.ButtonWidth("保存当前阵容", ReSekaiIcon.Plus, 13, 44f, null, ReSekaiIcon.None, null, false, 14f);
+			if (G.Button(row.FromRight(saveWidth), "保存当前阵容", ReSekaiIcon.Plus, G.Look.Accent, false, $"存下这首 MV 的 {count} 个位置", null, 13)) SaveLineup(clean, count);
+			GUI.enabled = was;
+			lineupName = G.TextField(row.Rest(), "mv-lineup-name", lineupName, MVPresets.MaxNameLength, "阵容名称", ReSekaiIcon.None, ReSekaiFont.Ui, true, TextAnchor.MiddleLeft, 13);
+
+			Rect view = new Rect(box.x + 24f, box.y + 84f + 44f + 16f, w - 24f - 12f, box.yMax - 24f - (box.y + 84f + 44f + 16f));
+			if (lineups.Count == 0)
+			{
+				G.Text(new Rect(view.x, view.y, w - 48f, 40f), "还没有阵容预设", 13, G.TextFaint, false, TextAnchor.MiddleCenter);
+				return;
+			}
+			float width = Mathf.Min(G.BeginScroll(32, view, ref lineupScroll, listHeight), w - 48f);
+			MVPresets.Lineup apply = null, delete = null;
+			for (int i = 0; i < lineups.Count; i++)
+			{
+				MVPresets.Lineup lineup = lineups[i];
+				Rect r = new Rect(0f, i * LineupRowHeight, width, LineupRowHeight - 6f);
+				G.Round(r, 12f, G.Raised);
+				var buttons = new G.Row(r.x, r.xMax - 7f, r.y, r.height, 6f);
+				if (G.Button(buttons.FromRight(40f, 40f), null, ReSekaiIcon.Trash, G.Look.Ghost, false, "删除这个阵容", null, 0, ReSekaiIcon.None, null, null, 10f)) delete = lineup;
+				if (G.Button(buttons.FromRight(58f, 40f), "套用", ReSekaiIcon.None, G.Look.Panel, false, $"放到这首 MV 的前 {Mathf.Min(count, lineup.members.Count)} 个位置", null, 13, ReSekaiIcon.None, null, true)) apply = lineup;
+				if (Event.current.type != EventType.Repaint) continue;
+				float tx = r.x + 14f, tw = buttons.Right - tx - 4f;
+				G.Line(new Rect(tx, r.y + 7f, tw, 22f), lineup.name, 14, G.TextColor, true);
+				G.Line(new Rect(tx, r.y + 29f, tw, 18f), LineupSummary(lineup), 12, G.TextDim);
+			}
+			G.EndScroll();
+			if (apply != null) ApplyLineup(apply);
+			else if (delete != null)
+			{
+				MVPresets.Lineup gone = delete;
+				launcher.Ask($"删除阵容「{gone.name}」？", null, "删除", true, () => MVPresets.DeleteLineup(gone.name));
+			}
+		}
+
+		private string LineupSummary(MVPresets.Lineup lineup)
+		{
+			return $"{lineup.members.Count} 人 · " + string.Join("、", lineup.members.Select(m => CharacterName(Master.GetMasterGameCharacter(m.character))));
+		}
+
+		private void SaveLineup(string name, int count)
+		{
+			void Write()
+			{
+				MVPresets.SaveLineup(name, count);
+				lineupName = MVPresets.NextName();
+				ShowNotice($"已存为阵容「{name}」");
+			}
+			if (MVPresets.HasLineup(name))
+			{
+				launcher.Ask($"阵容「{name}」已经有了，覆盖它？", null, "覆盖", false, Write);
+				return;
+			}
+			Write();
+		}
+
+		/// <summary>The lineup's members and costumes on the first slots; this MV keeps them like any other change.</summary>
+		private void ApplyLineup(MVPresets.Lineup lineup)
+		{
+			int count = MVDeck.SlotCount(musicId);
+			string error = MVDeck.ApplyMembers(lineup.members, count);
+			UseSlots();
+			MVPresets.KeepSong();
+			lineupsOpen = false;
+			if (error != null) ShowNotice($"出错：阵容「{lineup.name}」没能全部放上：{error}");
+			else if (lineup.members.Count < count) ShowNotice($"已套用「{lineup.name}」：只有 {lineup.members.Count} 人，后面的位置没变");
+			else if (lineup.members.Count > count) ShowNotice($"已套用「{lineup.name}」的前 {count} 人（这首 MV 只有 {count} 个位置）");
+			else ShowNotice($"已套用阵容「{lineup.name}」");
 		}
 
 		// ------------------------------------------------------------------ character picker

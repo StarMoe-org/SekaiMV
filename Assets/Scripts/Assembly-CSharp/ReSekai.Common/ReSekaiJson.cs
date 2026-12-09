@@ -1,10 +1,10 @@
 using System;
 using System.IO;
 
-namespace Sekai.MVPlayer
+namespace ReSekai
 {
 	/// <summary>JSON master/user data to the msgpack layout the game's own formatters read (from SekaiCP's CPStore).</summary>
-	public static class MVJson
+	public static class ReSekaiJson
 	{
 		/// <summary>
 		/// JSON to msgpack for the game's formatters. FromJson writes every decimal as float64,
