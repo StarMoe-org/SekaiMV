@@ -11,5 +11,20 @@ Project Sekai 的 3DMV 播放与模拟，来自 ReSekai 的剪裁。[Windows|And
 | [SekaiCP](https://github.com/StarMoe-org/SekaiCP) | Custom Profile 模拟 | Windows / Android |
 | [SekaiMV](https://github.com/StarMoe-org/SekaiMV) | 3DMV 模拟 | Windows / Android |
 | [SekaiST](https://github.com/StarMoe-org/SekaiST) | 剧情模拟 | Windows / Android |
-| [SekaiSL](https://github.com/StarMoe-org/SekaiSL) | Solo Live 模拟 | Windows |
-| [SekaiMS](https://github.com/StarMoe-org/SekaiMS) | MySekai 模拟 | Windows |
+| [SekaiSL](https://github.com/StarMoe-org/SekaiSL) | Solo Live 模拟 | Windows / Android |
+| [SekaiMS](https://github.com/StarMoe-org/SekaiMS) | MySekai 模拟 | Windows（未发布） |
+
+## 使用本项目发布作品
+
+使用 SekaiMV 制作的视频、图片等作品，发布时请注明以下任意一种，或包含 MetaMiku 与 ReSekai 的同等表述：
+
+- `Tools: MetaMiku / ReSekai / SekaiMV`
+- `Tools: MetaMiku / ReSekai`
+
+Fork 版本可在其后自行添加声明，例如 `Tools: MetaMiku / ReSekai / SekaiMV / <Fork 名称>`。
+
+另请附上借物表，列出用到的素材和来源，例如：
+
+- 歌曲：曲名 / 词曲作者 / 演唱
+- 模型、动作、舞台：SEGA / Colorful Palette / CraftEgg
+- 其他素材：名称 / 作者
