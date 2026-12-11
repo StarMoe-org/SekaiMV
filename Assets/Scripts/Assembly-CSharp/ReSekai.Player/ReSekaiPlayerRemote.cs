@@ -68,8 +68,11 @@ namespace ReSekai
 					+ "\"solo\":{\"type\":\"boolean\",\"description\":\"只显示 member 这一个人，其他成员不画出来（录像里也是）\"},"
 					+ "\"stickers\":{\"type\":\"boolean\",\"description\":\"" + ReSekaiPlayer.Words(ReSekaiPlayerApp.Noun, "原镜头叠在画面上的贴纸、文字和画框（自由镜头下总是隐藏）") + "\"},"
 					+ "\"effects\":{\"type\":\"boolean\",\"description\":\"粒子和光斑特效\"},"
-					+ "\"blur\":{\"type\":\"boolean\",\"description\":\"景深、柔焦、动感模糊和画面扭曲" + (ReSekaiPlayerApp.HasOriginalCamera ? "（自由镜头下总是关掉）" : "") + "\"}}"),
-				Description = "练习模式（学舞蹈用）：镜像、区间循环（重来前停顿倒数）、分段书签、只看一人、隐藏贴纸、特效和画面模糊。不给参数只返回当前状态。跟拍用 camera 的 track。循环点和书签按歌自动保存。" },
+					+ "\"blur\":{\"type\":\"boolean\",\"description\":\"景深、柔焦、动感模糊和画面扭曲" + (ReSekaiPlayerApp.HasOriginalCamera ? "（自由镜头下总是关掉）" : "") + "\"},"
+					+ "\"map\":{\"type\":\"boolean\",\"description\":\"走位图：屏幕上的俯视小图，圆点是成员站位，尖角是身体朝向（录像里没有）；打开时返回每个人的位置\"},"
+					+ "\"map_size\":{\"type\":\"string\",\"enum\":[\"small\",\"medium\",\"large\"]},"
+					+ "\"map_side\":{\"type\":\"string\",\"enum\":[\"auto\",\"top\",\"bottom\"],\"description\":\"走位图上观众在哪边；auto：镜像时在上，否则在下\"}}"),
+				Description = "练习模式（学舞蹈用）：镜像、区间循环（重来前停顿倒数）、分段书签、只看一人、走位图、隐藏贴纸、特效和画面模糊。不给参数只返回当前状态。跟拍用 camera 的 track。循环点和书签按歌自动保存。" },
 			new Tool { Name = "keyframes", Run = (r, c) => r.EditKeyframes(c),
 				Schema = Schema("{\"action\":{\"type\":\"string\",\"enum\":[\"list\",\"set\",\"add\",\"update\",\"delete\",\"clear\",\"undo\",\"redo\",\"save_scheme\",\"load_scheme\",\"list_schemes\",\"delete_scheme\"],\"default\":\"list\"},"
 					+ "\"keyframes\":{\"type\":\"array\",\"items\":{\"type\":\"object\"},\"description\":\"set：整套替换（一步可撤销）。每项 {time, position, look_at 或 forward, fov, roll, follow, ease}，格式同 list 的输出\"},"
@@ -245,8 +248,35 @@ namespace ReSekai
 				["member"] = practice.Member + 1, ["solo"] = practice.Solo,
 				["stickers"] = practice.StickersShown, ["has_stickers"] = practice.HasStickers, ["effects"] = practice.EffectsShown,
 				["hidden_renderers"] = practice.HiddenCount,
-				["blur"] = practice.BlurShown, ["blur_removed"] = practice.BlurOut, ["blur_now"] = BlurList(practice.BlurNow)
+				["blur"] = practice.BlurShown, ["blur_removed"] = practice.BlurOut, ["blur_now"] = BlurList(practice.BlurNow),
+				["map"] = MapState(p, practice)
 			};
+		}
+
+		private static readonly string[] MapSizes = { "small", "medium", "large" };
+		private static readonly string[] MapSides = { "auto", "top", "bottom" };
+
+		/// <summary>The stage map; a member's x is to the audience's right, y away from them, facing 0 straight at them, 90 to their right.</summary>
+		private static JObject MapState(IReSekaiPlayer p, ReSekaiPractice practice)
+		{
+			var o = new JObject
+			{
+				["shown"] = ReSekaiStageMap.Shown, ["size"] = MapSizes[ReSekaiStageMap.Size], ["side"] = MapSides[(int)ReSekaiStageMap.AudienceSide],
+				["audience"] = ReSekaiStageMap.AudienceAtTop(practice.Mirror) ? "top" : "bottom"
+			};
+			if (!ReSekaiStageMap.Shown) return o;
+			var members = new JArray();
+			for (int i = 0; i < p.CharacterCount; i++)
+			{
+				var m = new JObject { ["n"] = i + 1 };
+				m["on_stage"] = ReSekaiStageMap.TryRead(p, i, out Vector2 at, out Vector2 facing);
+				m["x"] = Math.Round(at.x, 2);
+				m["y"] = Math.Round(at.y, 2);
+				m["facing"] = facing == Vector2.zero ? null : (JToken)Mathf.RoundToInt(Mathf.Atan2(facing.x, -facing.y) * Mathf.Rad2Deg);
+				members.Add(m);
+			}
+			o["members"] = members;
+			return o;
 		}
 
 		private static JArray BlurList(int bits)
@@ -442,6 +472,10 @@ namespace ReSekai
 			{
 				throw new ArgumentException("gap 只能是 0、1、2、3（整秒）");
 			}
+			int mapSize = a["map_size"] != null ? Array.IndexOf(MapSizes, (string)a["map_size"]) : ReSekaiStageMap.Size;
+			if (mapSize < 0) throw new ArgumentException("map_size 只能是 small、medium、large");
+			int mapSide = a["map_side"] != null ? Array.IndexOf(MapSides, (string)a["map_side"]) : (int)ReSekaiStageMap.AudienceSide;
+			if (mapSide < 0) throw new ArgumentException("map_side 只能是 auto、top、bottom");
 			if ((bool?)a["resume"] == true && (!p.Clock.IsPaused || practice.CountingDown)) throw new InvalidOperationException("resume 要在暂停中、且没有在倒数时用");
 			if (a["mirror"] != null) practice.Mirror = (bool)a["mirror"];
 			if (a["gap"] != null) practice.GapSec = (int)a["gap"];
@@ -495,6 +529,9 @@ namespace ReSekai
 			if (a["stickers"] != null) practice.StickersShown = (bool)a["stickers"];
 			if (a["effects"] != null) practice.EffectsShown = (bool)a["effects"];
 			if (a["blur"] != null) practice.BlurShown = (bool)a["blur"];
+			if (a["map"] != null) ReSekaiStageMap.Shown = (bool)a["map"];
+			if (a["map_size"] != null) ReSekaiStageMap.Size = mapSize;
+			if (a["map_side"] != null) ReSekaiStageMap.AudienceSide = (ReSekaiStageMap.Side)mapSide;
 			if ((bool?)a["resume"] == true) practice.StartResumeCountdown();
 			// The hiding is applied at the end of the next frame.
 			for (int i = 0; i < 3; i++) yield return null;

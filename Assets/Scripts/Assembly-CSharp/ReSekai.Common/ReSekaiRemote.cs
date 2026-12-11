@@ -128,6 +128,9 @@ namespace ReSekai
 			return true;
 		}
 
+		/// <summary>The accept thread sits in a blocking call the IL2CPP shutdown waits on for ever: close the socket first.</summary>
+		private void OnApplicationQuit() => Stop();
+
 		public static void Stop()
 		{
 			TcpListener l = listener;
@@ -200,7 +203,7 @@ namespace ReSekai
 			return hosts.Distinct().Select(h => $"http://{h}:{Port}").ToList();
 		}
 
-		private static string[] CommandLine()
+		internal static string[] CommandLine()
 		{
 #if UNITY_ANDROID && !UNITY_EDITOR
 			// adb shell am start -n <package>/com.unity3d.player.UnityPlayerActivity -e unity "-remote"

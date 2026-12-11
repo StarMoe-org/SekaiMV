@@ -14,7 +14,7 @@ namespace Sekai.MVPlayer
 	/// open the game's costume screen for a slot, then play the MV the way the game's MV-only deck does.
 	/// The frame, the sync state and the settings page are ReSekaiLauncher's, as in SekaiVL and SekaiCP.
 	/// </summary>
-	public class MVBootDashboard : MonoBehaviour
+	public partial class MVBootDashboard : MonoBehaviour
 	{
 		private const float RowHeight = 54f;
 		private const string PrefMusic = "LAST_MUSIC";
@@ -40,28 +40,11 @@ namespace Sekai.MVPlayer
 
 		private static readonly string[] MusicTypeLabels = { "セカイver.", "オリジナルver." };
 
-		/// <summary>The unit filter: the songs' tags in the game's order, with short names that fit a chip.</summary>
-		private static readonly (MusicTag tag, string name)[] TagNames =
-		{
-			(MusicTag.vocaloid, "VIRTUAL SINGER"), (MusicTag.light_music_club, "Leo/need"), (MusicTag.idol, "MMJ"),
-			(MusicTag.street, "VBS"), (MusicTag.theme_park, "WxS"), (MusicTag.school_refusal, "25時"), (MusicTag.other, "其他")
-		};
-
-		private const string PrefOldestFirst = "LIST_OLDEST_FIRST";
-
 		private static bool started;
 
 		private ReSekaiLauncher launcher;
 		private bool ready;
-		private string search = string.Empty;
-		private string shownFor;
-		private readonly List<MasterMusicAll> shown = new List<MasterMusicAll>();
 		private Dictionary<int, HashSet<MusicTag>> musicTags = new Dictionary<int, HashSet<MusicTag>>();
-		private readonly List<KeyValuePair<MusicTag, int>> tagCounts = new List<KeyValuePair<MusicTag, int>>();
-		private MusicTag? tagFilter;
-		private int foundCount;
-		private bool oldestFirst = PlayerPrefs.GetInt(PrefOldestFirst, 0) == 1;
-		private Vector2 listScroll;
 		private Vector2 detailScroll;
 		private float detailHeight;
 		private Vector2 pickerScroll;
@@ -79,6 +62,11 @@ namespace Sekai.MVPlayer
 		private bool lineupsOpen;
 		private string lineupName;
 		private Vector2 lineupScroll;
+
+		private readonly MVPreview preview = new MVPreview();
+
+		/// <summary>The window lost the focus since the panel opened: no 试听 until it is back.</summary>
+		private bool focusLost;
 
 		private static MasterDataManager Master => CP.SingletonMonoBehaviour<MasterDataManager>.Instance;
 
@@ -99,12 +87,8 @@ namespace Sekai.MVPlayer
 				Page = "歌曲",
 				MasterUrl = () => EnvironmentConfig.MasterDataBaseUrl,
 				SetMasterUrl = url => EnvironmentConfig.MasterDataBaseUrl = url,
-				SourceNames = new[] { "GitHub", "ghfast", "gh-proxy" },
-				SourceUrls = new[]
-				{
-					EnvironmentConfig.DEFAULT_MASTER_DATA_BASE_URL, EnvironmentConfig.MIRROR_GHFAST_MASTER_DATA_BASE_URL,
-					EnvironmentConfig.MIRROR_GHPROXY_MASTER_DATA_BASE_URL
-				},
+				SourceNames = EnvironmentConfig.MasterDataSourceNames,
+				SourceUrls = EnvironmentConfig.MasterDataSourceUrls,
 				Sync = force => SyncAsync(force).Forget(),
 				CacheCleaned = () => CP.SingletonMonoBehaviour<AssetBundleManager>.Instance.ClearCache(),
 				RemoteCan = "选歌和成员、播放、截图、摆机位、编辑关键帧、录制"
@@ -114,6 +98,7 @@ namespace Sekai.MVPlayer
 		private void Start()
 		{
 			Screen.sleepTimeout = SleepTimeout.NeverSleep;
+			MVCdn.Closed = false;
 			musicId = PlayerPrefs.GetInt(PrefMusic, 0);
 			vocalId = PlayerPrefs.GetInt(PrefVocal, 0);
 			originalMember = PlayerPrefs.GetInt(PrefOriginal, 1) == 1;
@@ -125,6 +110,7 @@ namespace Sekai.MVPlayer
 				bool online = ReSekaiSource.Mirror ? MVCdn.Last != null : !string.IsNullOrEmpty(EnvironmentConfig.AssetBundleUrlBase);
 				launcher.Net = online ? ReSekaiLauncher.NetState.Online : ReSekaiLauncher.NetState.Offline;
 				BuildMusicList();
+				MVNames.RefreshAsync(online).Forget();
 				return;
 			}
 			started = true;
@@ -134,14 +120,34 @@ namespace Sekai.MVPlayer
 		private void OnDestroy()
 		{
 			launcher.Dispose();
+			jackets.Dispose();
+			preview.Dispose();
 		}
 
 		private void Update()
 		{
+			TickSpin();
+			bool online = launcher.Net == ReSekaiLauncher.NetState.Online;
+			if (ready && !launcher.Busy) jackets.Tick(online);
+			preview.Tick(PreviewVocal(), online);
 			if (!Input.GetKeyDown(KeyCode.Escape)) return;
 			if (pickSlot >= 0 && !launcher.Asking) ClosePicker();
 			else if (lineupsOpen && !launcher.Asking) lineupsOpen = false;
+			else if (filterOpen && !launcher.Asking && launcher.Page == 0) filterOpen = false;
 			else launcher.Back();
+		}
+
+		private void OnApplicationFocus(bool focus)
+		{
+			focusLost = !focus;
+			if (!focus) preview.Tick(null, false); // Android stops calling Update here
+		}
+
+		/// <summary>The sound file of the picked vocal while the song list is open (试听), else null.</summary>
+		private string PreviewVocal()
+		{
+			if (!MVPreview.On || focusLost || !ready || launcher.Busy || launcher.Page != 0 || spinId != 0) return null;
+			return Current?.musicVocals?.FirstOrDefault(v => v.id == vocalId)?.assetbundleName;
 		}
 
 		// ------------------------------------------------------------------ work
@@ -182,6 +188,7 @@ namespace Sekai.MVPlayer
 			WordingManager.AddMasterWording();
 			MVMock.Use(MVCdn.MasterDir(EnvironmentConfig.VersionData.DataVersion));
 			BuildMusicList();
+			MVNames.RefreshAsync(online).Forget();
 			if (online)
 			{
 				await PreloadAsync(ct);
@@ -226,6 +233,8 @@ namespace Sekai.MVPlayer
 				}
 			}
 			shownFor = null;
+			MVNames.Clear();
+			jackets.Retry();
 			if (musics.Count > 0 && musics.All(m => m.id != musicId))
 			{
 				SelectMusic(musics[0].id);
@@ -334,8 +343,35 @@ namespace Sekai.MVPlayer
 			}
 			PlayerPrefs.SetInt(PrefOriginal, originalMember ? 1 : 0);
 			PlayerPrefs.Save();
-			MVLaunch.RequestPlay(musicId, vocalId, originalMember);
+			Leave(() => MVLaunch.RequestPlay(musicId, vocalId, originalMember));
 			return null;
+		}
+
+		/// <summary>
+		/// On to a scene of the game. A download of this page's own (a jacket, a 试听) ends first: the game's downloader drops
+		/// the list it is on when the scene starts its own, and what waited for it would never hear.
+		/// </summary>
+		private void Leave(Action go)
+		{
+			MVCdn.Closed = true;
+			if (!MVCdn.Downloading)
+			{
+				go();
+				return;
+			}
+			launcher.Run("正在准备", false, async ct =>
+			{
+				try
+				{
+					await MVCdn.DownloadsDoneAsync(ct);
+				}
+				catch (OperationCanceledException)
+				{
+					MVCdn.Closed = false; // staying here
+					throw;
+				}
+				go();
+			}).Forget();
 		}
 
 		// ---- for the remote control (ReSekaiRemote)
@@ -355,77 +391,50 @@ namespace Sekai.MVPlayer
 
 		public string StatusLine => launcher.Status;
 
+		/// <summary>What the 试听 plays now (a vocal's assetbundleName), or null.</summary>
+		public string PreviewPlaying => preview.Playing;
+
 		public float Progress => launcher.Progress;
 
-		/// <summary>The 3D MVs whose title or id contains the query.</summary>
-		public List<MasterMusicAll> FindMusics(string query)
+		/// <summary>The 3D MVs that answer the query (MVNames.Find), best first; <paramref name="found"/> gets how each one does.</summary>
+		public List<MasterMusicAll> FindMusics(string query, Dictionary<int, MVNames.Hit> found = null)
 		{
 			query = (query ?? string.Empty).Trim();
 			if (query.Length == 0)
 			{
 				return musics.ToList();
 			}
-			return musics.Where(m => m.id.ToString() == query || (m.music.title ?? string.Empty).IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0
-				|| (m.music.pronunciation ?? string.Empty).IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
+			return musics.Select(m => (m, hit: MVNames.Find(m, query, SingerNames))).Where(x => x.hit.Match != MVNames.Match.None).OrderBy(x => x.hit.Match).Select(x =>
+			{
+				if (found != null) found[x.m.id] = x.hit;
+				return x.m;
+			}).ToList();
+		}
+
+		/// <summary>Everyone who sings one of the song's versions, for the search: Japanese and Latin names.</summary>
+		private static IEnumerable<string> SingerNames(MasterMusicAll m)
+		{
+			foreach (MasterMusicVocal v in m.musicVocals ?? new MasterMusicVocal[0])
+			{
+				foreach (MasterMusicVocalCharacter c in v.characters ?? new MasterMusicVocalCharacter[0])
+				{
+					if (c.characterType == "game_character")
+					{
+						MasterGameCharacter g = Master.GetMasterGameCharacter(c.characterId);
+						if (g == null) continue;
+						yield return CharacterName(g);
+						yield return g.FullNameEnglish;
+					}
+					else
+					{
+						MasterOutsideCharacter o = Master.GetMasterOutsideCharacter(c.characterId);
+						if (o != null) yield return o.name;
+					}
+				}
+			}
 		}
 
 		public static string DescribeVocal(MasterMusicVocal v) => VocalName(v);
-
-		/// <summary>The list: the search, then the unit picked, in the order picked; the chips count what the search found.</summary>
-		private void RebuildShown()
-		{
-			List<MasterMusicAll> found = FindMusics(search);
-			foundCount = found.Count;
-			tagCounts.Clear();
-			foreach (var (tag, _) in TagNames)
-			{
-				int n = found.Count(m => HasTag(m.id, tag));
-				if (n > 0) tagCounts.Add(new KeyValuePair<MusicTag, int>(tag, n));
-			}
-			if (tagFilter != null && tagCounts.All(t => t.Key != tagFilter)) tagFilter = null;
-			shown.Clear();
-			shown.AddRange(tagFilter == null ? found : found.Where(m => HasTag(m.id, tagFilter.Value)));
-			if (oldestFirst) shown.Reverse();
-		}
-
-		private bool HasTag(int id, MusicTag tag) => musicTags.TryGetValue(id, out HashSet<MusicTag> set) && set.Contains(tag);
-
-		/// <summary>
-		/// 全部 and one chip per unit found, with counts (as SekaiVL's kinds), wrapping when the panel is narrow. Returns
-		/// the height they take with the gap under them; <paramref name="draw"/> false only measures.
-		/// </summary>
-		private float TagChips(float left, float top, float w, bool compact, bool draw)
-		{
-			if (tagCounts.Count < 2) return 0f;
-			float height = compact ? 30f : 34f;
-			float x = left, y = top, right = left + w;
-			MusicTag? picked = tagFilter;
-			bool changed = false;
-			for (int i = -1; i < tagCounts.Count; i++)
-			{
-				string name = i < 0 ? "全部" : TagNames.First(c => c.tag == tagCounts[i].Key).name;
-				string count = (i < 0 ? foundCount : tagCounts[i].Value).ToString();
-				float cw = G.ChipWidth(name, count);
-				if (x + cw > right + 0.5f && x > left)
-				{
-					x = left;
-					y += height + 8f;
-				}
-				MusicTag? key = i < 0 ? (MusicTag?)null : tagCounts[i].Key;
-				if (draw && G.Chip(new Rect(x, y, cw, height), name, count, tagFilter == key) && tagFilter != key)
-				{
-					picked = key;
-					changed = true;
-				}
-				x += cw + 6f;
-			}
-			float used = y + height + (compact ? 8f : 14f) - top;
-			if (!changed) return used;
-			tagFilter = picked;
-			listScroll = Vector2.zero;
-			RebuildShown();
-			return used;
-		}
 
 		/// <summary>The panel's own steps: pick the MV, the version, the vocal and the members, then play. Null when it starts.</summary>
 		public string RemotePlay(int id, int? vocal, DefaultMusicType? type, bool? original, IList<(int character, UnitType? unit)> members)
@@ -501,7 +510,7 @@ namespace Sekai.MVPlayer
 				return;
 			}
 			UseSlots();
-			MVLaunch.RequestCostume(slot);
+			Leave(() => MVLaunch.RequestCostume(slot));
 		}
 
 		/// <summary>
@@ -592,24 +601,30 @@ namespace Sekai.MVPlayer
 
 		private void OnGUI()
 		{
-			bool picking = pickSlot >= 0;
-			Rect body = launcher.Begin(picking || lineupsOpen);
-			if (launcher.Page == 1)
+			if (spinId != 0)
 			{
-				launcher.DrawSettings(body);
+				// The game takes no taps until 随机 is done (ScreenLayerSoloLiveMusicSelectBase.OnShuffleStart).
+				EventType type = Event.current.type;
+				if (type != EventType.Repaint && type != EventType.Layout) Event.current.Use();
+			}
+			bool picking = pickSlot >= 0, filtering = filterOpen && launcher.Page == 0;
+			Rect body = launcher.Begin(picking || lineupsOpen || filtering);
+			if (launcher.Page != 0)
+			{
+				launcher.DrawPage(body);
 			}
 			else if (body.width < 720f)
 			{
 				float h = Mathf.Round(body.height * 0.4f);
 				DrawList(new Rect(body.x, body.y, body.width, h - 5f));
-				DrawDetail(new Rect(body.x, body.y + h + 5f, body.width, body.height - h - 5f));
+				DrawRight(new Rect(body.x, body.y + h + 5f, body.width, body.height - h - 5f));
 			}
 			else
 			{
 				float gap = launcher.Compact ? 10f : 20f;
 				float w = Mathf.Round(Mathf.Clamp(body.width * 0.405f, 280f, 620f));
 				DrawList(new Rect(body.x, body.y, w, body.height));
-				DrawDetail(new Rect(body.x + w + gap, body.y, body.width - w - gap, body.height));
+				DrawRight(new Rect(body.x + w + gap, body.y, body.width - w - gap, body.height));
 			}
 			if (picking)
 			{
@@ -621,77 +636,18 @@ namespace Sekai.MVPlayer
 				launcher.BeginModal();
 				DrawLineups();
 			}
+			else if (filtering)
+			{
+				launcher.BeginModal();
+				DrawFilterDialog();
+			}
 			launcher.End();
 		}
 
-		private void DrawList(Rect rect)
+		private void DrawRight(Rect rect)
 		{
-			G.Panel(rect);
-			bool compact = launcher.Compact;
-			float pad = compact ? 12f : 20f;
-			var col = new G.Column(rect.x + pad, rect.y + pad, rect.width - pad * 2f);
-			bool was = GUI.enabled;
-			GUI.enabled = was && ready;
-
-			if (!compact)
-			{
-				Rect head = col.Take(28f, 12f);
-				G.Text(head, "歌曲", 18, G.TextColor, true);
-				const string unit = " 首有 3D MV";
-				float unitWidth = G.Measure(unit, 12);
-				G.Text(new Rect(head.xMax - unitWidth, head.y + 2f, unitWidth, head.height), unit, 12, G.TextDim);
-				G.Text(new Rect(head.x, head.y + 2f, head.width - unitWidth, head.height), musics.Count.ToString(), 12, G.TextDim, false, TextAnchor.MiddleRight, false, ReSekaiFont.Mono);
-			}
-			Rect searchRow = col.Take(compact ? 38f : 44f, 12f);
-			string order = oldestFirst ? "最早在前" : "最新在前";
-			float orderWidth = G.Measure(order, 13) + 46f;
-			search = G.TextField(new Rect(searchRow.x, searchRow.y, searchRow.width - orderWidth - 8f, searchRow.height), "mv-search", search, 40, "搜索歌名或编号", ReSekaiIcon.Search);
-			if (G.Button(new Rect(searchRow.xMax - orderWidth, searchRow.y, orderWidth, searchRow.height), order, oldestFirst ? ReSekaiIcon.ChevronUp : ReSekaiIcon.ChevronDown,
-				G.Look.Line, tip: "按发布时间切换顺序", fontSize: 13))
-			{
-				oldestFirst = !oldestFirst;
-				PlayerPrefs.SetInt(PrefOldestFirst, oldestFirst ? 1 : 0);
-				PlayerPrefs.Save();
-				shownFor = null;
-			}
-			if (shownFor != search)
-			{
-				shownFor = search;
-				RebuildShown();
-				listScroll = Vector2.zero;
-			}
-			// On a phone the chips are the top of the list and scroll away with it, or they would leave it a few rows.
-			if (!compact) col.Y += TagChips(col.X, col.Y, col.W, false, true);
-
-			Rect view = new Rect(col.X, col.Y, rect.xMax - col.X - 6f, rect.yMax - col.Y - (compact ? 8f : 14f));
-			if (shown.Count == 0)
-			{
-				G.Text(view, ready ? "没有符合的歌曲" : launcher.Busy ? "正在同步…" : "还没有歌曲数据", 13, G.TextFaint, false, TextAnchor.MiddleCenter);
-				GUI.enabled = was;
-				return;
-			}
-			// Measured and drawn at one width (the narrowest the rows get, beside a scroll bar) so they wrap the same.
-			float chipWidth = Mathf.Min(view.width - 12f, col.W);
-			float top = compact ? TagChips(0f, 0f, chipWidth, true, false) : 0f;
-			float width = Mathf.Min(G.BeginScroll(10, view, ref listScroll, top + shown.Count * RowHeight), col.W);
-			if (compact) TagChips(0f, 0f, chipWidth, true, true);
-			int first = Mathf.Max(0, Mathf.FloorToInt((listScroll.y - top) / RowHeight));
-			int last = Mathf.Min(shown.Count - 1, Mathf.CeilToInt((listScroll.y - top + view.height) / RowHeight));
-			for (int i = first; i <= last; i++)
-			{
-				MasterMusicAll m = shown[i];
-				bool on = m.id == musicId;
-				Rect row = new Rect(0f, top + i * RowHeight, width, RowHeight - 4f);
-				if (G.ListRow(row, on, m.id) && !on && !launcher.Busy) SelectMusic(m.id);
-				if (Event.current.type != EventType.Repaint) continue;
-				G.Text(new Rect(row.x + 6f, row.y, 42f, row.height), m.id.ToString(), 13, on ? G.AccentColor : G.TextFaint, false, TextAnchor.MiddleRight, false, ReSekaiFont.Mono);
-				Rect tile = new Rect(row.x + 62f, row.center.y - 17f, 34f, 34f);
-				G.Round(tile, 9f, on ? G.Accent(0.22f) : G.Raised);
-				ReSekaiIcons.Draw(tile, ReSekaiIcon.Music, on ? G.AccentColor : G.TextDim, 16f);
-				G.Line(new Rect(row.x + 112f, row.y, row.width - 124f, row.height), m.music.title, 14, G.TextColor, on);
-			}
-			G.EndScroll();
-			GUI.enabled = was;
+			if (spinId != 0) DrawShuffle(rect);
+			else DrawDetail(rect);
 		}
 
 		private void DrawDetail(Rect rect)
@@ -706,36 +662,32 @@ namespace Sekai.MVPlayer
 			}
 			bool compact = launcher.Compact || rect.height < 500f;
 			float pad = compact ? 14f : 32f;
-			bool repaint = Event.current.type == EventType.Repaint;
 
 			// Header of the song: number, title, who wrote it.
 			float heroHeight = compact ? 72f : 166f;
 			Rect hero = new Rect(rect.x, rect.y, rect.width, heroHeight);
 			G.FadeRight(new Rect(hero.x + 1f, hero.y + 1f, hero.width - 2f, hero.height - 1f), G.Accent(0.1f), 17f);
-			string number = music.id.ToString();
+			string number = "No. " + music.id;
 			string credits = Credits(music.music);
+			float tagWidth = G.TagWidth(number, 12, ReSekaiFont.Mono);
+			float jacketSize = compact ? 52f : 110f;
+			DrawJacket(new Rect(hero.x + pad, hero.y + (heroHeight - jacketSize) / 2f, jacketSize, jacketSize), music, true, compact ? 9f : 14f);
+			float left = hero.x + pad + jacketSize + (compact ? 12f : 24f);
+			float titleWidth = hero.xMax - pad - left;
 			if (compact)
 			{
-				float tagWidth = G.TagWidth("No. " + number, 12, ReSekaiFont.Mono);
-				G.Tag(new Rect(hero.x + pad, hero.y + 12f, tagWidth, 22f), "No. " + number, G.AccentColor, G.Accent(0.16f), 12, ReSekaiFont.Mono);
-				G.Line(new Rect(hero.x + pad + tagWidth + 10f, hero.y + 12f, hero.width - pad * 2f - tagWidth - 10f, 22f), credits, 12, G.TextDim);
-				G.Line(new Rect(hero.x + pad, hero.y + 36f, hero.width - pad * 2f, 30f), music.music.title, 19, G.TextColor, true);
+				G.Tag(new Rect(left, hero.y + 12f, tagWidth, 22f), number, G.AccentColor, G.Accent(0.16f), 12, ReSekaiFont.Mono);
+				float buttons = DrawSongButtons(hero.xMax - pad, hero.y + 8f, 30f, music.id);
+				float creditsLeft = left + tagWidth + 10f;
+				if (buttons - 10f - creditsLeft > 40f) G.Line(new Rect(creditsLeft, hero.y + 12f, buttons - 10f - creditsLeft, 22f), credits, 12, G.TextDim);
+				DrawSongTitle(new Rect(left, hero.y + 37f, titleWidth, 30f), music, 19, 14);
 			}
 			else
 			{
-				if (repaint)
-				{
-					G.Text(new Rect(hero.x, hero.y - 6f, hero.width - 22f, hero.height + 6f), number, 150, G.Accent(0.13f), false, TextAnchor.MiddleRight, true, ReSekaiFont.Display);
-				}
-				Rect cover = new Rect(hero.x + pad, hero.y + 28f, 110f, 110f);
-				G.Round(cover, 14f, G.Raised);
-				G.RoundOutline(cover, 14f, 1f, G.HairlineStrong);
-				ReSekaiIcons.Draw(cover, ReSekaiIcon.Music, G.Accent(0.7f), 34f);
-				float x = cover.xMax + 24f;
-				float tagWidth = G.TagWidth("No. " + number, 12, ReSekaiFont.Mono);
-				G.Tag(new Rect(x, hero.y + 34f, tagWidth, 24f), "No. " + number, G.AccentColor, G.Accent(0.16f), 12, ReSekaiFont.Mono);
-				G.Line(new Rect(x, hero.y + 66f, hero.width - (x - hero.x) - pad, 42f), music.music.title, 28, G.TextColor, true);
-				G.Line(new Rect(x, hero.y + 110f, hero.width - (x - hero.x) - pad, 22f), credits, 13, G.TextDim);
+				G.Tag(new Rect(left, hero.y + 34f, tagWidth, 24f), number, G.AccentColor, G.Accent(0.16f), 12, ReSekaiFont.Mono);
+				DrawSongButtons(hero.xMax - pad, hero.y + 29f, 34f, music.id);
+				DrawSongTitle(new Rect(left, hero.y + 66f, titleWidth, 42f), music, 28, 16);
+				G.Line(new Rect(left, hero.y + 110f, titleWidth, 22f), credits, 13, G.TextDim);
 			}
 			G.Fill(new Rect(hero.x + 1f, hero.yMax - 1f, hero.width - 2f, 1f), G.Hairline);
 
@@ -768,6 +720,50 @@ namespace Sekai.MVPlayer
 			}
 			G.EndScroll();
 			GUI.enabled = was;
+		}
+
+		private const float FavoriteWidth = 92f;
+
+		/// <summary>The buttons at the right of the song's header: 试听, 收藏; returns where they begin.</summary>
+		private static float DrawSongButtons(float right, float y, float height, int id)
+		{
+			float x = right - FavoriteWidth;
+			DrawFavorite(new Rect(x, y, FavoriteWidth, height), id);
+			if (ReSekaiWeb.Active) return x;
+			x -= height + 10f;
+			bool on = MVPreview.On;
+			if (G.Button(new Rect(x, y, height, height), null, ReSekaiIcon.Music, on ? G.Look.Tinted : G.Look.Line, false, on ? "试听：开（点一下关闭）" : "试听：关（点一下打开）"))
+			{
+				MVPreview.On = !on;
+			}
+			return x;
+		}
+
+		private static void DrawFavorite(Rect r, int id)
+		{
+			bool fav = MVFavorites.Has(id);
+			if (G.Button(r, fav ? "已收藏" : "收藏", fav ? ReSekaiIcon.StarFilled : ReSekaiIcon.Star, fav ? G.Look.Panel : G.Look.Outline, fav, null, null, 13))
+			{
+				MVFavorites.Toggle(id);
+			}
+		}
+
+		/// <summary>The song's title, with its Chinese one after it when there is room.</summary>
+		private static void DrawSongTitle(Rect r, MasterMusicAll music, int size, int underSize)
+		{
+			string title = music.music.title;
+			string zh = MVNames.Chinese(music);
+			float width = zh == null ? 0f : G.Measure(title, size, true);
+			float room = r.width - width - 14f;
+			if (zh != null && room >= Mathf.Min(120f, G.Measure(zh, underSize)))
+			{
+				G.Text(new Rect(r.x, r.y, width + 4f, r.height), title, size, G.TextColor, true);
+				G.Line(new Rect(r.x + width + 14f, r.y + (size - underSize) * 0.25f, room, r.height), zh, underSize, G.TextDim);
+			}
+			else
+			{
+				G.Line(r, title, size, G.TextColor, true);
+			}
 		}
 
 		private static string Credits(MasterMusic m)
@@ -863,6 +859,14 @@ namespace Sekai.MVPlayer
 				bool e = GUI.enabled;
 				GUI.enabled = e && c != null;
 				if (G.Button(buttons.FromRight(58f, 38f), "换装", ReSekaiIcon.None, G.Look.Panel, false, "打开游戏的换装界面", null, 13, ReSekaiIcon.None, null, true)) OpenCostume(i);
+				GUI.enabled = e;
+				if (G.Button(buttons.FromRight(72f, 38f), "换角色", ReSekaiIcon.None, G.Look.Panel, false, null, null, 13, ReSekaiIcon.None, null, true))
+				{
+					pickSlot = i;
+					pickCharacter = null;
+					pickerScroll = Vector2.zero;
+				}
+				// Left of the two every row has, which so stay in line.
 				if (c != null && MVDeck.HasOwnCostume(i)
 					&& G.Button(buttons.FromRight(38f, 38f), null, ReSekaiIcon.Undo, G.Look.Ghost, false, "恢复这个角色的默认服装", null, 0, ReSekaiIcon.None, null, null, 10f))
 				{
@@ -870,13 +874,6 @@ namespace Sekai.MVPlayer
 					UseSlots();
 					MVPresets.KeepSong();
 					launcher.Status = $"{CharacterName(c)} 换回了默认服装，以后上台也穿默认的";
-				}
-				GUI.enabled = e;
-				if (G.Button(buttons.FromRight(72f, 38f), "换角色", ReSekaiIcon.None, G.Look.Panel, false, null, null, 13, ReSekaiIcon.None, null, true))
-				{
-					pickSlot = i;
-					pickCharacter = null;
-					pickerScroll = Vector2.zero;
 				}
 				if (Event.current.type != EventType.Repaint) continue;
 				string sub = string.Empty;

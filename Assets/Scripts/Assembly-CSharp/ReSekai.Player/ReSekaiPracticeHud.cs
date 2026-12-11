@@ -31,7 +31,7 @@ namespace ReSekai
 
 		// ------------------------------------------------------------------ keys
 
-		/// <summary>Watching: [ and ] set the loop at the playhead, L switches it, B adds a bookmark; M mirrors in any mode.</summary>
+		/// <summary>Watching: [ and ] set the loop at the playhead, L switches it, B adds a bookmark, P shows the stage map; M mirrors in any mode.</summary>
 		private void HandlePracticeKeys(bool ctrl)
 		{
 			if (ctrl) return;
@@ -42,6 +42,7 @@ namespace ReSekai
 			if (Input.GetKeyDown(KeyCode.RightBracket)) SetLoopPoint(false);
 			if (Input.GetKeyDown(KeyCode.L)) SetLoop(!practice.LoopEnabled);
 			if (Input.GetKeyDown(KeyCode.B)) AddBookmarkHere();
+			if (Input.GetKeyDown(KeyCode.P)) ToggleMap();
 		}
 
 		private void ToggleMirror()
@@ -251,6 +252,7 @@ namespace ReSekai
 		{
 			bool mirror = G.LSwitchRow("镜像画面", practice.Mirror, "左右翻转，像对着镜子跳（M）");
 			if (mirror != practice.Mirror) practice.Mirror = mirror;
+			DrawMapSection();
 
 			G.LSeparator();
 			DrawLoopSection();

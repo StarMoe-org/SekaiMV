@@ -258,6 +258,12 @@ namespace ReSekai
 		{
 			if (confirmText != null || IsScrubbing || timelineDrag != TimelineDrag.None) return true;
 			Vector2 p = ReSekaiGui.ScreenToGui(screenPoint);
+			return mapRect.Contains(p) || OverControls(p);
+		}
+
+		/// <summary>On a button or panel of the HUD (the stage map lies under these).</summary>
+		private bool OverControls(Vector2 p)
+		{
 			for (int i = 0; i < hitRects.Count; i++)
 			{
 				if (hitRects[i].Contains(p)) return true;
@@ -437,9 +443,11 @@ namespace ReSekai
 			timelineControlId = GUIUtility.GetControlID(TimelineHint, FocusType.Passive);
 			loopStartControlId = GUIUtility.GetControlID(LoopStartHint, FocusType.Passive);
 			loopEndControlId = GUIUtility.GetControlID(LoopEndHint, FocusType.Passive);
+			mapControlId = GUIUtility.GetControlID(MapHint, FocusType.Passive);
 			bool modal = confirmText != null;
 			GUI.enabled = !modal;
 			Rect area = G.Area;
+			DrawStageMap(area);
 			if (player.IsRecorderBusy)
 			{
 				DrawRecorderBanner(area);
@@ -453,6 +461,7 @@ namespace ReSekai
 			{
 				DrawHud(area);
 			}
+			StageMapInput(area);
 			GUI.enabled = true;
 			DrawCountdown(area);
 			DrawToast(area);

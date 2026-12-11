@@ -77,8 +77,11 @@ namespace ReSekai
 		private string cacheRootInput;
 		private string cacheMessage;
 		private bool compact;
+		private readonly ReSekaiAbout about = new ReSekaiAbout();
+		private ReSekaiUpdate.Step updateStep;
+		private static bool pageAsked;
 
-		/// <summary>0 = the app's own page, 1 = settings.</summary>
+		/// <summary>0 = the app's own page, 1 = settings, 2 = what the app is made of. Other than 0: <see cref="DrawPage"/>.</summary>
 		public int Page;
 
 		public NetState Net;
@@ -99,6 +102,15 @@ namespace ReSekai
 		{
 			this.host = host;
 			ReSekaiUpdate.CheckIfDue();
+			updateStep = ReSekaiUpdate.Phase;
+			string failed = ReSekaiInstaller.TakeLastFailure();
+			if (failed != null) Say("更新失败，还是原来的版本：" + failed);
+			if (pageAsked) return;
+			// -page <n>: the page to start on, for testing.
+			pageAsked = true;
+			string[] args = ReSekaiRemote.CommandLine();
+			int at = Array.IndexOf(args, "-page");
+			if (at >= 0 && at + 1 < args.Length && int.TryParse(args[at + 1], out int page)) Page = Mathf.Clamp(page, 0, 2);
 		}
 
 		/// <summary>
@@ -177,6 +189,24 @@ namespace ReSekai
 			toastUntil = toastSince + (danger || warn ? ToastSeconds * 2f : ToastSeconds);
 		}
 
+		/// <summary>
+		/// A message that stays up while it is repeated every frame (a running job's progress). Say restarts the fade-in,
+		/// so calling it every frame keeps the message invisible; changed text here replaces the shown one in place.
+		/// </summary>
+		public void Hold(string text)
+		{
+			status = text ?? string.Empty;
+			if (busy || status.Length == 0) return;
+			float now = Time.unscaledTime;
+			if (toast == null || now >= toastUntil)
+			{
+				Say(status);
+				return;
+			}
+			toast = status;
+			toastUntil = Mathf.Max(toastUntil, now + 0.5f);
+		}
+
 		public void Ask(string title, string body, string yes, bool danger, Action action)
 		{
 			askTitle = title;
@@ -193,6 +223,7 @@ namespace ReSekai
 		public void Back()
 		{
 			if (askAction != null) askAction = null;
+			else if (Page == 2 && about.Back()) { }
 			else if (Page != 0) Page = 0;
 			else if (busy) Cancel();
 			else Ask("退出程序？", null, "退出", false, Application.Quit);
@@ -210,6 +241,7 @@ namespace ReSekai
 		public Rect Begin(bool appModal = false)
 		{
 			ShownFrame = Time.frameCount;
+			if (Event.current.type == EventType.Layout) TickUpdate();
 			G.Begin();
 			Rect full = G.Full;
 			Rect area = G.Area;
@@ -260,9 +292,13 @@ namespace ReSekai
 			float x = mark.xMax + 12f;
 			float nameWidth = G.Measure(app.Product, 17, false, ReSekaiFont.Display);
 			// The app's version after its name (as on the settings page); left out where the header has no room for it.
-			string version = r.width >= 600f ? "v" + Application.version : null;
+			string version = r.width >= 640f ? "v" + Application.version : null;
 			float versionWidth = version != null ? G.Measure(version, 12) + 8f : 0f;
-			if (compact)
+			if (r.width < 480f)
+			{
+				// No room for more than the mark.
+			}
+			else if (compact)
 			{
 				G.Text(new Rect(x, r.y, nameWidth + 4f, r.height), app.Product, 17, G.TextColor, false, TextAnchor.MiddleLeft, false, ReSekaiFont.Display);
 				if (version != null) G.Text(new Rect(x + nameWidth + 8f, r.y + 2f, versionWidth, r.height), version, 12, G.TextDim);
@@ -276,15 +312,15 @@ namespace ReSekai
 				x += Mathf.Max(nameWidth + versionWidth, G.Measure(app.Tagline, 12)) + 26f;
 			}
 
-			// The two pages.
-			string[] pages = { host.Page, "设置" };
-			float tabHeight = compact ? 34f : 40f;
-			float[] widths = { G.Measure(pages[0], 14, true) + 36f, G.Measure(pages[1], 14, true) + 36f };
-			Rect tabs = new Rect(x, r.center.y - tabHeight / 2f - 5f, widths[0] + widths[1] + 10f, tabHeight + 10f);
+			// The pages.
+			string[] pages = { host.Page, "设置", "关于" };
+			float tabHeight = compact ? 34f : 40f, tabPad = r.width < 480f ? 22f : compact ? 28f : 36f;
+			float[] widths = Array.ConvertAll(pages, p => G.Measure(p, 14, true) + tabPad);
+			Rect tabs = new Rect(x, r.center.y - tabHeight / 2f - 5f, widths[0] + widths[1] + widths[2] + 10f, tabHeight + 10f);
 			G.Round(tabs, 14f, G.PanelColor);
 			G.RoundOutline(tabs, 14f, 1f, G.Hairline);
 			float tx = tabs.x + 5f;
-			for (int i = 0; i < 2; i++)
+			for (int i = 0; i < pages.Length; i++)
 			{
 				Rect t = new Rect(tx, tabs.y + 5f, widths[i], tabHeight);
 				tx += widths[i];
@@ -302,7 +338,7 @@ namespace ReSekai
 			var right = new G.Row(tabs.xMax + 12f, r.xMax - pad, r.y, r.height, 10f);
 			DrawSyncChip(ref right);
 			if (ReSekaiRemote.IsRunning) DrawRemoteChip(ref right);
-			if (ReSekaiUpdate.Newer) DrawUpdateChip(ref right);
+			if (ReSekaiUpdate.Newer || ReSekaiUpdate.Busy) DrawUpdateChip(ref right);
 			G.Fill(new Rect(r.x, r.yMax - 1f, r.width, 1f), G.Hairline);
 		}
 
@@ -383,26 +419,68 @@ namespace ReSekai
 			G.Text(new Rect(r.x + 42f, r.y, r.width - 50f, r.height), text, 13, G.TextColor, true);
 		}
 
-		/// <summary>A newer release exists: opens its page (where the downloads are).</summary>
+		/// <summary>A newer release exists: one tap gets it, and shows how far it is.</summary>
 		private void DrawUpdateChip(ref G.Row row)
 		{
-			string text = "有新版本 " + ReSekaiUpdate.Latest;
+			bool loading = ReSekaiUpdate.Busy;
+			string percent = Mathf.FloorToInt(ReSekaiUpdate.Progress * 100f) + "%";
+			string text = ReSekaiUpdate.Phase == ReSekaiUpdate.Step.Downloading ? "正在更新 " + percent
+				: ReSekaiUpdate.Phase == ReSekaiUpdate.Step.Installing ? "正在安装"
+				: ReSekaiUpdate.Phase == ReSekaiUpdate.Step.Ready ? InstallVerb + " " + ReSekaiUpdate.Latest
+				: "更新到 " + ReSekaiUpdate.Latest;
 			float height = compact ? 36f : 44f;
 			float full = Mathf.Ceil(16f + 18f + 8f + G.Measure(text, 13, true) + 18f);
 			bool iconOnly = compact || row.Free < full + 20f;
-			if (iconOnly && row.Free < height) return;
-			Rect r = row.FromRight(iconOnly ? height : full, height);
-			if (G.Click(r, 0x51C2, out bool hover, out _)) Application.OpenURL(ReSekaiUpdate.Page);
+			float small = loading ? 58f : height;
+			if (iconOnly && row.Free < small) return;
+			Rect r = row.FromRight(iconOnly ? small : full, height);
+			if (G.Click(r, 0x51C2, out bool hover, out _))
+			{
+				if (loading) Page = 1;
+				else if (ReSekaiUpdate.Phase == ReSekaiUpdate.Step.Ready) OfferInstall();
+				else ReSekaiUpdate.Start().Forget();
+			}
 			if (Event.current.type != EventType.Repaint) return;
 			G.Round(r, height / 2f, Color.Lerp(G.PanelColor, G.AccentColor, hover ? 0.22f : 0.14f));
 			G.RoundOutline(r, height / 2f, 1f, G.AccentColor);
 			if (iconOnly)
 			{
-				ReSekaiIcons.Draw(r, ReSekaiIcon.Download, G.AccentColor, 18f);
+				if (loading) G.Text(r, ReSekaiUpdate.Progress > 0f && ReSekaiUpdate.Phase == ReSekaiUpdate.Step.Downloading ? percent : "…", 13, G.TextColor, true, TextAnchor.MiddleCenter);
+				else ReSekaiIcons.Draw(r, ReSekaiIcon.Download, G.AccentColor, 18f);
 				return;
 			}
-			ReSekaiIcons.Draw(new Rect(r.x + 16f, r.y, 18f, r.height), ReSekaiIcon.Download, G.AccentColor, 18f);
+			Rect iconRect = new Rect(r.x + 16f, r.y, 18f, r.height);
+			if (loading) G.Spinner(iconRect, G.AccentColor, 16f);
+			else ReSekaiIcons.Draw(iconRect, ReSekaiIcon.Download, G.AccentColor, 18f);
 			G.Text(new Rect(r.x + 42f, r.y, r.width - 50f, r.height), text, 13, G.TextColor, true);
+		}
+
+		private static string InstallVerb => ReSekaiInstaller.Restarts ? "重启更新" : "安装";
+
+		/// <summary>The update goes on by itself; what it needs the user for is asked once nothing else runs.</summary>
+		private void TickUpdate()
+		{
+			ReSekaiUpdate.Tick();
+			ReSekaiUpdate.Step now = ReSekaiUpdate.Phase;
+			if (now == updateStep) return;
+			if (now == ReSekaiUpdate.Step.Ready && updateStep == ReSekaiUpdate.Step.Downloading)
+			{
+				if (busy || askAction != null) return;
+				// Android asks by itself.
+				if (ReSekaiInstaller.Restarts) OfferInstall();
+				else ReSekaiUpdate.Install();
+			}
+			else if (ReSekaiUpdate.Error != null)
+			{
+				Say("更新失败：" + ReSekaiUpdate.Error);
+			}
+			updateStep = ReSekaiUpdate.Phase;
+		}
+
+		private void OfferInstall()
+		{
+			if (!ReSekaiInstaller.Restarts) ReSekaiUpdate.Install();
+			else Ask("重启更新到 " + ReSekaiUpdate.Latest + "？", "程序会关闭，换好文件后自动重新打开，设置和数据保留。", "重启更新", false, ReSekaiUpdate.Install);
 		}
 
 		/// <summary>
@@ -612,6 +690,13 @@ namespace ReSekai
 			}
 		}
 
+		/// <summary>The page of the header's other tabs (<see cref="Page"/> is not 0).</summary>
+		public void DrawPage(Rect body)
+		{
+			if (Page == 2) about.Draw(body, compact);
+			else DrawSettings(body);
+		}
+
 		/// <summary>The settings page: where the data comes from, the download cache, the remote control, and the app's own cards.</summary>
 		public void DrawSettings(Rect body)
 		{
@@ -623,7 +708,7 @@ namespace ReSekai
 			var right = two ? new Sheet(cardHeights, columnWidth + 20f, 0f, columnWidth) : left;
 
 			if (host.MasterUrl != null) DrawSourceCard(left);
-			if (!ReSekaiWeb.Active && ReSekaiSource.MirrorEnabled) DrawAssetSourceCard(left);
+			if (!ReSekaiWeb.Active) DrawAssetSourceCard(left);
 			// The page has no cache folder, no update to fetch and cannot listen for a remote control.
 			if (!ReSekaiWeb.Active)
 			{
@@ -667,7 +752,7 @@ namespace ReSekai
 				urlInput = typed;
 				if (typed.Trim().Length > 0) host.SetMasterUrl(typed);
 			}
-			s.Note("连不上时会依次尝试另外两个；自己填写的地址不会被替换。下次同步时生效。");
+			s.Note("连不上或太慢时自动换用其他几个；自己填写的地址不会被替换。下次同步时生效。");
 			s.End();
 			GUI.enabled = was;
 		}
@@ -680,10 +765,10 @@ namespace ReSekai
 			int picked = G.Segmented(s.Take(48f), ReSekaiSource.Names, ReSekaiSource.Index, 14);
 			if (picked >= 0 && picked != ReSekaiSource.Index) ReSekaiSource.Index = picked;
 			s.Note(ReSekaiSource.FellBack
-				? "镜像这次连不上，已改用官方；下次同步会先试镜像。"
+				? "镜像这次连不上或还没更新，已改用官方；下次同步会先试镜像。"
 				: ReSekaiSource.Mirror
-				? "从 MoeSekai 镜像（storage-2.pjsk.moe）直接下载游戏资源，不用签名，也不连官方服务器；镜像连不上时自动改用官方。下次同步时生效。"
-				: "向官方取下载签名，再从官方 CDN 下载游戏资源。两边下的文件通用。下次同步时生效。");
+				? "从 MoeSekai 镜像下载游戏资源，不连官方服务器，速度可能不稳定；连不上或还没更新时自动改用官方。下次同步时生效。"
+				: "从官方服务器下载游戏资源。两边下的文件通用。下次同步时生效。");
 			s.End();
 			GUI.enabled = was;
 		}
@@ -793,19 +878,33 @@ namespace ReSekai
 			if (G.Switch(toggle, auto, 0x4E30) != auto) ReSekaiUpdate.Auto = !auto;
 			s.Y -= 4f;
 			s.Note($"当前版本 {Application.version}。{ReSekaiUpdate.Describe()}", ReSekaiUpdate.Newer ? G.TextColor : (Color?)null, 14f, 13);
+			bool loading = ReSekaiUpdate.Phase == ReSekaiUpdate.Step.Downloading;
+			if (loading) G.ProgressBar(s.Take(6f, 14f), ReSekaiUpdate.Progress);
 			var row = new G.Row(s.Take(44f, 14f), 10f);
 			bool was = GUI.enabled;
-			GUI.enabled = was && ReSekaiUpdate.Current != ReSekaiUpdate.State.Checking;
+			if (ReSekaiUpdate.Newer || loading)
+			{
+				string go = loading ? "取消" : ReSekaiUpdate.Phase == ReSekaiUpdate.Step.Ready ? InstallVerb : "立即更新";
+				GUI.enabled = was && ReSekaiUpdate.Phase != ReSekaiUpdate.Step.Installing;
+				if (G.Button(row.Left(G.ButtonWidth(go, ReSekaiIcon.None, 14, 44f, null, ReSekaiIcon.None, null, true, 20f)), go, ReSekaiIcon.None, loading ? G.Look.Panel : G.Look.Accent, false, null, null, 14, ReSekaiIcon.None, null, true))
+				{
+					if (loading) ReSekaiUpdate.Cancel();
+					else if (ReSekaiUpdate.Phase == ReSekaiUpdate.Step.Ready) OfferInstall();
+					else ReSekaiUpdate.Start().Forget();
+				}
+			}
+			GUI.enabled = was && ReSekaiUpdate.Current != ReSekaiUpdate.State.Checking && !ReSekaiUpdate.Busy;
 			if (G.Button(row.Left(G.ButtonWidth("检查更新", ReSekaiIcon.Refresh, 14, 44f, null, ReSekaiIcon.None, null, true, 16f)), "检查更新", ReSekaiIcon.Refresh, G.Look.Panel, false, null, null, 14, ReSekaiIcon.None, null, true))
 			{
 				ReSekaiUpdate.Check().Forget();
 			}
 			GUI.enabled = was;
-			if (G.Button(row.Left(G.ButtonWidth("打开发布页", ReSekaiIcon.Download, 14, 44f, null, ReSekaiIcon.None, null, true, 16f)), "打开发布页", ReSekaiIcon.Download, ReSekaiUpdate.Newer ? G.Look.Accent : G.Look.Line, false, null, null, 14, ReSekaiIcon.None, null, true))
+			float pageWidth = G.ButtonWidth("发布页", ReSekaiIcon.None, 14, 44f, null, ReSekaiIcon.None, null, true, 16f);
+			if (row.Free >= pageWidth && G.Button(row.Left(pageWidth), "发布页", ReSekaiIcon.None, G.Look.Line, false, null, null, 14, ReSekaiIcon.None, null, true))
 			{
 				Application.OpenURL(ReSekaiUpdate.Page);
 			}
-			s.Note($"只向 GitHub 查询 StarMoe-org/{ReSekaiApp.Product} 的最新发布，不发送任何个人信息；自动检查一天最多一次。");
+			s.Note("只向 CNB 和 GitHub 查询和下载本程序的最新发布，不发送任何个人信息；自动检查一天最多一次。");
 			s.End();
 		}
 

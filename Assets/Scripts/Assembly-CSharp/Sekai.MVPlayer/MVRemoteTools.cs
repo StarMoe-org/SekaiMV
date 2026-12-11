@@ -99,6 +99,7 @@ namespace ReSekai
 				{
 					o["busy"] = d.IsBusy;
 					o["message"] = d.StatusLine;
+					o["preview"] = d.PreviewPlaying;
 					if (d.IsBusy) o["progress"] = Math.Round(d.Progress, 2);
 				}
 				c.Json(o);

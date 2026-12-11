@@ -97,9 +97,11 @@ namespace ReSekai
 		}
 
 		/// <summary>The interface sizes offered on the settings page.</summary>
-		public static readonly string[] SizeNames = { "小", "标准", "大" };
-		private static readonly float[] SizeFactors = { 0.85f, 1f, 1.15f };
-		private const string SizePref = "RESEKAI_UI_SIZE";
+		public static readonly string[] SizeNames = { "很小", "小", "标准", "大", "很大" };
+		private static readonly float[] SizeFactors = { 0.72f, 0.85f, 1f, 1.15f, 1.3f };
+		private const string SizePref = "RESEKAI_UI_SIZE5";
+		/// <summary>The first card's three sizes (小 / 标准 / 大 = 0..2), now 1..3.</summary>
+		private const string OldSizePref = "RESEKAI_UI_SIZE";
 		private static int sizeIndex = -1;
 
 		/// <summary>Index into <see cref="SizeNames"/>; applies from the next frame.</summary>
@@ -107,7 +109,11 @@ namespace ReSekai
 		{
 			get
 			{
-				if (sizeIndex < 0) sizeIndex = Mathf.Clamp(PlayerPrefs.GetInt(SizePref, 1), 0, SizeFactors.Length - 1);
+				if (sizeIndex < 0)
+				{
+					int saved = PlayerPrefs.HasKey(SizePref) ? PlayerPrefs.GetInt(SizePref, 2) : PlayerPrefs.GetInt(OldSizePref, 1) + 1;
+					sizeIndex = Mathf.Clamp(saved, 0, SizeFactors.Length - 1);
+				}
 				return sizeIndex;
 			}
 			set
@@ -123,8 +129,8 @@ namespace ReSekai
 			float scale = Screen.height / ReferenceHeight;
 			if (Application.isMobilePlatform && Screen.dpi > 1f)
 			{
-				// 36 units tall buttons come out at about 6 mm.
-				scale = Mathf.Max(scale, Screen.dpi / 155f);
+				// 36 units tall buttons come out at about 5 mm.
+				scale = Mathf.Max(scale, Screen.dpi / 180f);
 			}
 			float factor = SizeFactors[SizeIndex];
 			return Mathf.Clamp(scale * factor, 0.75f * factor, Mathf.Max(1f, Screen.height / MinVirtualHeight));

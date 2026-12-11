@@ -6,6 +6,8 @@ set -euo pipefail
 SHARED=(
   "Assets/Scripts/Assembly-CSharp/ReSekai.Common:SekaiVL SekaiCP SekaiMV SekaiST SekaiSL SekaiMS"
   "Assets/Scripts/Assembly-CSharp/ReSekai.Player:SekaiVL SekaiMV"
+  "Assets/Scripts/Assembly-CSharp/ReSekai.VR:SekaiVL SekaiMS"
+  "Assets/Plugins/OpenVR:SekaiVL SekaiMS"
 )
 SELF=Tools/resekai-common.sh
 SETTINGS=ProjectSettings/ProjectSettings.asset

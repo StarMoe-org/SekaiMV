@@ -69,8 +69,41 @@ namespace Sekai.MVPlayer
 
 		public static List<string> GetMissingBundles(List<string> bundleNames) => ReSekaiSync.GetMissingBundles(bundleNames);
 
-		public static UniTask DownloadBundlesAsync(List<string> needed, Action<string, float> onProgress, CancellationToken ct)
-			=> ReSekaiSync.DownloadBundlesAsync(needed, onProgress, ct);
+		private static bool downloading;
+
+		/// <summary>
+		/// One list at a time: the game's downloader drops the list it is on when it gets another one, and whoever waited for
+		/// the first (a jacket, a 试听) would never hear that it ended.
+		/// </summary>
+		public static async UniTask DownloadBundlesAsync(List<string> needed, Action<string, float> onProgress, CancellationToken ct)
+		{
+			if (needed.Count == 0) return;
+			await DownloadsDoneAsync(ct);
+			if (Closed) throw new OperationCanceledException();
+			downloading = true;
+			try
+			{
+				await ReSekaiSync.DownloadBundlesAsync(needed, onProgress, ct);
+			}
+			finally
+			{
+				downloading = false;
+			}
+		}
+
+		/// <summary>When no download of this class runs: before the game's own scenes start theirs.</summary>
+		public static async UniTask DownloadsDoneAsync(CancellationToken ct)
+		{
+			while (downloading) await UniTask.Yield(PlayerLoopTiming.Update, ct);
+		}
+
+		public static bool Downloading => downloading;
+
+		/// <summary>
+		/// The page is being left: nothing of its own starts any more. The game's downloader has one list and one count, so
+		/// a file still coming for the page would be counted into the MV's list, which then never ends.
+		/// </summary>
+		public static bool Closed { get; set; }
 
 		public static List<string> GetStoragePaths(List<string> bundleNames) => ReSekaiSync.GetStoragePaths(bundleNames);
 
