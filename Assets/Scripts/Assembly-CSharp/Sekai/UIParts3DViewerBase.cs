@@ -179,6 +179,52 @@ namespace Sekai
 		{
 		}
 
+		// ReSekai: mouse wheel zoom for PC. The game only zooms by pinch (OnPinchScale -> UpdatePinch); one wheel notch
+		// counts as the fingers spreading by WheelPinchPixels, the cursor stands in for the pinch centre (UpdatePinchCenter),
+		// and the rest is the game's Zoom / CalculatePinchCenterY.
+		private const float WheelPinchPixels = 40f;
+
+		private static readonly global::System.Collections.Generic.List<global::UnityEngine.EventSystems.RaycastResult> wheelHits = new global::System.Collections.Generic.List<global::UnityEngine.EventSystems.RaycastResult>();
+
+		private void Update()
+		{
+			float wheel = global::UnityEngine.Input.mouseScrollDelta.y;
+			if (wheel == 0f || !enablePinch || studio == null || status != Status.Show || global::UnityEngine.Input.touchCount > 0)
+			{
+				return;
+			}
+			global::UnityEngine.Vector2 mouse = global::UnityEngine.Input.mousePosition;
+			if (!IsWheelOnModel(mouse))
+			{
+				return;
+			}
+			float zoomValue = -wheel * WheelPinchPixels;
+			if (zoomValue < 0f && studio.ZoomDurationRatio > 0f)
+			{
+				_isZoomIncontinuous = true;
+				_currentPinchCenter = mouse.y;
+			}
+			else if (zoomValue > 0f && studio.ZoomDurationRatio < 1f)
+			{
+				_isZoomIncontinuous = false;
+			}
+			float moveValue = _isZoomIncontinuous && !_isFixedPinchPosition ? CalculatePinchCenterY() : studio.ZoomMoveValue;
+			studio.Zoom(_pinchSpeed * zoomValue, moveValue);
+		}
+
+		/// <summary>The wheel zooms only where a drag would turn the model: the topmost UI under the cursor is the gesture collider.</summary>
+		private bool IsWheelOnModel(global::UnityEngine.Vector2 mouse)
+		{
+			global::UnityEngine.EventSystems.EventSystem eventSystem = global::UnityEngine.EventSystems.EventSystem.current;
+			if (eventSystem == null || colliderHandler == null)
+			{
+				return false;
+			}
+			wheelHits.Clear();
+			eventSystem.RaycastAll(new global::UnityEngine.EventSystems.PointerEventData(eventSystem) { position = mouse }, wheelHits);
+			return wheelHits.Count > 0 && wheelHits[0].gameObject.transform.IsChildOf(colliderHandler.transform);
+		}
+
 		public void Initialize(Model3DViewerType viewerType, bool isResizeScreenContentSize = true)
 		{
 			loadingObj.SetActive(value: true);

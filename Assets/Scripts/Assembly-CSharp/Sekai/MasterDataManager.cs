@@ -742,6 +742,12 @@ namespace Sekai
 			return null;
 		}
 
+		/// <summary>ReSekai: whether a unit has motions of a type, without the error GetRandomMasterGameCharacterUnit3DMotion logs.</summary>
+		public bool HasMasterGameCharacterUnit3DMotion(int unitId, CharacterMotionType motionType)
+		{
+			return cachedMaster.gameCharacterUnit3dMotions?.Any((MasterGameCharacterUnit3DMotion x) => x.MotionType == motionType && x.gameCharacterUnitId == unitId) ?? false;
+		}
+
 		public MasterGameCharacterUnit3DMotion GetRandomMasterGameCharacterUnit3DMotion(int unitId, CharacterMotionType motionType)
 		{
 			int unitId2 = unitId;

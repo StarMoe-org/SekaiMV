@@ -315,6 +315,14 @@ namespace Sekai
 			{
 				studio.PlayMotion(characterUnit, Model3dMotionType.Costume, resetSpringBone: true, forceUpdate: false);
 			};
+			// ReSekai: the preview's motions load synchronously (MotionController), so a motion bundle not on disk yet was
+			// downloaded with the screen frozen. Fetch them in the background now, while the model's own bundles download.
+			if (characterUnit != null)
+			{
+				AssetBundleManager bundles = global::CP.SingletonMonoBehaviour<global::Sekai.AssetBundleManager>.Instance;
+				StartCoroutine(bundles.DownloadOnDemandAsync(AssetBundleNames.GetModel3DMotionBundleName(characterUnit, Model3dMotionType.Costume)));
+				StartCoroutine(bundles.DownloadOnDemandAsync(AssetBundleNames.GetModel3DCommonMotionBundleName("default")));
+			}
 		}
 
 		protected override void OnInitComponent()

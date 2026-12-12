@@ -31,9 +31,7 @@ namespace Sekai.MVPlayer
 
 		private static readonly Color StarOn = new Color(1f, 0.76f, 0.2f, 1f);
 
-		private static readonly Color StarOff = new Color(0.26666668f, 0.26666668f, 0.4f, 1f);
-
-		private static readonly Color StarEdge = new Color(0.26666668f, 0.26666668f, 0.4f, 0.9f);
+		private static readonly Color StarEdge = new Color(0.26666668f, 0.26666668f, 0.4f, 1f);
 
 		private static Store store;
 
@@ -122,38 +120,31 @@ namespace Sekai.MVPlayer
 		}
 
 		/// <summary>
-		/// A white five-pointed star, filled or as an outline (☆ off, ★ on). Drawn here: the game's packed sprites have only
-		/// four-pointed sparkles.
+		/// A five-pointed star with slightly rounded corners and a navy rim, its colours baked in (the Image stays white): ★ gold
+		/// inside the rim, ☆ the rim only. Drawn here: the game's packed sprites have only four-pointed sparkles.
 		/// </summary>
 		private static Sprite StarSprite(bool filled)
 		{
 			Sprite cached = filled ? filledStar : hollowStar;
 			if (cached != null) return cached;
-			const int size = 64;
-			const int samples = 4;
-			var points = new Vector2[10];
-			for (int i = 0; i < 10; i++)
-			{
-				float angle = Mathf.PI * 0.5f + i * Mathf.PI / 5f;
-				float radius = (i % 2 == 0 ? 0.5f : 0.21f) * size;
-				points[i] = new Vector2(size * 0.5f + Mathf.Cos(angle) * radius, size * 0.53f + Mathf.Sin(angle) * radius);
-			}
-			float rim = size * 0.085f;
+			const int size = 128;
+			Vector2[] outline = RoundedStar(size);
+			float rim = size * 0.07f;
+			Color fill = filled ? StarOn : new Color(StarEdge.r, StarEdge.g, StarEdge.b, 0f);
 			var pixels = new Color32[size * size];
 			for (int y = 0; y < size; y++)
 			{
 				for (int x = 0; x < size; x++)
 				{
-					int hit = 0;
-					for (int sy = 0; sy < samples; sy++)
-					{
-						for (int sx = 0; sx < samples; sx++)
-						{
-							var p = new Vector2(x + (sx + 0.5f) / samples, y + (sy + 0.5f) / samples);
-							if (Inside(points, p) && (filled || EdgeDistance(points, p) <= rim)) hit++;
-						}
-					}
-					pixels[y * size + x] = new Color32(255, 255, 255, (byte)(255 * hit / (samples * samples)));
+					// Signed distance to the outline in pixels (negative inside): one pixel of soft edge outside and at the rim.
+					var p = new Vector2(x + 0.5f, y + 0.5f);
+					float d = EdgeDistance(outline, p);
+					if (Inside(outline, p)) d = -d;
+					float cover = Mathf.Clamp01(0.5f - d);
+					if (cover <= 0f) continue;
+					Color c = Color.Lerp(StarEdge, fill, Mathf.Clamp01(0.5f - d - rim));
+					c.a *= cover;
+					pixels[y * size + x] = c;
 				}
 			}
 			var texture = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
@@ -163,6 +154,55 @@ namespace Sekai.MVPlayer
 			if (filled) filledStar = sprite;
 			else hollowStar = sprite;
 			return sprite;
+		}
+
+		/// <summary>
+		/// The star's outline, fitted to the square: a plump star (inner radius half the outer) whose corners are rounded off by
+		/// circle arcs, the points more than the corners between them.
+		/// </summary>
+		private static Vector2[] RoundedStar(int size)
+		{
+			const float inner = 0.5f;
+			const float pointRadius = 0.2f;
+			const float notchRadius = 0.06f;
+			const int arc = 8;
+			var corners = new Vector2[10];
+			for (int i = 0; i < 10; i++)
+			{
+				float angle = Mathf.PI * 0.5f + i * Mathf.PI / 5f;
+				corners[i] = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * (i % 2 == 0 ? 1f : inner);
+			}
+			var points = new List<Vector2>(10 * (arc + 1));
+			for (int i = 0; i < 10; i++)
+			{
+				// The circle touching both edges at this corner: its centre is on the bisector, inside at a point, outside at a notch.
+				Vector2 v = corners[i];
+				Vector2 a = (corners[(i + 9) % 10] - v).normalized;
+				Vector2 b = (corners[(i + 1) % 10] - v).normalized;
+				float half = Vector2.Angle(a, b) * 0.5f * Mathf.Deg2Rad;
+				float radius = i % 2 == 0 ? pointRadius : notchRadius;
+				Vector2 centre = v + (a + b).normalized * (radius / Mathf.Sin(half));
+				Vector2 from = v + a * (radius / Mathf.Tan(half)) - centre;
+				Vector2 to = v + b * (radius / Mathf.Tan(half)) - centre;
+				float start = Mathf.Atan2(from.y, from.x);
+				float sweep = Mathf.DeltaAngle(start * Mathf.Rad2Deg, Mathf.Atan2(to.y, to.x) * Mathf.Rad2Deg) * Mathf.Deg2Rad;
+				for (int k = 0; k <= arc; k++)
+				{
+					float t = start + sweep * k / arc;
+					points.Add(centre + new Vector2(Mathf.Cos(t), Mathf.Sin(t)) * radius);
+				}
+			}
+			Vector2 min = points[0], max = points[0];
+			foreach (Vector2 p in points)
+			{
+				min = Vector2.Min(min, p);
+				max = Vector2.Max(max, p);
+			}
+			float scale = (size - 6f) / Mathf.Max(max.x - min.x, max.y - min.y);
+			Vector2 mid = (min + max) * 0.5f;
+			var fitted = new Vector2[points.Count];
+			for (int i = 0; i < fitted.Length; i++) fitted[i] = (points[i] - mid) * scale + new Vector2(size, size) * 0.5f;
+			return fitted;
 		}
 
 		private static bool Inside(Vector2[] polygon, Vector2 p)
@@ -183,9 +223,9 @@ namespace Sekai.MVPlayer
 			{
 				Vector2 a = polygon[j], ab = polygon[i] - a;
 				float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / ab.sqrMagnitude);
-				best = Mathf.Min(best, (a + ab * t - p).magnitude);
+				best = Mathf.Min(best, (a + ab * t - p).sqrMagnitude);
 			}
-			return best;
+			return Mathf.Sqrt(best);
 		}
 
 		private static Image CreateStar(Transform parent, string name, float size)
@@ -202,14 +242,10 @@ namespace Sekai.MVPlayer
 			return image;
 		}
 
-		/// <summary>The badge on a starred cell: a gold star with a dark rim, readable on light and dark thumbnails.</summary>
+		/// <summary>The badge on a starred cell: the gold star in its navy rim, readable on light and dark thumbnails.</summary>
 		public static Image CreateBadge(Transform parent)
 		{
 			Image star = CreateStar(parent, "FavoriteBadge", 34f);
-			star.color = StarOn;
-			Outline edge = star.gameObject.AddComponent<Outline>();
-			edge.effectColor = StarEdge;
-			edge.effectDistance = new Vector2(2f, -2f);
 			RectTransform rect = star.rectTransform;
 			rect.anchorMin = rect.anchorMax = new Vector2(0f, 1f);
 			rect.anchoredPosition = new Vector2(22f, -22f);
@@ -264,7 +300,7 @@ namespace Sekai.MVPlayer
 				if (state == shown) return;
 				shown = state;
 				star.sprite = StarSprite(state == 2);
-				star.color = state == 2 ? StarOn : state == 1 ? StarOff : new Color(StarOff.r, StarOff.g, StarOff.b, 0.2f);
+				star.color = state == 0 ? new Color(1f, 1f, 1f, 0.2f) : Color.white;
 			}
 		}
 	}

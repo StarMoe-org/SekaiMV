@@ -2194,8 +2194,22 @@ namespace Sekai
 			{
 			case Model3dMotionType.Costume:
 			{
-				MasterGameCharacterUnit masterGameCharacterUnit = global::CP.SingletonMonoBehaviour<global::Sekai.MasterDataManager>.Instance.GetMasterGameCharacterUnit(character.gameCharacterId, character.UnitType);
-				text = "character/motion/costume_setting/" + global::CP.SingletonMonoBehaviour<global::Sekai.MasterDataManager>.Instance.GetRandomMasterGameCharacterUnit3DMotion(masterGameCharacterUnit.id, CharacterMotionType.costume_setting).assetbundleName;
+				global::Sekai.MasterDataManager master = global::CP.SingletonMonoBehaviour<global::Sekai.MasterDataManager>.Instance;
+				MasterGameCharacterUnit masterGameCharacterUnit = master.GetMasterGameCharacterUnit(character.gameCharacterId, character.UnitType);
+				// ReSekai: the master data has costume motions for units 1-31 only, none for Rin, Len, Luka, MEIKO and KAITO inside
+				// a group (units 32-56). The game's lookup came back null there, and the NullReferenceException left the costume
+				// screen's model in its bind pose (T-pose). Such a unit takes the motion of the character's own unit (piapro for
+				// the virtual singers), else the generic one the Preview type uses.
+				if (masterGameCharacterUnit == null || !master.HasMasterGameCharacterUnit3DMotion(masterGameCharacterUnit.id, CharacterMotionType.costume_setting))
+				{
+					MasterGameCharacter own = master.GetMasterGameCharacter(character.gameCharacterId);
+					masterGameCharacterUnit = own == null ? null : master.GetMasterGameCharacterUnit(own.id, own.UnitType);
+					if (masterGameCharacterUnit == null || !master.HasMasterGameCharacterUnit3DMotion(masterGameCharacterUnit.id, CharacterMotionType.costume_setting))
+					{
+						goto case Model3dMotionType.Preview;
+					}
+				}
+				text = "character/motion/costume_setting/" + master.GetRandomMasterGameCharacterUnit3DMotion(masterGameCharacterUnit.id, CharacterMotionType.costume_setting).assetbundleName;
 				break;
 			}
 			default:
