@@ -10,6 +10,12 @@ namespace Sekai.Live
 
 		public CharacterModelParts Accessory { get; set; }
 
+		public CharacterModelParts DonorHair { get; set; }
+
+		public string DonorFaceAssetName { get; set; }
+
+		public global::Sekai.MVPlayer.MVHairSwapSpec HairSwap { get; set; }
+
 		public global::System.Collections.Generic.List<string> AssetBundleNames { get; set; }
 	}
 }

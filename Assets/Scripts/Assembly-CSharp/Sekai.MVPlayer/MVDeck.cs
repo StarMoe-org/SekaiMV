@@ -108,6 +108,7 @@ namespace Sekai.MVPlayer
 			if (changed)
 			{
 				MVOnlyDeckCacheData.ResetMVOnlyDeckCostumeForMember(index);
+				MVHairSwapStore.ClearSlot(index);
 			}
 			FillCostumes();
 			return true;
@@ -215,7 +216,8 @@ namespace Sekai.MVPlayer
 				MVOnlyDeckCharacterLocalData slot = deck.MVOnlyDeckCharacterDatas[i];
 				if (slot.cardId == 0) break;
 				MVOnlyDeckCostumeLocalData costume = i < deck.MVOnlyDeckCostumeDatas.Length ? deck.MVOnlyDeckCostumeDatas[i] : null;
-				members.Add(new MVPresets.Member { character = slot.characterId, unit = slot.unit, costume = MVPresets.From(costume) });
+				MVHairSwapSpec swap = MVHairSwapStore.GetSlot(i);
+				members.Add(new MVPresets.Member { character = slot.characterId, unit = slot.unit, costume = MVPresets.From(costume), hairSwap = swap?.Clone() });
 			}
 			return members;
 		}
@@ -234,6 +236,7 @@ namespace Sekai.MVPlayer
 				UnitType unit = CP.TextUtility.StringToEnum(m.unit, UnitType.none);
 				if (!Units(character).Contains(unit)) unit = character.UnitType;
 				if (!SetSlot(i, character.id, unit)) return "没有可用的卡";
+				MVHairSwapStore.SetSlot(i, m.hairSwap);
 				if (m.costume == null) continue;
 				MVOnlyDeckCacheData deck = MVOnlyDeckCacheData.LoadFromStorage();
 				Put(deck.MVOnlyDeckCostumeDatas[i], m.costume);
@@ -257,6 +260,7 @@ namespace Sekai.MVPlayer
 				UnitType unit = M.GameCharacterUnitId2UnitType(members[i].gameCharacterUnitId);
 				SetSlot(i, characterId, unit);
 				MVOnlyDeckCacheData.ResetMVOnlyDeckCostumeForMember(i);
+				MVHairSwapStore.ClearSlot(i);
 			}
 			FillCostumes();
 		}

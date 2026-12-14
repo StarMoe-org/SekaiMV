@@ -63,8 +63,7 @@ namespace Sekai.UI
 			IL_016a:
 			selectedObject.SetActive(viewData.IsSelected);
 			global::Sekai.UserResource resource = new global::Sekai.UserResource(viewData.MasterData.Id, global::Sekai.Constants.ResourceType.costume_3d, 1, 1);
-			global::Sekai.UnitType? unitType = null;
-			unitType = selectUnitType;
+			global::Sekai.UnitType? unitType = selectUnitType != global::Sekai.UnitType.none ? (global::Sekai.UnitType?)selectUnitType : null;
 			global::Sekai.Utility.ResourceBoxUtility.CreateThumbnail(resource, thumbnailRoot, global::Sekai.UIPartsThumbnail.Size.L, new global::Sekai.UserResourceFactory.ResourceSetting.Setting
 			{
 				CostumeModelUnit = unitType

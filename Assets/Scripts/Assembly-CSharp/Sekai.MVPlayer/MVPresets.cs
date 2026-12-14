@@ -36,6 +36,7 @@ namespace Sekai.MVPlayer
 			public int character;
 			public string unit;
 			public Costume costume;
+			public MVHairSwapSpec hairSwap;
 		}
 
 		public class Lineup

@@ -42,7 +42,7 @@ namespace ReSekai
 					Schema = Schema("{\"id\":{\"type\":\"integer\",\"description\":\"歌曲编号\"},\"vocal\":{\"type\":\"integer\",\"description\":\"演唱版本编号（list_mvs details），不给用默认\"},"
 						+ "\"version\":{\"type\":\"string\",\"enum\":[\"sekai\",\"original\"],\"description\":\"成员版本（有两种时）：セカイver. 或 オリジナルver.\"},"
 						+ "\"original_members\":{\"type\":\"boolean\",\"description\":\"用 MV 自带的角色和服装（不用位置上的）\"},"
-						+ "\"members\":{\"type\":\"array\",\"items\":{\"type\":\"object\"},\"description\":\"每个位置的角色，按位置顺序 [{character: 角色编号, unit: 团体（piapro、light_sound、idol、street、theme_park、school_refusal，虚拟歌手可选）}]，个数要等于位置数\"}}", "id"),
+						+ "\"members\":{\"type\":\"array\",\"items\":{\"type\":\"object\"},\"description\":\"每个位置的角色，按位置顺序 [{character: 角色编号, unit: 团体（虚拟歌手可选）, hair_character: 借用发型角色编号（可选）, hair_costume_id: 借用发型 costume3dId（可选）, hair_head_id: 来源专有整头头饰 costume3dId（可选）, hair_unit: 借用虚拟歌手团体（可选）, match_color: 是否染成目标角色发色（默认 true）, strip_acc: 是否去除来源内置发饰（默认 true）, auto_fit: 是否自动 3D 颅骨贴合（默认 true）, forehead_mode: 额头投影模式 rebake/clean/raw（默认 rebake）}]，个数要等于位置数\"}}", "id"),
 					Description = "从列表页播放 3D MV（缺资源会先下载）。立刻返回，用 status 看进度，screen 变成 mv 且 phase 为 Ready 即可操作。" },
 				new Tool { Name = "exit_mv", Run = (r, c) => r.ExitMv(c), Schema = Schema("{}"), Description = "退出 MV，回到列表页。" },
 				new Tool { Name = "timelines", Run = (r, c) => r.Timelines(c), Schema = Schema("{}"),
@@ -168,9 +168,11 @@ namespace ReSekai
 				else throw new ArgumentException("version 只能是 sekai 或 original");
 			}
 			List<(int character, UnitType? unit)> members = null;
+			List<MVHairSwapSpec> hairSwaps = null;
 			if (c.Args["members"] is JArray given)
 			{
 				members = new List<(int, UnitType?)>();
+				hairSwaps = new List<MVHairSwapSpec>();
 				foreach (JToken item in given)
 				{
 					int character = item.Type == JTokenType.Integer ? (int)item : (int?)item["character"] ?? throw new ArgumentException("members 每项要有 character");
@@ -182,9 +184,51 @@ namespace ReSekai
 						unit = parsed;
 					}
 					members.Add((character, unit));
+
+					MVHairSwapSpec swap = null;
+					if (item.Type == JTokenType.Object && (int?)item["hair_character"] is int donorChar && donorChar > 0)
+					{
+						List<MVDonorHairOption> opts = MVHairSwapStore.ListHairOptions(donorChar);
+						int? wantedCostume = (int?)item["hair_costume_id"];
+						string wantedUnitName = (string)item["hair_unit"];
+						UnitType wantedUnit = UnitType.none;
+						if (!string.IsNullOrEmpty(wantedUnitName) && !Enum.TryParse(wantedUnitName, out wantedUnit))
+						{
+							throw new ArgumentException($"没有 {wantedUnitName} 这个团体");
+						}
+						MVDonorHairOption chosen = opts.FirstOrDefault(o =>
+							(!wantedCostume.HasValue || o.Costume3dId == wantedCostume.Value)
+							&& (wantedUnit == UnitType.none || o.Unit == wantedUnit))
+							?? opts.FirstOrDefault();
+						if (chosen == null) throw new ArgumentException($"角色 {donorChar} 没有可用的发型");
+						swap = new MVHairSwapSpec
+						{
+							donorCharacterId = chosen.CharacterId,
+							donorUnit = chosen.Unit.ToString(),
+							donorHairCostume3dId = chosen.Costume3dId,
+							donorAssetbundleName = chosen.AssetbundleName,
+							donorDisplayName = chosen.DisplayLabel,
+							matchTargetColor = (bool?)item["match_color"] ?? true,
+							stripBuiltInAccessory = (bool?)item["strip_acc"] ?? true,
+							autoFitHead = (bool?)item["auto_fit"] ?? true,
+							foreheadMode = (string)item["forehead_mode"] ?? MVHairSwapSpec.ForeheadRebake
+						};
+						if ((int?)item["hair_head_id"] is int wantedHead && wantedHead > 0)
+						{
+							List<MVDonorHeadOption> heads = MVHairSwapStore.ListDedicatedHeadOptions(chosen.CharacterId, chosen.Costume3dId, chosen.Unit);
+							MVDonorHeadOption chosenHead = heads.FirstOrDefault(h => h.Costume3dId == wantedHead);
+							if (chosenHead != null)
+							{
+								swap.donorHeadCostume3dId = chosenHead.Costume3dId;
+								swap.donorHeadAssetbundleName = chosenHead.AssetbundleName;
+								swap.donorHeadDisplayName = chosenHead.DisplayLabel;
+							}
+						}
+					}
+					hairSwaps.Add(swap);
 				}
 			}
-			string error = d.RemotePlay((int)c.Args["id"], (int?)c.Args["vocal"], type, (bool?)c.Args["original_members"], members);
+			string error = d.RemotePlay((int)c.Args["id"], (int?)c.Args["vocal"], type, (bool?)c.Args["original_members"], members, hairSwaps);
 			if (error != null) throw new InvalidOperationException(error);
 			c.Text("已开始（缺资源会先下载），用 status 查看进度。");
 			yield break;

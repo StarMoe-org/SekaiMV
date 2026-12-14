@@ -27,6 +27,11 @@ namespace Sekai.MVPlayer
 
 		public static int CostumeSlot { get; private set; }
 
+		public static CostumePartType CostumeStartPart { get; private set; } = CostumePartType.body;
+
+		/// <summary>Slot index while the costume preview screen is open (-1 otherwise), used to preview & live-tweak cross-character hair swaps.</summary>
+		public static int ActiveCostumeSlot { get; private set; } = -1;
+
 		private static MasterDataManager M => CP.SingletonMonoBehaviour<MasterDataManager>.Instance;
 
 		private static UserDataManager Users => CP.SingletonMonoBehaviour<UserDataManager>.Instance;
@@ -40,16 +45,19 @@ namespace Sekai.MVPlayer
 			CP.SingletonMonoBehaviour<SceneManager>.Instance.RequestScene(SceneManager.Scene.OutGame);
 		}
 
-		public static void RequestCostume(int slot)
+		public static void RequestCostume(int slot, CostumePartType startPart = CostumePartType.body)
 		{
 			Pending = Kind.Costume;
 			CostumeSlot = slot;
+			CostumeStartPart = startPart;
 			CP.SingletonMonoBehaviour<SceneManager>.Instance.RequestScene(SceneManager.Scene.OutGame);
 		}
 
 		public static void BackToPanel()
 		{
 			Pending = Kind.None;
+			ActiveCostumeSlot = -1;
+			MVHairLiveTweakOverlay.Detach();
 			ScreenManager.Instance.OnBackUIScreenOverride = null;
 			CP.SingletonMonoBehaviour<SceneManager>.Instance.RequestScene(SceneManager.Scene.Title);
 		}
@@ -120,11 +128,13 @@ namespace Sekai.MVPlayer
 				BackToPanel();
 				return;
 			}
+			ActiveCostumeSlot = slot;
+			MVHairLiveTweakOverlay.Attach(slot);
 			var bootData = new ScreenLayerLiveCostumeSelect.BootData
 			{
 				CharacterId = character.id,
 				UnitType = deck.GetMVOnlyDeckFixCostumeUnitType(character, card),
-				CostumePartType = CostumePartType.body,
+				CostumePartType = CostumeStartPart,
 				IsMVOnlyDeckEdit = true,
 				MVOnlyDeckMemberIndex = slot
 			};
@@ -144,6 +154,8 @@ namespace Sekai.MVPlayer
 		/// </summary>
 		private static async UniTaskVoid LeaveCostume()
 		{
+			ActiveCostumeSlot = -1;
+			MVHairLiveTweakOverlay.Detach();
 			ScreenManager.Instance.OnBackUIScreenOverride = null;
 			await ScreenManager.Instance.RemoveScreenAsync(MenuScreenType.LiveCostumeSelect);
 			// The costume screen only changes the cached deck; the game saves it when the deck screen is left, the panel here.

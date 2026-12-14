@@ -131,7 +131,8 @@ namespace Sekai.MVPlayer
 			if (ready && !launcher.Busy) jackets.Tick(online);
 			preview.Tick(PreviewVocal(), online);
 			if (!Input.GetKeyDown(KeyCode.Escape)) return;
-			if (pickSlot >= 0 && !launcher.Asking) ClosePicker();
+			if (hairSlot >= 0 && !launcher.Asking) CloseHairPicker();
+			else if (pickSlot >= 0 && !launcher.Asking) ClosePicker();
 			else if (lineupsOpen && !launcher.Asking) lineupsOpen = false;
 			else if (filterOpen && !launcher.Asking && launcher.Page == 0) filterOpen = false;
 			else launcher.Back();
@@ -437,7 +438,7 @@ namespace Sekai.MVPlayer
 		public static string DescribeVocal(MasterMusicVocal v) => VocalName(v);
 
 		/// <summary>The panel's own steps: pick the MV, the version, the vocal and the members, then play. Null when it starts.</summary>
-		public string RemotePlay(int id, int? vocal, DefaultMusicType? type, bool? original, IList<(int character, UnitType? unit)> members)
+		public string RemotePlay(int id, int? vocal, DefaultMusicType? type, bool? original, IList<(int character, UnitType? unit)> members, IList<MVHairSwapSpec> hairSwaps = null)
 		{
 			if (!ready || launcher.Busy)
 			{
@@ -493,6 +494,10 @@ namespace Sekai.MVPlayer
 					{
 						return $"{CharacterName(character)}（{UnitName(unit)}）没有可用的卡";
 					}
+					if (hairSwaps != null && i < hairSwaps.Count)
+					{
+						MVHairSwapStore.SetSlot(i, hairSwaps[i]);
+					}
 				}
 				MVPresets.KeepSong();
 			}
@@ -503,14 +508,14 @@ namespace Sekai.MVPlayer
 			return Play();
 		}
 
-		private void OpenCostume(int slot)
+		private void OpenCostume(int slot, CostumePartType startPart = CostumePartType.body)
 		{
 			if (!ready || launcher.Busy)
 			{
 				return;
 			}
 			UseSlots();
-			Leave(() => MVLaunch.RequestCostume(slot));
+			Leave(() => MVLaunch.RequestCostume(slot, startPart));
 		}
 
 		/// <summary>
@@ -607,8 +612,8 @@ namespace Sekai.MVPlayer
 				EventType type = Event.current.type;
 				if (type != EventType.Repaint && type != EventType.Layout) Event.current.Use();
 			}
-			bool picking = pickSlot >= 0, filtering = filterOpen && launcher.Page == 0;
-			Rect body = launcher.Begin(picking || lineupsOpen || filtering);
+			bool picking = pickSlot >= 0, hairPicking = hairSlot >= 0, filtering = filterOpen && launcher.Page == 0;
+			Rect body = launcher.Begin(picking || hairPicking || lineupsOpen || filtering);
 			if (launcher.Page != 0)
 			{
 				launcher.DrawPage(body);
@@ -630,6 +635,11 @@ namespace Sekai.MVPlayer
 			{
 				launcher.BeginModal();
 				DrawPicker();
+			}
+			else if (hairPicking)
+			{
+				launcher.BeginModal();
+				DrawHairPicker();
 			}
 			else if (lineupsOpen)
 			{
@@ -845,12 +855,18 @@ namespace Sekai.MVPlayer
 			Color saved = GUI.color;
 			// With the MV's own members on, the slots are not what shows on stage.
 			if (originalMember) GUI.color = new Color(saved.r, saved.g, saved.b, saved.a * 0.55f);
+			bool anyHairSwap = false;
 			for (int i = 0; i < count && i < slots.Length; i++)
 			{
 				MVOnlyDeckCharacterLocalData slot = slots[i];
 				MasterGameCharacter c = slot.characterId != 0 ? Master.GetMasterGameCharacter(slot.characterId) : null;
+				MVHairSwapSpec hairSwapRaw = MVHairSwapStore.GetSlotRaw(i);
+				bool hasHairSwap = hairSwapRaw != null && hairSwapRaw.IsActive;
+				bool hasDonorOnly = hairSwapRaw != null && !hairSwapRaw.IsActive && hairSwapRaw.HasDonorCharacter;
+				if (hasHairSwap || hasDonorOnly) anyHairSwap = true;
 				Rect row = col.Take(54f, 6f);
 				G.Round(row, 12f, G.Raised);
+				if (hasHairSwap && !originalMember) G.RoundOutline(row, 12f, 1f, G.Accent(0.45f));
 				Rect tile = new Rect(row.x + 12f, row.center.y - 14f, 28f, 28f);
 				G.Round(tile, 8f, G.ButtonColor);
 				G.Text(tile, (i + 1).ToString(), 12, G.TextDim, false, TextAnchor.MiddleCenter, false, ReSekaiFont.Mono);
@@ -858,7 +874,13 @@ namespace Sekai.MVPlayer
 				var buttons = new G.Row(row.x, row.xMax - 8f, row.y, row.height, 6f);
 				bool e = GUI.enabled;
 				GUI.enabled = e && c != null;
-				if (G.Button(buttons.FromRight(58f, 38f), "换装", ReSekaiIcon.None, G.Look.Panel, false, "打开游戏的换装界面", null, 13, ReSekaiIcon.None, null, true)) OpenCostume(i);
+				if (G.Button(buttons.FromRight(58f, 38f), "换装", ReSekaiIcon.None, G.Look.Panel, false, "打开游戏的换装界面（可挑选移植发型、自动匹配头饰并实时微调）", null, 13, ReSekaiIcon.None, null, true)) OpenCostume(i);
+				string hairTip = hasHairSwap
+					? "当前移植：" + MVHairSwapStore.Describe(hairSwapRaw)
+					: hasDonorOnly
+						? "已选来源：" + MVHairSwapStore.DescribeRaw(hairSwapRaw)
+						: "选择发型来源角色后，进入换装界面即可按缩略图挑选移植发型";
+				if (G.Button(buttons.FromRight(78f, 38f), "发型移植", ReSekaiIcon.None, (hasHairSwap || hasDonorOnly) ? G.Look.Tinted : G.Look.Panel, false, hairTip, null, 13, ReSekaiIcon.None, null, true)) OpenHairPicker(i);
 				GUI.enabled = e;
 				if (G.Button(buttons.FromRight(72f, 38f), "换角色", ReSekaiIcon.None, G.Look.Panel, false, null, null, 13, ReSekaiIcon.None, null, true))
 				{
@@ -866,7 +888,7 @@ namespace Sekai.MVPlayer
 					pickCharacter = null;
 					pickerScroll = Vector2.zero;
 				}
-				// Left of the two every row has, which so stay in line.
+				// Left of the buttons every row has, which so stay in line.
 				if (c != null && MVDeck.HasOwnCostume(i)
 					&& G.Button(buttons.FromRight(38f, 38f), null, ReSekaiIcon.Undo, G.Look.Ghost, false, "恢复这个角色的默认服装", null, 0, ReSekaiIcon.None, null, null, 10f))
 				{
@@ -877,11 +899,22 @@ namespace Sekai.MVPlayer
 				}
 				if (Event.current.type != EventType.Repaint) continue;
 				string sub = string.Empty;
-				if (c != null && c.SupportUnitType == SupportUnitType.full) sub = UnitName(CP.TextUtility.StringToEnum(slot.unit, UnitType.none));
-				if (i < costumes.Length && costumes[i].bodyCostume3dId != 0)
+				if (hasHairSwap)
 				{
-					MasterCostume3D body = Master.GetMasterCostume3D(costumes[i].bodyCostume3dId);
-					if (body != null) sub = sub.Length > 0 ? sub + " · " + body.name : body.name;
+					sub = "借发 " + MVHairSwapStore.Describe(hairSwapRaw);
+				}
+				else if (hasDonorOnly)
+				{
+					sub = MVHairSwapStore.DescribeRaw(hairSwapRaw);
+				}
+				else
+				{
+					if (c != null && c.SupportUnitType == SupportUnitType.full) sub = UnitName(CP.TextUtility.StringToEnum(slot.unit, UnitType.none));
+					if (i < costumes.Length && costumes[i].bodyCostume3dId != 0)
+					{
+						MasterCostume3D body = Master.GetMasterCostume3D(costumes[i].bodyCostume3dId);
+						if (body != null) sub = sub.Length > 0 ? sub + " · " + body.name : body.name;
+					}
 				}
 				float tx = row.x + 52f, tw = buttons.Right - tx - 4f;
 				if (sub.Length == 0)
@@ -891,14 +924,14 @@ namespace Sekai.MVPlayer
 				else
 				{
 					G.Line(new Rect(tx, row.y + 6f, tw, 22f), c == null ? "空" : CharacterName(c), 14, G.TextColor, true);
-					G.Line(new Rect(tx, row.y + 28f, tw, 18f), sub, 12, G.TextDim);
+					G.Line(new Rect(tx, row.y + 28f, tw, 18f), sub, 12, (hasHairSwap || hasDonorOnly) ? G.AccentColor : G.TextDim);
 				}
 			}
 			GUI.color = saved;
 			col.Space(6f);
 			var actions = new G.Row(col.Take(40f, 0f), 8f);
 			if (G.Button(actions.Left(G.ButtonWidth("阵容预设", ReSekaiIcon.List, 13, 40f, null, ReSekaiIcon.None, null, false, 14f)), "阵容预设", ReSekaiIcon.List, G.Look.Line,
-				false, "把成员和服装存成预设，或套用到这首 MV", null, 13))
+				false, "把成员、服装和跨角色发型存成预设，或套用到这首 MV", null, 13))
 			{
 				lineupsOpen = true;
 				lineupName = null;
@@ -909,6 +942,29 @@ namespace Sekai.MVPlayer
 			{
 				MVPresets.ForgetSong(SlotsKey);
 				MVDeck.SetOriginalMembers(musicId);
+			}
+			if (anyHairSwap)
+			{
+				float clearWidth = G.ButtonWidth("清除移植发型", ReSekaiIcon.Trash, 13, 40f, null, ReSekaiIcon.None, null, false, 12f);
+				if (actions.Free >= clearWidth)
+				{
+					if (G.Button(actions.Left(clearWidth), "清除移植发型", ReSekaiIcon.Trash, G.Look.Line, false, "恢复全部位置的原角色发型", null, 13))
+					{
+						MVHairSwapStore.ClearAll();
+						MVPresets.KeepSong();
+						launcher.Status = "已清除全部跨角色发型";
+					}
+				}
+				else
+				{
+					Rect clearRow = col.Take(40f, 6f);
+					if (G.Button(new Rect(clearRow.x, clearRow.y, Mathf.Min(clearRow.width, clearWidth), 40f), "清除移植发型", ReSekaiIcon.Trash, G.Look.Line, false, "恢复全部位置的原角色发型", null, 13))
+					{
+						MVHairSwapStore.ClearAll();
+						MVPresets.KeepSong();
+						launcher.Status = "已清除全部跨角色发型";
+					}
+				}
 			}
 			return col.Y;
 		}

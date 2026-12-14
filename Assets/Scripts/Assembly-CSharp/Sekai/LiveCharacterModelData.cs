@@ -30,6 +30,8 @@ namespace Sekai
 
 		public bool IsSameHeight { get; set; }
 
+		public global::Sekai.MVPlayer.MVHairSwapSpec HairSwap { get; set; }
+
 		public LiveCharacterModelData(int characterId, int cardId = 0)
 		{
 			Character = global::CP.SingletonMonoBehaviour<global::Sekai.MasterDataManager>.Instance.GetMasterGameCharacter(characterId);
@@ -200,7 +202,10 @@ namespace Sekai
 			UnitType unit = masterCostume3DModel.Unit;
 			int id3 = masterCostume3DDataModel2.Id;
 			MasterCostume3DModel masterCostume3DModel2 = HairCostumeModel;
-			return new LiveCharacterModelData(accessoryCostume3DId: AccessoryCostume.Id, characterId: id, bodyCostume3DId: id2, bodyModelUnit: unit, hairCostume3DId: id3, hairModelUnit: masterCostume3DModel2.Unit, accessoryModelUnit: AccessoryCostumeModel.Unit, isSameHeight: IsSameHeight);
+			return new LiveCharacterModelData(accessoryCostume3DId: AccessoryCostume.Id, characterId: id, bodyCostume3DId: id2, bodyModelUnit: unit, hairCostume3DId: id3, hairModelUnit: masterCostume3DModel2.Unit, accessoryModelUnit: AccessoryCostumeModel.Unit, isSameHeight: IsSameHeight)
+			{
+				HairSwap = HairSwap?.Clone()
+			};
 		}
 
 		public global::System.Collections.Generic.List<string> GetAssetBundleNames()
@@ -259,6 +264,29 @@ namespace Sekai
 			{
 				MasterCostume3DModel masterCostume3DModel4 = BodyCostumeModel;
 				list.Add(AssetBundleNames.GetLiveCharacterColorTextureName(Character, masterCostume3DModel4.assetbundleName, masterCostume3DModel4.colorAssetbundleName));
+			}
+			if (HairSwap != null && HairSwap.IsActive)
+			{
+				string donorFaceBundle = HairSwap.ResolveDonorFaceBundleName();
+				if (!string.IsNullOrEmpty(donorFaceBundle))
+				{
+					string[] donorDeps = global::CP.SingletonMonoBehaviour<global::Sekai.AssetBundleManager>.Instance.GetDependencies(donorFaceBundle);
+					if (donorDeps != null)
+					{
+						for (int i = 0; i < donorDeps.Length; i++)
+						{
+							string dep = donorDeps[i];
+							if (!string.IsNullOrEmpty(dep) && !dep.Equals(FACE_COMMON_BUNDLE) && !dep.Equals(SHADER_BUNDLE) && !list.Contains(dep))
+							{
+								list.Add(dep);
+							}
+						}
+					}
+					if (!list.Contains(donorFaceBundle))
+					{
+						list.Add(donorFaceBundle);
+					}
+				}
 			}
 			return list;
 		}
