@@ -22,7 +22,7 @@ namespace ReSekai
 
 		private double currentTimeSec;
 		private int settleFrames;
-		private bool stepRequested;
+		private int stepFrames;
 		private float savedMaximumDeltaTime = -1f;
 		private int savedTargetFrameRate;
 		private int savedVSyncCount;
@@ -57,8 +57,9 @@ namespace ReSekai
 			PlaybackSpeed = 1f;
 			DriftCorrection = 1f;
 			IsFixedStep = false;
-			stepRequested = false;
+			ClearPendingStep();
 			settleFrames = 0;
+			settleActive = false;
 			SetTimeMs(startMs);
 		}
 
@@ -96,7 +97,7 @@ namespace ReSekai
 		public void BeginFixedStep()
 		{
 			IsFixedStep = true;
-			stepRequested = false;
+			stepFrames = 0;
 			settleFrames = 0;
 			Application.targetFrameRate = -1;
 			ApplyEngineTime();
@@ -118,7 +119,14 @@ namespace ReSekai
 		/// <summary>Run exactly one simulation step while paused.</summary>
 		public void RequestStep()
 		{
-			stepRequested = true;
+			stepFrames = Math.Min(stepFrames + 1, 4);
+		}
+
+		public void ClearPendingStep()
+		{
+			stepFrames = 0;
+			// A seek from Update can also supersede the step armed at the end of the previous frame.
+			stepActive = false;
 		}
 
 		/// <summary>Advance by the engine's own delta, which already includes pause, speed and the hitch cap.</summary>
@@ -126,7 +134,7 @@ namespace ReSekai
 		{
 			if (!IsFixedStep)
 			{
-				if (stepActive)
+				if (stepActive && !IsAtEnd)
 				{
 					SetTimeSec(currentTimeSec + SimulationStepSec);
 				}
@@ -141,19 +149,21 @@ namespace ReSekai
 		private bool settleActive;
 		private bool stepActive;
 
-		/// <summary>Call once per frame after Advance: decides what the next engine frame looks like.</summary>
+		/// <summary>Call at the end of the frame, after animation and rendering: decides what the next engine frame looks like.</summary>
 		public void ApplyEngineTime()
 		{
 			settleActive = false;
 			stepActive = false;
 			if (IsFixedStep)
 			{
+				stepFrames = 0;
+				settleFrames = 0;
 				Time.timeScale = 1f;
 				Time.captureDeltaTime = (float)SimulationStepSec;
 			}
-			else if (IsPaused && stepRequested)
+			else if (IsPaused && stepFrames > 0 && !IsAtEnd)
 			{
-				stepRequested = false;
+				stepFrames--;
 				stepActive = true;
 				Time.timeScale = 1f;
 				Time.captureDeltaTime = (float)SimulationStepSec;
@@ -168,7 +178,7 @@ namespace ReSekai
 			else
 			{
 				settleFrames = 0;
-				stepRequested = false;
+				stepFrames = 0;
 				Time.captureDeltaTime = 0f;
 				Time.timeScale = IsPaused ? 0f : PlaybackSpeed * DriftCorrection;
 			}

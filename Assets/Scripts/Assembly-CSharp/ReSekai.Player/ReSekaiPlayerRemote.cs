@@ -183,6 +183,7 @@ namespace ReSekai
 		{
 			IReSekaiPlayer player = ReadyPlayer();
 			if (player.IsRecorderBusy) throw new InvalidOperationException("正在录制（可以 record action=cancel）");
+			if (player.IsScreenshotBusy) throw new InvalidOperationException("正在保存截屏，请稍后再试");
 			return player;
 		}
 
@@ -718,6 +719,7 @@ namespace ReSekai
 			if (c.Args["time"] != null)
 			{
 				if (p.IsRecorderBusy) throw new InvalidOperationException("录制中不能跳转");
+				if (p.IsScreenshotBusy) throw new InvalidOperationException("截屏中不能跳转");
 				p.SetPaused(true);
 				p.Seek(Ms(p, c.Args["time"]));
 				for (int i = 0; i < 5; i++) yield return null;
@@ -830,6 +832,7 @@ namespace ReSekai
 			else
 			{
 				if (p.IsRecorderBusy) throw new InvalidOperationException("录制中不能跳转");
+				if (p.IsScreenshotBusy) throw new InvalidOperationException("截屏中不能跳转");
 				long backMs = p.Clock.CurrentTimeMs;
 				bool wasPaused = p.Clock.IsPaused;
 				p.SetPaused(true);
@@ -879,6 +882,7 @@ namespace ReSekai
 				yield break;
 			}
 			if (rec.IsBusy) throw new InvalidOperationException("已经在录制");
+			if (p.IsScreenshotBusy) throw new InvalidOperationException("正在保存截屏，请稍后再录制");
 			if (c.Args["start"] == null || c.Args["end"] == null) throw new ArgumentException("需要 start 和 end（秒）");
 			long startMs = Math.Max(p.Clock.StartMs, Ms(p, c.Args["start"]));
 			long endMs = Math.Min(p.Clock.EndMs, Ms(p, c.Args["end"]));

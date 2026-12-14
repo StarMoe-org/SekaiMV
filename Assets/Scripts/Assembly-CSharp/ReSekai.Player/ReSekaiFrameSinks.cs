@@ -531,7 +531,7 @@ namespace ReSekai
 			}
 		}
 
-		private static void ThrowJavaException()
+		internal static void ThrowJavaException()
 		{
 			IntPtr exception = AndroidJNI.ExceptionOccurred();
 			if (exception == IntPtr.Zero) return;

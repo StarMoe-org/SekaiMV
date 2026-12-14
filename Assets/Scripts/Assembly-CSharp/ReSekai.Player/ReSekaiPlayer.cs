@@ -20,6 +20,7 @@ namespace ReSekai
 		ReSekaiReplayTimeline ReplayTimeline { get; }
 		ReSekaiFreeCamera FreeCamera { get; }
 		ReSekaiOfflineRecorder Recorder { get; }
+		ReSekaiScreenshot Screenshot { get; }
 		ReSekaiFrontView FrontView { get; }
 
 		/// <summary>The virtual live or song: names recordings and keyframe schemes.</summary>
@@ -48,6 +49,7 @@ namespace ReSekai
 
 		bool IsVideoRendering { get; }
 		bool IsRecorderBusy { get; }
+		bool IsScreenshotBusy { get; }
 		bool IsNormalSpeed { get; }
 		/// <summary>No song audio: rendering video, or playing at a speed the sound driver cannot follow.</summary>
 		bool IsAudioMutedForRender { get; }
