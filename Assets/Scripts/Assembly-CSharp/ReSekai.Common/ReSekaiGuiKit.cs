@@ -34,6 +34,33 @@ namespace ReSekai
 
 		public const string ThinScrollbarName = "cpthinbar";
 
+		// Sizes for the apps' own layouts (GUI units), so controls are alike everywhere and big enough to hit by touch.
+		/// <summary>A button or field in a panel or a toolbar.</summary>
+		public const float ControlHeight = 40f;
+		/// <summary>A main button, a button of a drawer (LButton), a segmented choice of a card.</summary>
+		public const float LargeControlHeight = 44f;
+		/// <summary>A segmented choice of a drawer or card.</summary>
+		public const float SegmentedHeight = 40f;
+		/// <summary>The least height of a list row (ListRow).</summary>
+		public const float ListRowMinHeight = 48f;
+		/// <summary>LSwitchRow.</summary>
+		public const float SwitchRowHeight = 56f;
+		/// <summary>LSliderRow.</summary>
+		public const float SliderRowHeight = 36f;
+		/// <summary>The least size anything clickable should offer to a finger.</summary>
+		public const float MinHitSize = 40f;
+
+		/// <summary>
+		/// A rectangle grown to at least <see cref="MinHitSize"/> each way about its centre: the area to give Click or
+		/// Switch for a small control where its neighbours leave room (the kit does not grow controls by itself, so
+		/// neighbours never overlap).
+		/// </summary>
+		public static Rect HitArea(Rect r, float min = MinHitSize)
+		{
+			float w = Mathf.Max(r.width, min), h = Mathf.Max(r.height, min);
+			return new Rect(r.center.x - w / 2f, r.center.y - h / 2f, w, h);
+		}
+
 		private static readonly GUIContent tempContent = new GUIContent();
 		private static readonly Dictionary<int, GUIStyle> textStyles = new Dictionary<int, GUIStyle>();
 		private static readonly Dictionary<int, GUIStyle> fieldStyles = new Dictionary<int, GUIStyle>();
@@ -109,7 +136,7 @@ namespace ReSekai
 			for (int i = 0; i < 4; i++) joinedCells[i] = new GUIStyle { margin = new RectOffset(0, 0, (i & 1) != 0 ? 0 : 3, (i & 2) != 0 ? 0 : 3) };
 			caption = new GUIStyle(skin.label)
 			{
-				fontSize = 12, wordWrap = true, richText = false, alignment = TextAnchor.UpperLeft,
+				fontSize = TypeSize(12), wordWrap = true, richText = false, alignment = TextAnchor.UpperLeft,
 				padding = new RectOffset(2, 2, 2, 4), margin = new RectOffset(0, 0, 2, 4), clipping = TextClipping.Overflow
 			};
 			caption.normal.textColor = TextDim;
@@ -343,11 +370,13 @@ namespace ReSekai
 			bold &= font == ReSekaiFont.Ui;
 			int key = (size << 12) | ((int)font << 9) | ((int)anchor << 4) | (bold ? 4 : 0) | (clip ? 2 : 0) | (wrap ? 1 : 0);
 			if (textStyles.TryGetValue(key, out GUIStyle style)) return style;
+			// Bold Chinese from a real heavy face where the system has one; Unity's own bold is a smeared copy of the regular.
+			bool boldFace = bold && fonts[UiBoldSlot] != null;
 			style = new GUIStyle(skin.label)
 			{
-				font = fonts[(int)font],
-				fontSize = size,
-				fontStyle = bold ? FontStyle.Bold : FontStyle.Normal,
+				font = boldFace ? fonts[UiBoldSlot] : fonts[(int)font],
+				fontSize = font == ReSekaiFont.Mono ? size : TypeSize(size),
+				fontStyle = bold && !boldFace ? FontStyle.Bold : FontStyle.Normal,
 				alignment = anchor,
 				wordWrap = wrap,
 				richText = false,
@@ -446,10 +475,35 @@ namespace ReSekai
 			return i;
 		}
 
+		/// <summary>The pieces of the paragraph being wrapped, and the first piece of each line after the first.</summary>
+		private static readonly List<string> wrapPieces = new List<string>();
+		private static readonly List<int> wrapBreaks = new List<int>();
+
+		/// <summary>Letters, digits and CJK characters in the text: what is left without spaces and punctuation.</summary>
+		private static int Visible(string s)
+		{
+			int n = 0;
+			foreach (char c in s)
+			{
+				if (!char.IsWhiteSpace(c) && NoLineStart.IndexOf(c) < 0 && NoLineEnd.IndexOf(c) < 0) n++;
+			}
+			return n;
+		}
+
+		private static string JoinPieces(int from, int to)
+		{
+			if (to - from == 1) return wrapPieces[from];
+			var b = new System.Text.StringBuilder();
+			for (int i = from; i < to; i++) b.Append(wrapPieces[i]);
+			return b.ToString();
+		}
+
 		/// <summary>
 		/// Line breaks put in by hand. The GUI's own wrapping breaks at a space whenever what follows it does not fit,
 		/// and Chinese has no spaces: a line with one Latin word in it ends early and ragged. Here a line may break
-		/// after any CJK character and at spaces, never before closing punctuation or after an opening bracket.
+		/// after any CJK character and at spaces, never before closing punctuation or after an opening bracket, and a
+		/// paragraph never ends in a line of one character (「关。」 alone): the line before gives it its last piece. The
+		/// number of lines stays the same, so a height measured with ParagraphHeight still holds.
 		/// </summary>
 		private static string Wrap(string text, float width, int size, bool bold)
 		{
@@ -463,6 +517,8 @@ namespace ReSekai
 			{
 				string s = paragraphs[p];
 				if (p > 0) result.Append('\n');
+				wrapPieces.Clear();
+				wrapBreaks.Clear();
 				string line = string.Empty;
 				for (int i = 0; i < s.Length;)
 				{
@@ -472,15 +528,38 @@ namespace ReSekai
 					string piece = s.Substring(start, i - start);
 					if (line.Length > 0 && Measure((line + piece).TrimEnd(), size, bold) > limit)
 					{
-						result.Append(line.TrimEnd()).Append('\n');
+						wrapBreaks.Add(wrapPieces.Count);
 						line = piece;
 					}
 					else
 					{
 						line += piece;
 					}
+					wrapPieces.Add(piece);
 				}
-				result.Append(line.TrimEnd());
+				if (wrapBreaks.Count > 0)
+				{
+					// The last line's one character takes company from the line before, as long as that keeps a piece and the two fit.
+					int last = wrapBreaks[wrapBreaks.Count - 1];
+					int lineBefore = wrapBreaks.Count > 1 ? wrapBreaks[wrapBreaks.Count - 2] : 0;
+					string tail = JoinPieces(last, wrapPieces.Count);
+					while (Visible(tail) < 2 && last - 1 > lineBefore)
+					{
+						string longer = wrapPieces[last - 1] + tail;
+						if (Measure(longer.TrimEnd(), size, bold) > limit) break;
+						last--;
+						tail = longer;
+					}
+					wrapBreaks[wrapBreaks.Count - 1] = last;
+				}
+				int from = 0;
+				for (int b = 0; b <= wrapBreaks.Count; b++)
+				{
+					int to = b < wrapBreaks.Count ? wrapBreaks[b] : wrapPieces.Count;
+					if (b > 0) result.Append('\n');
+					if (to > from) result.Append(JoinPieces(from, to).TrimEnd());
+					from = to;
+				}
 			}
 			done = result.ToString();
 			if (wrapped.Count > 300) wrapped.Clear();
@@ -517,8 +596,9 @@ namespace ReSekai
 		private static bool Reachable(Vector2 mouse) => scrollDepth <= 0 || scrollVisible.Contains(mouse);
 
 		/// <summary>A press that counts when released over the same rectangle, like GUI.Button; true on that release.</summary>
-		private static bool Press(int id, Rect r)
+		private static bool Press(int id, Rect r, int hint)
 		{
+			if (NavControl(hint, r)) return true;   // a gamepad's confirm on the focused control (ReSekaiGuiNav)
 			Event e = Event.current;
 			switch (e.GetTypeForControl(id))
 			{
@@ -558,7 +638,7 @@ namespace ReSekai
 		public static bool Click(Rect r, int hint, out bool hover, out bool down)
 		{
 			int id = GUIUtility.GetControlID(hint, FocusType.Passive);
-			bool clicked = Press(id, r);
+			bool clicked = Press(id, r, hint);
 			down = GUIUtility.hotControl == id;
 			hover = down || Hover(r);
 			return clicked;
@@ -568,7 +648,7 @@ namespace ReSekai
 
 		private static float IconSizeFor(int fontSize) => fontSize >= 14 ? 18f : 17f;
 
-		public static float ButtonWidth(string text, ReSekaiIcon icon = ReSekaiIcon.None, int fontSize = 14, float height = 36f, string badge = null, ReSekaiIcon trail = ReSekaiIcon.None, string hint = null,
+		public static float ButtonWidth(string text, ReSekaiIcon icon = ReSekaiIcon.None, int fontSize = 14, float height = ControlHeight, string badge = null, ReSekaiIcon trail = ReSekaiIcon.None, string hint = null,
 			bool bold = false, float pad = 12f)
 		{
 			bool hasText = !string.IsNullOrEmpty(text);
@@ -630,9 +710,11 @@ namespace ReSekai
 		public static bool Button(Rect r, string text, ReSekaiIcon icon = ReSekaiIcon.None, Look look = Look.Panel, bool on = false, string tip = null,
 			string badge = null, int fontSize = 0, ReSekaiIcon trail = ReSekaiIcon.None, string hint = null, bool? bold = null, float radius = -1f)
 		{
-			int id = GUIUtility.GetControlID(Hint(text, (int)icon * 7919 + 0x5A17), FocusType.Passive);
-			bool clicked = Press(id, r);
+			int key = Hint(text, (int)icon * 7919 + 0x5A17);
+			int id = GUIUtility.GetControlID(key, FocusType.Passive);
+			bool clicked = Press(id, r, key);
 			if (Event.current.type != EventType.Repaint) return clicked;
+			bool focused = LastControlFocused;
 
 			if (fontSize <= 0) fontSize = look == Look.Overlay || look == Look.Outline ? 14 : 13;
 			bool down = GUIUtility.hotControl == id;
@@ -645,22 +727,36 @@ namespace ReSekai
 				else if (look == Look.Panel || look == Look.Overlay) RoundOutline(r, radius, 1f, Hairline);
 				else if (look == Look.Line) RoundOutline(r, radius, 1f, HairlineStrong);
 			}
-			if (tip != null && hover) SetTip(tip);
 			bool solid = on || look == Look.Accent || look == Look.Destructive;
-			DrawContent(r, text, icon, InkColor(look, on), bold ?? solid, fontSize, badge, trail, hint, solid);
+			bool cut = DrawContent(r, text, icon, InkColor(look, on), bold ?? solid, fontSize, badge, trail, hint, solid);
+			// A label cut short shows in full as the tip (after the button's own tip, if it has one).
+			Tip(cut ? (tip != null ? text + "\n" + tip : text) : tip, hover, focused);
 			return clicked;
 		}
 
-		private static void DrawContent(Rect r, string text, ReSekaiIcon icon, Color ink, bool bold, int fontSize, string badge, ReSekaiIcon trail, string hint, bool onAccent)
+		/// <summary>Draws a button's content; true when its text did not fit and ends in an ellipsis.</summary>
+		private static bool DrawContent(Rect r, string text, ReSekaiIcon icon, Color ink, bool bold, int fontSize, string badge, ReSekaiIcon trail, string hint, bool onAccent)
 		{
 			bool hasText = !string.IsNullOrEmpty(text);
 			float iconSize = IconSizeFor(fontSize);
 			float textW = hasText ? Measure(text, fontSize, bold) : 0f;
-			float w = (icon != ReSekaiIcon.None ? iconSize + (hasText ? 6f : 0f) : 0f) + textW;
+			float rest = icon != ReSekaiIcon.None ? iconSize + (hasText ? 6f : 0f) : 0f;
 			float hintW = hint != null ? Measure(hint, 11) : 0f;
-			if (hint != null) w += 5f + hintW;
-			if (badge != null) w += 6f + BadgeWidth(badge);
-			if (trail != ReSekaiIcon.None) w += 3f + 15f;
+			if (hint != null) rest += 5f + hintW;
+			if (badge != null) rest += 6f + BadgeWidth(badge);
+			if (trail != ReSekaiIcon.None) rest += 3f + 15f;
+			bool cut = false;
+			if (hasText)
+			{
+				float room = r.width - 12f - rest;
+				if (textW > room + 0.5f)
+				{
+					text = Fit(text, Mathf.Max(0f, room), fontSize, bold);
+					textW = Measure(text, fontSize, bold);
+					cut = true;
+				}
+			}
+			float w = rest + textW;
 			float x = Mathf.Max(r.x + 6f, r.center.x - w / 2f);
 			if (icon != ReSekaiIcon.None)
 			{
@@ -669,7 +765,7 @@ namespace ReSekai
 			}
 			if (hasText)
 			{
-				Text(new Rect(x, r.y, Mathf.Min(textW + 2f, r.xMax - x), r.height), text, fontSize, ink, bold, TextAnchor.MiddleLeft, true);
+				Text(new Rect(x, r.y, Mathf.Min(textW + 4f, r.xMax - x), r.height), text, fontSize, ink, bold, TextAnchor.MiddleLeft, true);
 				x += textW;
 			}
 			if (hint != null)
@@ -686,6 +782,7 @@ namespace ReSekai
 				x += 6f + bw;
 			}
 			if (trail != ReSekaiIcon.None) ReSekaiIcons.Draw(new Rect(x + 3f, r.y, 15f, r.height), trail, ink, 15f);
+			return cut;
 		}
 
 		public static void DrawSwitch(Rect s, bool on)
@@ -701,7 +798,7 @@ namespace ReSekai
 			// A little more to hit than what shows.
 			Rect hit = new Rect(s.x - 6f, s.y - 8f, s.width + 12f, s.height + 16f);
 			if (Click(hit, hint ^ 0x51D3, out bool hover, out _)) on = !on;
-			if (tip != null && hover) SetTip(tip);
+			Tip(tip, hover, LastControlFocused);
 			if (Event.current.type == EventType.Repaint) DrawSwitch(s, on);
 			return on;
 		}
@@ -711,14 +808,18 @@ namespace ReSekai
 		/// <summary>A label with a switch at its right end; the whole surface toggles it.</summary>
 		public static bool SwitchButton(Rect r, string text, bool on, Look look = Look.Overlay, int fontSize = 14, string tip = null, float radius = -1f)
 		{
-			int id = GUIUtility.GetControlID(Hint(text, 0x2B1D), FocusType.Passive);
-			bool clicked = Press(id, r);
+			int hint = Hint(text, 0x2B1D);
+			int id = GUIUtility.GetControlID(hint, FocusType.Passive);
+			bool clicked = Press(id, r, hint);
 			if (Event.current.type != EventType.Repaint) return clicked;
+			bool focused = LastControlFocused;
 			bool down = GUIUtility.hotControl == id;
 			bool hover = down || Hover(r);
 			Round(r, radius >= 0f ? radius : RadiusFor(r), FaceColor(look, false, hover, down));
-			if (tip != null && hover) SetTip(tip);
-			Text(new Rect(r.x + 14f, r.y, r.width - 64f, r.height), text, fontSize, TextColor, false, TextAnchor.MiddleLeft, true);
+			float room = r.width - 66f;
+			string shown = Fit(text, room, fontSize);
+			Tip(shown != text ? (tip != null ? text + "\n" + tip : text) : tip, hover, focused);
+			Text(new Rect(r.x + 14f, r.y, room + 2f, r.height), shown, fontSize, TextColor, false, TextAnchor.MiddleLeft, true);
 			DrawSwitch(new Rect(r.xMax - 10f - 38f, r.center.y - 11f, 38f, 22f), on);
 			return clicked;
 		}
@@ -733,9 +834,10 @@ namespace ReSekai
 		}
 
 		/// <summary>
-		/// One of several, side by side. Returns the index clicked this event, or -1. <paramref name="dangerIndex"/> is shown
-		/// in red (a cut). The choice is filled with the accent; <paramref name="neutral"/> keeps it grey with accent text,
-		/// for the many small choices of a drawer.
+		/// One of several, side by side. Returns the index clicked this event, or -1. The choice has one look everywhere:
+		/// filled with the accent, its label in <see cref="OnAccent"/>; <paramref name="dangerIndex"/> is shown in red (a
+		/// cut), filled red with the same dark label when chosen. <paramref name="neutral"/> is kept for the callers and no
+		/// longer changes the look (it was a grey fill with accent text, a second "selected" that read as low contrast).
 		/// </summary>
 		public static int Segmented(Rect r, string[] labels, int selected, int fontSize = 13, int dangerIndex = -1, string[] tips = null, bool neutral = false)
 		{
@@ -763,18 +865,23 @@ namespace ReSekai
 				float w = spare >= 0f ? segmentWidths[i] + spare / n : segmentWidths[i] * (r.width - pad * 2f) / total;
 				Rect s = new Rect(x, r.y + pad, w, r.height - pad * 2f);
 				x += w;
-				int id = GUIUtility.GetControlID(Hint(labels[i], 0x3C9 + i), FocusType.Passive);
-				if (Press(id, s)) result = i;
+				int hint = Hint(labels[i], 0x3C9 + i);
+				int id = GUIUtility.GetControlID(hint, FocusType.Passive);
+				if (Press(id, s, hint)) result = i;
 				if (!repaint) continue;
+				bool focused = LastControlFocused;
 				bool on = i == selected;
 				bool down = GUIUtility.hotControl == id;
 				bool hover = down || Hover(s);
 				bool danger = i == dangerIndex;
-				if (on) Round(s, radius - 3f, neutral ? (danger ? Alpha(CutColor, 0.2f) : SelectedColor) : danger ? CutColor : AccentColor);
+				if (on) Round(s, radius - 3f, danger ? CutColor : AccentColor);
 				else if (hover) Round(s, radius - 3f, new Color(1f, 1f, 1f, down ? 0.03f : 0.07f));
-				if (hover && tips != null && i < tips.Length && tips[i] != null) SetTip(tips[i]);
-				Color ink = on ? (neutral ? (danger ? DangerText : AccentColor) : OnAccent) : danger ? DangerText : TextDim;
-				Text(s, labels[i], fontSize, ink, on, TextAnchor.MiddleCenter, true);
+				string label = Fit(labels[i], s.width - 8f, fontSize, on);
+				string segmentTip = tips != null && i < tips.Length ? tips[i] : null;
+				if (label != labels[i]) segmentTip = segmentTip != null ? labels[i] + "\n" + segmentTip : labels[i];
+				Tip(segmentTip, hover, focused);
+				Color ink = on ? OnAccent : danger ? DangerText : TextDim;
+				Text(s, label, fontSize, ink, on, TextAnchor.MiddleCenter, true);
 			}
 			return result;
 		}
@@ -832,6 +939,9 @@ namespace ReSekai
 		/// <summary>GUI's own slider for the dragging, drawn as a thin track with a round knob.</summary>
 		public static float Slider(Rect r, float value, float min, float max)
 		{
+			// Focused by a gamepad, left and right move it by a twentieth of its range.
+			NavControl(0x51D3, r, true, out int navKey);
+			value = NavSlider(navKey, value, min, max);
 			value = GUI.HorizontalSlider(r, value, min, max, sliderNone, thumbNone);
 			if (Event.current.type == EventType.Repaint)
 			{
@@ -851,7 +961,7 @@ namespace ReSekai
 			if (fieldStyles.TryGetValue(key, out GUIStyle style)) return style;
 			style = new GUIStyle(skin.textField)
 			{
-				font = fonts[(int)font], fontSize = size, alignment = anchor, wordWrap = false, richText = false, clipping = TextClipping.Clip,
+				font = fonts[(int)font], fontSize = font == ReSekaiFont.Mono ? size : TypeSize(size), alignment = anchor, wordWrap = false, richText = false, clipping = TextClipping.Clip,
 				padding = new RectOffset(left, 12, 0, font == ReSekaiFont.Ui ? 2 : 0), margin = new RectOffset(0, 0, 0, 0), border = new RectOffset(0, 0, 0, 0)
 			};
 			foreach (GUIStyleState state in new[] { style.normal, style.hover, style.focused, style.active, style.onNormal, style.onHover, style.onFocused, style.onActive })
@@ -873,6 +983,10 @@ namespace ReSekai
 			float radius = Mathf.Min(12f, r.height * 0.28f);
 			int left = icon != ReSekaiIcon.None ? 42 : 13;
 			bool focused = GUI.GetNameOfFocusedControl() == controlName;
+			// Esc and Return go to the field while it has the keyboard (ReSekaiInput.Typing); a path or an address (the
+			// monospaced fields) is typed without an input method, which in Chinese mode turns "/" and "\" into other marks.
+			if (focused) ReSekaiInput.NoteTyping();
+			AsciiInput(controlName, focused && font == ReSekaiFont.Mono);
 			if (Event.current.type == EventType.Repaint)
 			{
 				if (focused) Round(new Rect(r.x - 3f, r.y - 3f, r.width + 6f, r.height + 6f), radius + 3f, Accent(0.16f));
@@ -881,19 +995,76 @@ namespace ReSekai
 				if (icon != ReSekaiIcon.None) ReSekaiIcons.Draw(new Rect(r.x + 12f, r.y, 20f, r.height), icon, TextFaint, 18f);
 				if (string.IsNullOrEmpty(value) && placeholder != null)
 				{
-					Text(new Rect(r.x + left + 1f, r.y, r.width - left - 13f, r.height), placeholder, fontSize, TextFaint, false, anchor, true, font);
+					float room = r.width - left - 13f;
+					string shown = Fit(placeholder, room, fontSize, false, font);
+					if (shown != placeholder && Hover(r)) SetTip(placeholder);
+					Text(new Rect(r.x + left + 1f, r.y, room, r.height), shown, fontSize, TextFaint, false, anchor, true, font);
 				}
 			}
 			GUI.SetNextControlName(controlName);
 			return GUI.TextField(r, value ?? string.Empty, maxLength, FieldStyle(fontSize, font, anchor, left));
 		}
 
+		private static string imeOffField;
+		private static int imeOffFrame;
+
+		/// <summary>The input method off while the named field has the keyboard, back to automatic once it has not.</summary>
+		private static void AsciiInput(string field, bool off)
+		{
+			if (off)
+			{
+				if (Input.imeCompositionMode != IMECompositionMode.Off) Input.imeCompositionMode = IMECompositionMode.Off;
+				imeOffField = field;
+				imeOffFrame = Time.frameCount;
+			}
+			else if (imeOffField == field)
+			{
+				RestoreIme();
+			}
+		}
+
+		/// <summary>From Begin: a field that turned the input method off and is no longer drawn with the keyboard gives it back.</summary>
+		private static void CheckIme()
+		{
+			if (imeOffField != null && Time.frameCount - imeOffFrame > 2) RestoreIme();
+		}
+
+		private static void RestoreIme()
+		{
+			imeOffField = null;
+			Input.imeCompositionMode = IMECompositionMode.Auto;
+		}
+
 		/// <summary>A selectable row; draw its content after. Only the left <paramref name="hitWidth"/> reacts, so a button at the right end stays reachable.</summary>
 		public static bool ListRow(Rect r, bool selected, int hint, float hitWidth = -1f, float radius = 12f)
 		{
+			return ListRow(r, selected, hint, out _, hitWidth, radius);
+		}
+
+		private static int doubleClickId;
+
+		/// <summary>
+		/// A selectable row that can also be started from: <paramref name="activate"/> is true for a double click, and for
+		/// the focus ring's confirm (Return, a pad's A) on a row that is already <paramref name="selected"/> (so the first
+		/// Return selects, the second starts). The returned click is true in both cases too. Rows should be at least
+		/// <see cref="ListRowMinHeight"/> tall.
+		/// </summary>
+		public static bool ListRow(Rect r, bool selected, int hint, out bool activate, float hitWidth = -1f, float radius = 12f)
+		{
+			activate = false;
 			Rect hit = hitWidth > 0f ? new Rect(r.x, r.y, Mathf.Min(hitWidth, r.width), r.height) : r;
 			int id = GUIUtility.GetControlID(hint, FocusType.Passive);
-			bool clicked = Press(id, hit);
+			Event e = Event.current;
+			if (e.GetTypeForControl(id) == EventType.MouseDown && e.button == 0 && e.clickCount >= 2 && GUI.enabled && hit.Contains(e.mousePosition) && Reachable(e.mousePosition))
+			{
+				doubleClickId = id;
+			}
+			bool clicked = Press(id, hit, hint);
+			if (clicked)
+			{
+				activate = (LastControlConfirmed && selected) || doubleClickId == id;
+				if (doubleClickId == id) doubleClickId = 0;
+			}
 			if (Event.current.type == EventType.Repaint)
 			{
 				bool down = GUIUtility.hotControl == id;
@@ -922,7 +1093,7 @@ namespace ReSekai
 		/// <summary>A small dim label over a control, with an optional value at the right end.</summary>
 		public static void LLabel(string text, string value = null, ReSekaiFont valueFont = ReSekaiFont.Mono)
 		{
-			Rect r = GUILayoutUtility.GetRect(10f, 18f, joinedCells[2], GUILayout.ExpandWidth(true), GUILayout.Height(18f));
+			Rect r = GUILayoutUtility.GetRect(10f, 20f, joinedCells[2], GUILayout.ExpandWidth(true), GUILayout.Height(20f));
 			float valueWidth = value != null ? Measure(value, 12, false, valueFont) + 4f : 0f;
 			Line(new Rect(r.x, r.y, r.width - valueWidth - (value != null ? 8f : 0f), r.height), text, 12, TextDim);
 			if (value != null) Text(new Rect(r.xMax - valueWidth, r.y, valueWidth, r.height), value, 12, TextColor, false, TextAnchor.MiddleRight, false, valueFont);
@@ -940,13 +1111,13 @@ namespace ReSekai
 			if (Event.current.type == EventType.Repaint) GUI.DrawTexture(new Rect(r.x, r.center.y, r.width, 1f), White, ScaleMode.StretchToFill, true, 0f, Tint(Hairline), 0f, 0f);
 		}
 
-		public static bool LButton(string text, ReSekaiIcon icon = ReSekaiIcon.None, Look look = Look.Panel, bool on = false, float height = 40f, string tip = null)
+		public static bool LButton(string text, ReSekaiIcon icon = ReSekaiIcon.None, Look look = Look.Panel, bool on = false, float height = LargeControlHeight, string tip = null)
 		{
 			return Button(LRect(height), text, icon, look, on, tip);
 		}
 
 		/// <summary>Buttons sharing one row equally.</summary>
-		public static int LButtonRow(string[] labels, ReSekaiIcon[] icons = null, float height = 40f, bool[] enabled = null, Look look = Look.Panel)
+		public static int LButtonRow(string[] labels, ReSekaiIcon[] icons = null, float height = LargeControlHeight, bool[] enabled = null, Look look = Look.Panel)
 		{
 			return ButtonRow(LRect(height), labels, icons, enabled, look);
 		}
@@ -967,7 +1138,10 @@ namespace ReSekai
 			return clicked;
 		}
 
-		/// <summary>The many small choices of a drawer: grey choice, accent text. <paramref name="accent"/> fills the choice instead (a mode).</summary>
+		/// <summary>
+		/// A choice of a drawer (GUILayout), in the one selected look of <see cref="Segmented"/>; <paramref name="accent"/> is
+		/// kept for the callers and no longer changes the look.
+		/// </summary>
 		public static int LSegmented(string[] labels, int selected, float height = 44f, int dangerIndex = -1, bool accent = false)
 		{
 			return Segmented(LRect(height), labels, selected, labels.Length > 4 ? 12 : 13, dangerIndex, null, !accent);
@@ -985,13 +1159,15 @@ namespace ReSekai
 		/// </summary>
 		public static float LSliderRow(string label, string valueText, float value, float min, float max, string resetTip = null, float resetTo = 0f)
 		{
-			const float labelWidth = 60f, valueWidth = 46f;
-			Rect r = LRect(30f);
-			Line(new Rect(r.x, r.y, labelWidth, r.height), label, 12, TextDim);
+			const float labelWidth = 64f, valueWidth = 50f;
+			Rect r = LRect(SliderRowHeight);
+			string shown = Fit(label, labelWidth, 12);
+			if (shown != label && Event.current.type == EventType.Repaint && Hover(new Rect(r.x, r.y, labelWidth, r.height))) SetTip(label);
+			Text(new Rect(r.x, r.y, labelWidth + 2f, r.height), shown, 12, TextDim);
 			Rect v = new Rect(r.xMax - valueWidth, r.y, valueWidth, r.height);
 			bool reset = resetTip != null && Button(v, valueText, ReSekaiIcon.None, Look.Ghost, false, resetTip, null, 13);
 			if (resetTip == null) Text(v, valueText, 13, TextColor, false, TextAnchor.MiddleRight, false, ReSekaiFont.Mono);
-			value = Slider(new Rect(r.x + labelWidth + 8f, r.y + 3f, r.width - labelWidth - valueWidth - 18f, 24f), value, min, max);
+			value = Slider(new Rect(r.x + labelWidth + 8f, r.center.y - 14f, r.width - labelWidth - valueWidth - 18f, 28f), value, min, max);
 			return reset ? resetTo : value;
 		}
 
@@ -1001,14 +1177,20 @@ namespace ReSekai
 		/// </summary>
 		public static bool LSwitchRow(string label, bool on, string note = null, bool joinAbove = false, bool joinBelow = false)
 		{
-			const float h = 52f;
+			const float h = SwitchRowHeight;
 			Rect r = GUILayoutUtility.GetRect(10f, h, joinedCells[(joinAbove ? 1 : 0) | (joinBelow ? 2 : 0)], GUILayout.ExpandWidth(true), GUILayout.Height(h));
-			int id = GUIUtility.GetControlID(Hint(label, 0x51), FocusType.Passive);
-			if (Press(id, r)) on = !on;
+			int hint = Hint(label, 0x51);
+			int id = GUIUtility.GetControlID(hint, FocusType.Passive);
+			if (Press(id, r, hint)) on = !on;
 			if (Event.current.type == EventType.Repaint)
 			{
+				bool focused = LastControlFocused;
 				bool down = GUIUtility.hotControl == id;
-				Color face = down ? Hex(0x151922) : Hover(r) ? Hex(0x1D222D) : Raised;
+				bool hover = Hover(r);
+				float room = r.width - 14f - 68f;
+				bool cut = Measure(label, 14) > room || (note != null && Measure(note, 12) > room);
+				if (cut) Tip(note != null ? label + "\n" + note : label, hover, focused);
+				Color face = down ? Hex(0x151922) : hover ? Hex(0x1D222D) : Raised;
 				Round(r, 14f, face);
 				if (joinAbove) Fill(new Rect(r.x, r.y, r.width, 14f), face);
 				if (joinBelow)
@@ -1023,8 +1205,8 @@ namespace ReSekai
 				}
 				else
 				{
-					Line(new Rect(r.x + 14f, r.y + 6f, textW, 22f), label, 14, TextColor);
-					Line(new Rect(r.x + 14f, r.y + 27f, textW, 18f), note, 12, TextFaint);
+					Line(new Rect(r.x + 14f, r.y + 6f, textW, 24f), label, 14, TextColor);
+					Line(new Rect(r.x + 14f, r.y + 30f, textW, 20f), note, 12, TextFaint);
 				}
 				DrawSwitch(new Rect(r.xMax - 12f - 44f, r.center.y - 13f, 44f, 26f), on);
 			}
@@ -1041,27 +1223,74 @@ namespace ReSekai
 		/// <summary>The tip of the control under the pointer, for controls drawn by hand; shown by <see cref="DrawTooltip"/>.</summary>
 		public static void SetTip(string tip)
 		{
-			if (!Application.isMobilePlatform) frameTip = tip;
+			if (!Application.isMobilePlatform)
+			{
+				frameTip = tip;
+				frameTipFocus = false;
+			}
 		}
 
-		/// <summary>Call last in OnGUI: the hovered control's tip, after a short rest, next to the pointer.</summary>
+		/// <summary>
+		/// The tip of the control that holds the focus ring, shown under it: a keyboard or a pad has no pointer to hover
+		/// with (on phones too). Kit controls do this themselves; for controls drawn by hand, call it in the repaint pass
+		/// when <see cref="LastControlFocused"/>.
+		/// </summary>
+		public static void SetFocusTip(string tip)
+		{
+			frameTip = tip;
+			frameTipFocus = true;
+		}
+
+		/// <summary>The tip of a control: under the pointer while hovered, under the control while it holds the ring.</summary>
+		private static void Tip(string tip, bool hover, bool focused)
+		{
+			if (tip == null) return;
+			if (hover) SetTip(tip);
+			else if (focused) SetFocusTip(tip);
+		}
+
+		private static bool frameTipFocus, shownTipFocus;
+
+		/// <summary>
+		/// Call last in OnGUI: the hovered control's tip, after a short rest, next to the pointer (or the focused control's,
+		/// under it). Long tips wrap.
+		/// </summary>
 		public static void DrawTooltip()
 		{
 			if (Event.current.type != EventType.Repaint) return;
-			if (frameTip != shownTip)
+			DrawNavRing();
+			if (frameTip != shownTip || frameTipFocus != shownTipFocus)
 			{
 				shownTip = frameTip;
+				shownTipFocus = frameTipFocus;
 				tipSince = Time.unscaledTime;
 			}
 			frameTip = null;
 			if (shownTip == null || Time.unscaledTime - tipSince < 0.45f) return;
-			Vector2 m = ScreenToGui(Input.mousePosition);
-			float w = Measure(shownTip, 12) + 20f;
-			Rect r = new Rect(Mathf.Clamp(m.x + 12f, Full.x + 4f, Full.xMax - w - 4f), m.y + 22f, w, 28f);
-			if (r.yMax > Full.yMax - 4f) r.y = m.y - 36f;
+			float maxText = Mathf.Min(420f, Full.width - 48f);
+			float single = Measure(shownTip, 12);
+			bool oneLine = single <= maxText && shownTip.IndexOf('\n') < 0;
+			float textW = Mathf.Min(single, maxText);
+			float h = oneLine ? 30f : ParagraphHeight(shownTip, 12, textW) + 12f;
+			float w = textW + 22f;
+			Rect r;
+			if (shownTipFocus && navHasFocus)
+			{
+				Vector2 a = GUIUtility.ScreenToGUIPoint(navFocusRect.min), b = GUIUtility.ScreenToGUIPoint(navFocusRect.max);
+				r = new Rect((a.x + b.x) / 2f - w / 2f, b.y + 12f, w, h);
+				if (r.yMax > Full.yMax - 4f) r.y = a.y - h - 12f;
+			}
+			else
+			{
+				Vector2 m = ScreenToGui(Input.mousePosition);
+				r = new Rect(m.x + 12f, m.y + 22f, w, h);
+				if (r.yMax > Full.yMax - 4f) r.y = m.y - h - 8f;
+			}
+			r.x = Mathf.Clamp(r.x, Full.x + 4f, Full.xMax - w - 4f);
 			Round(r, 8f, Hex(0x05060A));
 			RoundOutline(r, 8f, 1f, HairlineStrong);
-			Text(r, shownTip, 12, TextColor, false, TextAnchor.MiddleCenter);
+			if (oneLine) Text(r, shownTip, 12, TextColor, false, TextAnchor.MiddleCenter);
+			else Paragraph(new Rect(r.x + 11f, r.y + 6f, textW, h - 12f), shownTip, 12, TextColor);
 		}
 
 		// ------------------------------------------------------------------ row layout

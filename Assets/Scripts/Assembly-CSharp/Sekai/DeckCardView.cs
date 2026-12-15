@@ -147,7 +147,7 @@ namespace Sekai
 		public void SetupCostumeInfo(bool isMVOnlyDeck)
 		{
 			MVOnlyDeckCacheData mVOnlyDeckCacheData = MVOnlyDeckCacheData.LoadFromStorage();
-			
+			DeckCostumeCell.CellData cellData = new DeckCostumeCell.CellData();
 			MVOnlyDeckCostumeLocalData mvOnlyDeckCostumeLocalData;
 			if (isMVOnlyDeck)
 			{
@@ -158,11 +158,14 @@ namespace Sekai
 			{
 				mvOnlyDeckCostumeLocalData = null;
 			}
-			
-			
-			
-			
-			
+			cellData.mvOnlyDeckCostumeLocalData = mvOnlyDeckCostumeLocalData;
+			cellData.MasterGameCharacter = masterGameCharacter;
+			cellData.MasterCard = viewData.MasterCard;
+			cellData.OnClick = (MasterGameCharacter gameCharacter, CostumePartType partType) =>
+			{
+				OnClickCostumeSelect(gameCharacter, partType, isMVOnlyDeck);
+			};
+			cardInfoView.SetThumbnails(cellData);
 		}
 
 		private void OnClickCostumeSelect(MasterGameCharacter masterGameCharacter, CostumePartType partType, bool isMVOnlyDeck)

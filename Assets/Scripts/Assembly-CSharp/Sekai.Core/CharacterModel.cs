@@ -930,7 +930,10 @@ namespace Sekai.Core
 			while (true)
 			{
 				global::UnityEngine.Material sharedMaterial = materialDatas[(nint)num].SharedMaterial;
-				if (sharedMaterial.HasFloat(global::Sekai.ShaderPropertyID.IS_ACCESSORY_ID))
+				// SekaiMV: when costumes are picked in quick succession the accessory of the pick before can be destroyed
+				// already; its material is then gone, the call below threw, and the model update stopped half way (the
+				// costume screen kept showing the old state).
+				if (sharedMaterial != null && sharedMaterial.HasFloat(global::Sekai.ShaderPropertyID.IS_ACCESSORY_ID))
 				{
 					sharedMaterial.SetFloat(global::Sekai.ShaderPropertyID.IS_ACCESSORY_ID, 1f);
 				}

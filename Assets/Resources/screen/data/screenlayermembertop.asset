@@ -34,7 +34,7 @@ MonoBehaviour:
   MaskOutHaveDirection: 0
   DisplayHeader: 2
   DisplayCategory: 263
-  DisplayPlayerInfo: 2
+  DisplayPlayerInfo: 4
   DisplayBackUIScreen: 2
   EnableBackUIScreen: 1
   DisplayScreenName: 2

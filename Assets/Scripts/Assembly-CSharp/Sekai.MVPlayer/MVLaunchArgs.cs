@@ -114,7 +114,8 @@ namespace Sekai.MVPlayer
 					vocal = null;
 					return;
 				}
-				player.ReturnToDashboard();
+				// The song is played from the panel, also after an MV the game's own screens started.
+				player.ReturnToPanel();
 			}
 		}
 	}

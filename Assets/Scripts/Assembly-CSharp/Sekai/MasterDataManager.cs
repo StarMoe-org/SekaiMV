@@ -8039,9 +8039,22 @@ namespace Sekai
 				args = global::System.Array.Empty<object>();
 				formatMessage = "MasterCollaborationModeが存在しません";
 			}
+			if (formatMessage == "MasterCollaborationModeが存在しません")
+			{
+				// SekaiMV: this master data has no collaboration modes at all. Each song in the music cache asked and logged an
+				// error with a stack trace (several per opening of the MV list); say it once instead.
+				if (!collaborationModesMissingSaid)
+				{
+					collaborationModesMissingSaid = true;
+					global::UnityEngine.Debug.LogWarning("[SekaiMV] " + formatMessage + " (said once)");
+				}
+				return null;
+			}
 			global::CP.LogUtility.LogError(formatMessage, args);
 			return null;
 		}
+
+		private static bool collaborationModesMissingSaid;
 
 		[global::JetBrains.Annotations.CanBeNullAttribute]
 		public global::System.Collections.Generic.Dictionary<int, global::Sekai.ApiData.MasterCustomMusicScoreTag> GetMasterCustomMusicScoreTags()

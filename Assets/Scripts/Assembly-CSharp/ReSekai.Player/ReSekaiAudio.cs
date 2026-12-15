@@ -155,6 +155,8 @@ namespace ReSekai
 
 		public static void Apply()
 		{
+			// The settings page may change the volume before the sound library has started; the player applies it on start.
+			if (!CriAtomPlugin.IsLibraryInitialized()) return;
 			CriAtomExAsr.SetBusVolume(MasterBusName, muted ? 0f : Volume);
 		}
 

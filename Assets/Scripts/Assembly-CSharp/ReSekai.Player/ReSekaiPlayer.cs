@@ -81,6 +81,21 @@ namespace ReSekai
 		void ReturnToDashboard();
 	}
 
+	/// <summary>
+	/// A player whose failed load can be tried again (SekaiVL's live): the HUD's failure panel then offers 重试 as its main
+	/// button, with 返回列表 beside it and <see cref="FailureDetail"/> behind 详细信息. A player without it keeps the single
+	/// 返回列表.
+	/// </summary>
+	public interface IReSekaiRetryable
+	{
+		/// <summary>The exception behind IReSekaiPlayer.FailureText (type and message); empty when there is none.</summary>
+		string FailureDetail { get; }
+		/// <summary>The failure can be tried again now.</summary>
+		bool CanRetry { get; }
+		/// <summary>Loads the same content again (leaving the failed player as the app needs).</summary>
+		void Retry();
+	}
+
 	public static class ReSekaiPlayer
 	{
 		private static IReSekaiPlayer current;

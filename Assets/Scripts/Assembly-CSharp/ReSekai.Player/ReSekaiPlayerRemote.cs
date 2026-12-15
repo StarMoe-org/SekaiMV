@@ -42,7 +42,7 @@ namespace ReSekai
 				Schema = Schema("{\"preset\":{\"type\":\"string\",\"enum\":[\"front\",\"close\",\"high\",\"left\",\"right\"]},"
 					+ "\"position\":{\"type\":\"array\",\"items\":{\"type\":\"number\"},\"description\":\"相机位置 [x,y,z]，舞台中心在原点，y 向上，观众席在 " + (ReSekaiPlayerApp.FrontYaw == 0f ? "-z" : "+z") + "\"},"
 					+ "\"look_at\":{\"type\":\"array\",\"items\":{\"type\":\"number\"},\"description\":\"看向的点 [x,y,z]\"},"
-					+ "\"fov\":{\"type\":\"number\",\"description\":\"视角，度\"},\"roll\":{\"type\":\"number\"},"
+					+ "\"fov\":{\"type\":\"number\",\"description\":\"视野（FOV），度\"},\"roll\":{\"type\":\"number\"},"
 					+ "\"follow\":{\"type\":\"integer\",\"description\":\"镜头看向第几个角色（只转向，不移动），0 为不看\"},"
 					+ "\"track\":{\"type\":\"integer\",\"description\":\"跟拍第几个角色：镜头随这个角色在舞台上移动，方向固定对着舞台（不随角色转身），0 为停止跟拍（机位留在原处）\"},"
 					+ "\"track_view\":{\"type\":\"string\",\"enum\":[\"front\",\"back\",\"left\",\"right\",\"top\"],\"description\":\"跟拍方向，以观众席为正面：front 面对面看脸，back 在身后、和角色同一朝向，left、right 两侧，top 俯视\"},"
@@ -126,8 +126,17 @@ namespace ReSekai
 					+ "\"dither\":{\"type\":\"boolean\"},\"monitor\":{\"type\":\"integer\",\"enum\":[0,1,2,3],\"description\":\"" + ReSekaiPlayerApp.MonitorHelp + "\"},"
 					+ "\"codec\":{\"type\":\"string\",\"enum\":[\"h264\",\"h265\",\"h265_gpu\"],\"description\":\"h265_gpu 用 NVIDIA 显卡编码，快得多\"},\"crf\":{\"type\":\"integer\",\"description\":\"0–51，越小越清晰\"},"
 					+ "\"ten_bit\":{\"type\":\"boolean\"},\"chroma444\":{\"type\":\"boolean\"},\"encoder_preset\":{\"type\":\"string\",\"enum\":[\"fast\",\"medium\",\"slow\",\"veryslow\"]},"
-					+ "\"png16\":{\"type\":\"boolean\",\"description\":\"PNG 序列存 16 位\"}}"),
+					+ "\"png16\":{\"type\":\"boolean\",\"description\":\"PNG 序列存 16 位\"},"
+					+ "\"frame_rate\":{\"type\":\"integer\",\"description\":\"观看帧率（仅 preview）：60 为游戏原版；另可选 30，以及不超过显示器刷新率的 120、144、165 和显示器本身的刷新率\"},"
+					+ "\"hdr\":{\"type\":\"integer\",\"enum\":[0,1,2,3],\"description\":\"MP4 的动态范围（仅 record）：0 SDR，1 HDR10，2 HLG，3 杜比视界（HLG 加杜比视界元数据，仅 macOS）\"},"
+					+ "\"hdr_peak\":{\"type\":\"integer\",\"description\":\"HDR 高光峰值，尼特（250–1000，界面提供 400、600、1000）；preview 与 record 各有一份，分别用于 HDR 显示和 HDR 视频\"},"
+					+ "\"hdr_display\":{\"type\":\"boolean\",\"description\":\"HDR 显示（实验，仅 preview）：显示器切到 HDR 输出，高光按 hdr_peak 扩展；需要支持 HDR 输出的版本和显示器\"},"
+					+ "\"hdr_bloom\":{\"type\":\"number\",\"description\":\"HDR 下的泛光倍数（0–2，乘在 bloom 上），仅在 HDR 显示或录制 HDR 视频时起作用\"}}"),
 				Description = "查看或修改画质：观看用一套（要实时），录制用一套（不在乎速度）。不给参数只返回当前设置。" },
+			new Tool { Name = "spatial_audio", Run = (r, c) => r.SpatialAudio(c),
+				Schema = Schema("{\"mode\":{\"type\":\"string\",\"enum\":[\"off\",\"front\",\"camera\"],\"description\":\"off 关闭；front 两只虚拟音箱固定在前方左右 30°；camera 自由镜头下音箱在舞台上、随镜头位置和朝向变化（原镜头时固定在前方）\"},"
+					+ "\"head_tracking\":{\"type\":\"boolean\",\"description\":\"AirPods 头部追踪（实验，不保存；测试运行中音频库不开启）\"}}"),
+				Description = "耳机空间音频（只在 macOS）：歌曲的左右声道作为两只虚拟音箱。只影响收听，录像和导出仍是原立体声。这里改的只用于这次运行，不保存。不给参数只返回当前状态。" },
 		};
 
 		/// <summary>The player part of status, after the app's own screen and content fields.</summary>
@@ -154,6 +163,7 @@ namespace ReSekai
 				o["characters"] = p.CharacterCount;
 				o["cast"] = Cast(p);
 				o["camera"] = CameraState(p);
+				if (ReSekaiSpatialAudio.Supported) o["spatial_audio"] = ReSekaiSpatialAudio.Describe();
 				ReSekaiPractice practice = ReSekaiPractice.Of(p);
 				if (practice != null) o["practice"] = PracticeState(p, practice);
 				o["quality"] = new JObject
@@ -1096,6 +1106,25 @@ namespace ReSekai
 			return perFrameMethods[type] = string.Join(" ", marks);
 		}
 
+		private IEnumerator SpatialAudio(Call c)
+		{
+			if (c.Args["mode"] != null || c.Args["head_tracking"] != null)
+			{
+				if (!ReSekaiSpatialAudio.Supported) throw new InvalidOperationException("这个平台没有空间音频（只在 macOS）");
+				ReSekaiSpatialAudio.Mode mode = ReSekaiSpatialAudio.Current;
+				if (c.Args["mode"] != null)
+				{
+					int index = Array.IndexOf(ReSekaiSpatialAudio.Keys, (string)c.Args["mode"]);
+					if (index < 0) throw new ArgumentException("mode 只能是 off、front、camera");
+					mode = (ReSekaiSpatialAudio.Mode)index;
+				}
+				bool head = c.Args["head_tracking"] != null ? (bool)c.Args["head_tracking"] : ReSekaiSpatialAudio.HeadTracking;
+				ReSekaiSpatialAudio.Set(mode, head, false);
+			}
+			c.Json(ReSekaiSpatialAudio.Describe());
+			yield break;
+		}
+
 		private IEnumerator Quality(Call c)
 		{
 			string target = (string)c.Args["target"] ?? "preview";
@@ -1126,7 +1155,15 @@ namespace ReSekai
 			{
 				int index = Array.IndexOf(PresetNames, (string)a["preset"]);
 				if (index < 0) throw new ArgumentException("preset 只能是 original、high、best、extreme");
+				int frameRate = q.frameRate, hdr = q.hdr, hdrPeak = q.hdrPeak;
+				bool hdrDisplay = q.hdrDisplay;
+				float hdrBloom = q.hdrBloom;
 				JsonUtility.FromJsonOverwrite(JsonUtility.ToJson(ReSekaiRenderQuality.Preset(index, forRecording)), q);
+				q.hdrBloom = hdrBloom;
+				q.frameRate = frameRate;
+				q.hdrDisplay = hdrDisplay;
+				q.hdr = hdr;
+				q.hdrPeak = hdrPeak;
 				changed = true;
 			}
 			if (a["super_sample"] != null) { q.superSample = Mathf.Clamp((float)a["super_sample"], 1f, 4f); changed = true; }
@@ -1137,6 +1174,18 @@ namespace ReSekai
 			if (a["bloom"] != null) { q.bloom = Mathf.Clamp((float)a["bloom"], 0f, 4f); changed = true; }
 			if (a["dither"] != null) { q.dither = (bool)a["dither"]; changed = true; }
 			if (a["monitor"] != null) { q.monitor = Mathf.Clamp((int)a["monitor"], 0, 3); changed = true; }
+			if (a["frame_rate"] != null && !forRecording)
+			{
+				int rate = (int)a["frame_rate"];
+				if (rate == 60) rate = 0;
+				if (!ReSekaiClock.FrameRateChoices().Contains(rate)) throw new ArgumentException("frame_rate 只能是 " + string.Join("、", ReSekaiClock.FrameRateChoices().Select(r => r == 0 ? 60 : r)));
+				q.frameRate = rate;
+				changed = true;
+			}
+			if (a["hdr"] != null && forRecording) { q.hdr = Mathf.Clamp((int)a["hdr"], 0, 3); changed = true; }
+			if (a["hdr_peak"] != null) { q.hdrPeak = Mathf.Clamp((int)a["hdr_peak"], 250, 1000); changed = true; }
+			if (a["hdr_display"] != null && !forRecording) { q.hdrDisplay = (bool)a["hdr_display"]; changed = true; }
+			if (a["hdr_bloom"] != null) { q.hdrBloom = Mathf.Clamp((float)a["hdr_bloom"], 0f, 2f); changed = true; }
 			if (a["codec"] != null)
 			{
 				string codec = (string)a["codec"];

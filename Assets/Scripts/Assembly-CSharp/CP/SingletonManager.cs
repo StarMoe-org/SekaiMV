@@ -40,6 +40,13 @@ namespace CP
 		public void Create<T>()
 		{
 			global::System.Type typeFromHandle = typeof(T);
+			// ReSekai: a singleton that was asked for before its turn already exists (ApplicationLogger stamps every logged
+			// error with MasterDataManager's clock, so one error during start-up creates it early). A second one would
+			// destroy itself in Awake and throw below, and the caller would skip the rest of its start-up.
+			if (singletons.ContainsKey(typeFromHandle))
+			{
+				return;
+			}
 			global::UnityEngine.GameObject gameObject = new global::UnityEngine.GameObject(typeFromHandle.Name, typeFromHandle);
 			gameObject.transform.parent = transform;
 			global::UnityEngine.Component component = gameObject.GetComponent(typeFromHandle);

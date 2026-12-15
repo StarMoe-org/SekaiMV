@@ -86,6 +86,15 @@ namespace ReSekai
 			yield break;
 		}
 
+		/// <summary>The gamepad's part of status: the focus ring (null when it is not showing) and the mapping.</summary>
+		private static void PadStatus(JObject o)
+		{
+			o["nav"] = ReSekai.ReSekaiGui.NavFocusInfo;
+			o["nav_controls"] = ReSekai.ReSekaiGui.NavDump;
+			o["gamepad_map"] = ReSekaiGamepad.MapText;
+			o["volume"] = Math.Round(ReSekaiAudio.Volume, 3);
+		}
+
 		private IEnumerator Status(Call c)
 		{
 			var o = new JObject { ["update"] = ReSekaiUpdate.ToJson() };
@@ -102,6 +111,7 @@ namespace ReSekai
 					o["preview"] = d.PreviewPlaying;
 					if (d.IsBusy) o["progress"] = Math.Round(d.Progress, 2);
 				}
+				PadStatus(o);
 				c.Json(o);
 				yield break;
 			}
@@ -122,6 +132,7 @@ namespace ReSekai
 					o["held_audio_ms"] = heldMs;
 				}
 			}
+			PadStatus(o);
 			c.Json(o);
 		}
 
@@ -195,6 +206,8 @@ namespace ReSekai
 			IReSekaiPlayer p = Player();
 			if (p == null) throw new InvalidOperationException("不在 MV 里");
 			if (p.IsRecorderBusy) throw new InvalidOperationException("正在录制，先 record action=cancel");
+			// The list page is the panel, where list_mvs / play_mv work, also after an MV the game's own screens started.
+			MVLaunch.PreferPanel();
 			p.ReturnToDashboard();
 			c.Text("正在回到列表页。");
 			yield break;

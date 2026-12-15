@@ -1603,10 +1603,26 @@ namespace Sekai
 					userCharacterCostume3DRequest.headCostume3dId = selectedCostumeAccessoryId;
 					userCharacterCostume3DRequest.bodyCostume3dId = selectedCostumeBodyId;
 					userCharacterCostume3DRequest.hairCostume3dId = selectedCostumeHeadId;
-					
-					
+					// SekaiMV: no server. The game posts this request and takes the changed costume from the answer; here the
+					// local wardrobe keeps it and updates UserDataManager, then the screen goes on as after a successful answer.
+					global::Sekai.MVPlayer.MVWardrobe.Change(masterCharacter.id, selectUnitType, selectedCostumeAccessoryId, selectedCostumeHeadId, selectedCostumeBodyId);
+					OnChangedCostume(userCharacterCostume3DRequest);
 				}
 			}
+		}
+
+		/// <summary>SekaiMV: what OnFinishAPI does after a successful answer.</summary>
+		private void OnChangedCostume(UserCharacterCostume3DRequest request)
+		{
+			backupEditData.AccessoryLiveCostumeId = request.headCostume3dId;
+			backupEditData.BodyLiveCostumeId = request.bodyCostume3dId;
+			backupEditData.HairLiveCostumeId = request.hairCostume3dId;
+			userCharacterCostume3D = global::CP.SingletonMonoBehaviour<global::Sekai.UserDataManager>.Instance.GetCharacterCostume3D(masterCharacter.id, selectUnitType);
+			global::System.Collections.IEnumerator enumerator = global::CP.SystemUtility.DelayCall(this, RefreshScreen, 0.01f);
+			SetSelectedBodyCostume(request.bodyCostume3dId);
+			SetSelectedAccessoryCostume(request.headCostume3dId);
+			SetSelectedHairCostume(request.hairCostume3dId);
+			ScreenManager.Instance.ShowSubWindowDialog<SubWindowDialog>(WordingManager.Get("MSG_COSTUME_CHANGE_COMPLETE"));
 		}
 
 		private void OnFinishAPI(APICore<UserCharacterCostume3DRequest, SuiteUserCommonResponse> core)

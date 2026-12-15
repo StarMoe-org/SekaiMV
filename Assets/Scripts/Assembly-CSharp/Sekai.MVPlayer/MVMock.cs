@@ -24,6 +24,7 @@ namespace Sekai.MVPlayer
 			SuiteUser s = Build(masterDir);
 			Normalize(s);
 			Users.UpdateAll(s);
+			MVWardrobe.SetDefaults(s.userCharacterCostume3ds);   // with the costumes the player chose over them
 			// The game's clock is the server's (TimeUtility.GetCurrentTimestamp = last server date + time since): without one
 			// it reads 1970, and lists filtered by publishedAt (the costume screen's CostumeSelectViewUseCase) come out almost empty.
 			M.SaveSystemData(new SystemResponse { serverDate = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() });
@@ -60,7 +61,8 @@ namespace Sekai.MVPlayer
 			s.userRegistration = new UserRegistration { userId = MockUserId, platform = "android", registeredAt = (ulong)now };
 			s.userGamedata = new UserGamedata { userId = MockUserId, name = "SekaiMV", deck = 1, rank = 1 };
 			s.userProfile = new UserProfile { word = string.Empty, profileImageType = "leader", twitterId = string.Empty };
-			s.userDecks = new[] { new UserDeck { userId = MockUserId, deckId = 1, name = "1" } };
+			s.userDecks = MVDecks.Initial(MockUserId);   // the ordinary decks, as the game's deck screens last saved them
+			s.userGamedata.deck = MVDecks.Main;
 			s.userCharacters = M.GetMasterGameCharacterList().Select(c => new UserCharacter { userId = MockUserId, characterId = c.id, characterRank = 1 }).ToArray();
 			s.userMusics = M.GetMasterMusicAllMap().Keys.Select(id => new UserMusic { musicId = id }).ToArray();
 			// Every vocal owned, covers (another vocal) included: MusicUtility.IsOwnedMusicVocal reads this list.

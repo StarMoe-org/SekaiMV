@@ -29,8 +29,11 @@ namespace Sekai.Service
 			status = Status.None;
 			_isInterruption = false;
 			_onSuccessSaveDeck = onSuccessSaveDeck;
-			
-			
+			// SekaiMV: no server. The game posts the request and finishes in OnFinishDeckAPI; the local decks answer here
+			// (without this the wait below never ends and the deck screens cannot be left).
+			global::Sekai.MVPlayer.MVDecks.Answer(userDeckRequest);
+			status = Status.Success;
+			onSuccessSaveDeck?.Invoke();
 			await global::Cysharp.Threading.Tasks.UniTask.WaitUntil(() =>
 			{
 				bool isInterruption = _isInterruption;

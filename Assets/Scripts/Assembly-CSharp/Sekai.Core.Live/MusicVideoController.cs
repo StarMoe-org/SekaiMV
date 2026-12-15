@@ -226,8 +226,17 @@ namespace Sekai.Core.Live
 		private global::System.Collections.IEnumerator LiveExit(float waitTime)
 		{
 			yield return new global::UnityEngine.WaitForSeconds(waitTime);
-			liveViews.Finish();
-			yield return new global::UnityEngine.WaitForSeconds(2f);
+			if (exitRequested)
+			{
+				// SekaiMV: the player asked to leave; a short fade instead of the song end's 2 s (PACE-4).
+				liveViews.Finish(0.3f);
+				yield return new global::UnityEngine.WaitForSecondsRealtime(0.3f);
+			}
+			else
+			{
+				liveViews.Finish();
+				yield return new global::UnityEngine.WaitForSeconds(2f);
+			}
 			Exit();
 		}
 
@@ -245,7 +254,12 @@ namespace Sekai.Core.Live
 				return;
 			}
 			global::Sekai.OutGameController.BootData.BootScreenType = global::CP.SingletonMonoBehaviour<global::Sekai.UserDataManager>.Instance.GetReturnScreenTypeFromMusicVideo();
-			global::CP.SingletonMonoBehaviour<global::Sekai.SceneManager>.Instance.RequestScene(global::Sekai.SceneManager.Scene.OutGame);
+			// SekaiMV: this override never ran the base's OnExit, so GC stayed off after an MV until OutGame's Awake turned it
+			// back on; the panel route below no longer passes OutGame.
+			global::ReSekai.ReSekaiWeb.SetGCMode(global::UnityEngine.Scripting.GarbageCollector.Mode.Enabled);
+			// SekaiMV: back to the game's MV list when the MV was started there (through OutGame), else straight to the start
+			// panel; OutGame used to be loaded first only to be left again for the panel (NAT-2, NAT-3).
+			global::Sekai.MVPlayer.MVLaunch.LeaveMV();
 			static void RemoveScene()
 			{
 				global::CP.SingletonMonoBehaviour<global::Sekai.SceneManager>.Instance.RemoveScene(global::Sekai.SceneManager.Scene.Core);

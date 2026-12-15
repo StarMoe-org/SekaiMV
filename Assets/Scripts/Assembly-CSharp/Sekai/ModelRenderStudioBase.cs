@@ -98,8 +98,24 @@ namespace Sekai
 			cameraSetting = data;
 			int num = width;
 			int num2 = height;
-			global::UnityEngine.RenderTextureDescriptor renderTextureDescriptor = default;
-			RenderTexture = new global::UnityEngine.RenderTexture(new global::UnityEngine.RenderTextureDescriptor(num, num2, global::UnityEngine.RenderTextureFormat.ARGB32, 24));
+			// ReSekai: the game draws this picture 1024 pixels high without anti-aliasing and stretches it over the screen: fine
+			// on a phone, jagged in a desktop window several times that size (the game's render loop takes no MSAA either).
+			// On a desktop it is drawn at twice the height of the window (at most 4096) with mip maps, so the UI shrinks it
+			// with a proper filter: every screen pixel is the average of the pixels drawn for it.
+			global::UnityEngine.RenderTextureDescriptor renderTextureDescriptor = new global::UnityEngine.RenderTextureDescriptor(num, num2, global::UnityEngine.RenderTextureFormat.ARGB32, 24);
+			if (!global::UnityEngine.Application.isMobilePlatform && num2 > 0)
+			{
+				int tall = global::UnityEngine.Mathf.Clamp(global::UnityEngine.Screen.height * 2, num2, 4096);
+				renderTextureDescriptor.width = global::UnityEngine.Mathf.Max(1, global::UnityEngine.Mathf.RoundToInt((float)num * tall / num2));
+				renderTextureDescriptor.height = tall;
+				renderTextureDescriptor.useMipMap = true;
+				renderTextureDescriptor.autoGenerateMips = true;
+			}
+			RenderTexture = new global::UnityEngine.RenderTexture(renderTextureDescriptor);
+			if (renderTextureDescriptor.useMipMap)
+			{
+				RenderTexture.filterMode = global::UnityEngine.FilterMode.Trilinear;
+			}
 			renderCamera.targetTexture = RenderTexture;
 			global::Sekai.Live.ModelRenderStudioConfig.CameraSettingData cameraSettingData = cameraSetting;
 			if (cameraSettingData != null)

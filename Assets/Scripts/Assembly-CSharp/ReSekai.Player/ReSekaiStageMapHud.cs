@@ -51,7 +51,7 @@ namespace ReSekai
 		{
 			// The switch as this pass was laid out, so what hangs under it stays the same until the next one.
 			bool shown = ReSekaiStageMap.Shown;
-			bool on = G.LSwitchRow("走位图", shown, "俯视看每个人站哪、面向哪（P）");
+			bool on = G.LSwitchRow("走位图", shown, "俯视每人的站位与朝向（P）");
 			if (on != shown) ReSekaiStageMap.Shown = on;
 			if (!shown) return;
 			GUILayout.Space(4f);
@@ -61,8 +61,7 @@ namespace ReSekai
 			int side = (int)ReSekaiStageMap.AudienceSide;
 			pick = G.LSegmented(ReSekaiStageMap.SideNames, side);
 			if (pick >= 0 && pick != side) ReSekaiStageMap.AudienceSide = (ReSekaiStageMap.Side)pick;
-			G.LCaption(side == 0 ? "自动：镜像时观众在上，否则在下，左右和画面一致" : side == 1 ? "从台上往台下看：圆点往上就是往前走" : "从台下往台上看：圆点往下就是往前走");
-			G.LCaption("走位图可以拖动");
+			G.LCaption((side == 0 ? "自动：镜像时观众在上，否则在下" : side == 1 ? "从台上看台下：圆点向上即向前" : "从台下看台上：圆点向下即向前") + "；走位图可拖动");
 		}
 
 		// ------------------------------------------------------------------ map

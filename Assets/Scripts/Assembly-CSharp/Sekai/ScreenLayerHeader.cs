@@ -545,8 +545,15 @@ namespace Sekai
 			UpdateExp();
 			UpdateLiveBoostText();
 			bool flag = UpdateLiveBoostCount();
-			currencyText.SetText(global::CP.SingletonMonoBehaviour<global::Sekai.UserDataManager>.Instance.Information.chargedCurrency.Total.ToString());
-			currencyPaidText.SetText(global::CP.SingletonMonoBehaviour<global::Sekai.UserDataManager>.Instance.Information.chargedCurrency.paid.ToString());
+			// ReSekai: offline there is no charged currency (only the server sends it). Without this the NullReferenceException
+			// stopped OnInitComponent here, so the header's back button never reached the back key and the screen's AddScreen
+			// stopped half way (原版界面, the user's own log of 2026-12-13). The jewel counts stay as the prefab has them.
+			global::Sekai.ChargedCurrency charged = global::CP.SingletonMonoBehaviour<global::Sekai.UserDataManager>.Instance.Information?.chargedCurrency;
+			if (charged != null)
+			{
+				currencyText.SetText(charged.Total.ToString());
+				currencyPaidText.SetText(charged.paid.ToString());
+			}
 			
 		}
 
