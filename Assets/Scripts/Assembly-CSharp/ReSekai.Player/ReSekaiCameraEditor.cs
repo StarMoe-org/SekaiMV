@@ -326,8 +326,8 @@ namespace ReSekai
 			string playText = tiny ? null : paused ? "播放" : "暂停";
 			float playW = tiny ? h + 10f : G.ButtonWidth("播放", ReSekaiIcon.Play, 14, h, null, ReSekaiIcon.None, null, true, 16f);
 			if (G.Button(row.Left(playW), playText, paused ? ReSekaiIcon.Play : ReSekaiIcon.Pause, Look.Accent, tip: "播放 / 暂停（空格）", fontSize: 14, radius: h / 2f)) player.TogglePause();
-			if (G.Button(row.Left(bh, bh), null, ReSekaiIcon.StepBack, Look.Panel, tip: "上一帧（←）")) player.StepFrame(-1);
-			if (G.Button(row.Left(bh, bh), null, ReSekaiIcon.StepForward, Look.Panel, tip: "下一帧（→）")) player.StepFrame(1);
+			DrawStepButton(row.Left(bh, bh), -1, Look.Panel);
+			DrawStepButton(row.Left(bh, bh), 1, Look.Panel);
 			row.Separator();
 			if (G.Button(row.Left(bh, bh), null, ReSekaiIcon.KeyPrev, Look.Panel, tip: "上一个关键帧（[）")) JumpKeyframe(-1);
 			if (G.Button(row.Left(bh, bh), null, ReSekaiIcon.KeyNext, Look.Panel, tip: "下一个关键帧（]）")) JumpKeyframe(1);

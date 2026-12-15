@@ -151,8 +151,8 @@ namespace ReSekai
 			foreach (Frame frame in Queue.GetConsumingEnumerable())
 			{
 				if (Error != null) continue;
-				byte[] encoded = png
-					? ImageConversion.EncodeArrayToPNG(frame.Data, sixteenBit ? GraphicsFormat.R16G16B16A16_UNorm : GraphicsFormat.R8G8B8A8_UNorm, (uint)width, (uint)height)
+				byte[] encoded = sixteenBit ? ReSekaiPng.EncodeRgb16(frame.Data, width, height)
+					: png ? ImageConversion.EncodeArrayToPNG(frame.Data, GraphicsFormat.R8G8B8A8_UNorm, (uint)width, (uint)height)
 					: ImageConversion.EncodeArrayToJPG(frame.Data, GraphicsFormat.R8G8B8A8_UNorm, (uint)width, (uint)height, 0, 95);
 				Return(frame.Data);
 				File.WriteAllBytes(Path.Combine(directory, FileName(frame.Index, png)), encoded);
@@ -605,7 +605,7 @@ namespace ReSekai
 			}
 		}
 
-		private static void ThrowJavaException()
+		internal static void ThrowJavaException()
 		{
 			IntPtr exception = AndroidJNI.ExceptionOccurred();
 			if (exception == IntPtr.Zero) return;

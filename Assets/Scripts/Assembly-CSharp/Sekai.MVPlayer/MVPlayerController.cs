@@ -38,7 +38,6 @@ namespace Sekai.MVPlayer
 		private bool audioPlaying;
 		private float nextAudioRestartTime;
 		private float lastScrubTime;
-		private bool stepPending;
 		private bool released;
 		private Vector2Int requestedResolution;
 		private long pathAppliedMs = long.MinValue;
@@ -57,6 +56,7 @@ namespace Sekai.MVPlayer
 		public ReSekaiReplayTimeline ReplayTimeline { get; private set; }
 		public ReSekaiFreeCamera FreeCamera => freeCamera;
 		public ReSekaiOfflineRecorder Recorder => recorder;
+		public ReSekaiScreenshot Screenshot { get; private set; }
 		public ReSekaiFrontView FrontView => frontView;
 		public MusicVideoController Mv => mv;
 
@@ -200,6 +200,8 @@ namespace Sekai.MVPlayer
 
 			recorder = gameObject.AddComponent<ReSekaiOfflineRecorder>();
 			recorder.Setup(this);
+			Screenshot = gameObject.AddComponent<ReSekaiScreenshot>();
+			Screenshot.Setup(this);
 
 			long endMs = SongEndMs();
 			// One song: one chapter from the start to the end.
@@ -274,7 +276,6 @@ namespace Sekai.MVPlayer
 				Clock.Advance();
 				FollowAudio();
 			}
-			if (stepPending) stepPending = false;
 			if (!Clock.IsPaused && !Clock.IsFixedStep && Clock.IsAtEnd)
 			{
 				OnPlaybackFinished();
@@ -468,6 +469,7 @@ namespace Sekai.MVPlayer
 
 		public bool SeekInternal(long targetMs, bool restartAudio)
 		{
+			Clock.ClearPendingSteps();
 			Clock.SetTimeMs(targetMs);
 			try
 			{
@@ -514,9 +516,7 @@ namespace Sekai.MVPlayer
 			{
 				// One real simulation step: cloth, tweens and motion move along.
 				songAudioStale = true;
-				stepPending = true;
 				Clock.RequestStep();
-				Clock.ApplyEngineTime();
 			}
 			else
 			{
@@ -633,7 +633,15 @@ namespace Sekai.MVPlayer
 			activeQuality = quality.Clone();
 			if (Clock != null && Clock.OwnsEngineTime) Clock.ApplyLivePace();
 			ReSekaiHdrDisplay.Apply(this, activeQuality);
-			int msaa = ReSekaiRenderQuality.ApplyGlobal(activeQuality);
+			ApplyPicture(activeQuality);
+			requestedResolution = Vector2Int.zero;
+			ApplyDisplayResolution();
+		}
+
+		/// <summary>The options that change how the MV is drawn, apart from its size.</summary>
+		private void ApplyPicture(ReSekaiQualityProfile quality)
+		{
+			int msaa = ReSekaiRenderQuality.ApplyGlobal(quality);
 			if (mainCamera != null)
 			{
 				mainCamera.allowMSAA = msaa > 1;
@@ -645,18 +653,27 @@ namespace Sekai.MVPlayer
 			if (postEffect != null)
 			{
 				// The MV's post chain applies these every frame (PostEffectV2.SetAntiAliasing, BloomScale).
-				postEffect.SetAntiAliasing(activeQuality.smaa ? AntialiasingMode.SubpixelMorphologicalAntiAliasing : AntialiasingMode.None);
-				postEffect.BloomScale = ReSekaiRenderQuality.EffectiveBloom(activeQuality);
+				postEffect.SetAntiAliasing(quality.smaa ? AntialiasingMode.SubpixelMorphologicalAntiAliasing : AntialiasingMode.None);
+				postEffect.BloomScale = ReSekaiRenderQuality.EffectiveBloom(quality);
 			}
-			int monitor = Mathf.Clamp(activeQuality.monitor, 0, MonitorScales.Length - 1);
+			int monitor = Mathf.Clamp(quality.monitor, 0, MonitorScales.Length - 1);
 			// Resizing the screens rebuilds their render texture, so only when it changes (sliders apply every frame).
-			if (monitor != appliedMonitor)
-			{
-				appliedMonitor = monitor;
-				SetMonitorResolution(MonitorScales[monitor]);
-			}
-			requestedResolution = Vector2Int.zero;
-			ApplyDisplayResolution();
+			if (monitor == appliedMonitor) return;
+			appliedMonitor = monitor;
+			SetMonitorResolution(MonitorScales[monitor]);
+		}
+
+		public void BeginStill(ReSekaiQualityProfile quality, RenderTexture target)
+		{
+			ApplyPicture(quality);
+			if (postEffect != null) postEffect.ApplyPictureOptions();
+			mainCamera.targetTexture = target;
+		}
+
+		public void EndStill()
+		{
+			mainCamera.targetTexture = ownTarget != null ? ownTarget : gameTarget;
+			ApplyPicture(activeQuality);
 		}
 
 		/// <summary>

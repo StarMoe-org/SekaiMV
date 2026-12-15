@@ -23,7 +23,7 @@ namespace ReSekai
 
 		private double currentTimeSec;
 		private int settleFrames;
-		private bool stepRequested;
+		private int stepFrames;
 		private float savedMaximumDeltaTime = -1f;
 		private int savedTargetFrameRate;
 		private int savedVSyncCount;
@@ -58,8 +58,10 @@ namespace ReSekai
 			PlaybackSpeed = 1f;
 			DriftCorrection = 1f;
 			IsFixedStep = false;
-			stepRequested = false;
+			stepFrames = 0;
+			stepActive = false;
 			settleFrames = 0;
+			settleActive = false;
 			SetTimeMs(startMs);
 		}
 
@@ -181,7 +183,7 @@ namespace ReSekai
 		public void BeginFixedStep()
 		{
 			IsFixedStep = true;
-			stepRequested = false;
+			stepFrames = 0;
 			settleFrames = 0;
 			QualitySettings.vSyncCount = 0;
 			Application.targetFrameRate = -1;
@@ -202,13 +204,26 @@ namespace ReSekai
 			settleFrames = Math.Max(settleFrames, frames);
 		}
 
-		/// <summary>Run exactly one simulation step while paused.</summary>
+		/// <summary>
+		/// Run one simulation step while paused, in the frame after the next <see cref="ApplyEngineTime"/>. A few wait their
+		/// turn, so quick presses count; a button held on a slow machine does not pile up more.
+		/// </summary>
 		public void RequestStep()
 		{
-			stepRequested = true;
+			stepFrames = Math.Min(stepFrames + 1, 4);
 		}
 
-		/// <summary>Advance by the engine's own delta, which already includes pause, speed and the hitch cap.</summary>
+		/// <summary>A seek takes the place of the steps still waiting.</summary>
+		public void ClearPendingSteps()
+		{
+			stepFrames = 0;
+		}
+
+		/// <summary>
+		/// Advance by the engine's own delta, which already includes pause, speed and the hitch cap. Also in the frame the
+		/// player is paused in: the engine fixes a frame's delta when the frame begins, so the timelines and the Animators
+		/// still make this step, and a clock that did not was a frame behind the picture after every pause.
+		/// </summary>
 		public void Advance()
 		{
 			if (!IsFixedStep)
@@ -217,7 +232,7 @@ namespace ReSekai
 				{
 					SetTimeSec(currentTimeSec + SimulationStepSec);
 				}
-				else if (!IsPaused && !settleActive)
+				else if (!settleActive)
 				{
 					SetTimeSec(currentTimeSec + Time.deltaTime);
 				}
@@ -228,7 +243,13 @@ namespace ReSekai
 		private bool settleActive;
 		private bool stepActive;
 
-		/// <summary>Call once per frame after Advance: decides what the next engine frame looks like.</summary>
+		/// <summary>The engine moves everything on in this frame: playing (up to the frame of the pause), one step, or a recording.</summary>
+		public bool IsMoving => IsFixedStep || stepActive || (!settleActive && Time.deltaTime > 0f);
+
+		/// <summary>
+		/// Call once per frame after Advance: decides what the next engine frame looks like. A step must not be armed
+		/// anywhere else: the Update of the same frame would take it for its own, and the engine never ran it.
+		/// </summary>
 		public void ApplyEngineTime()
 		{
 			settleActive = false;
@@ -238,9 +259,9 @@ namespace ReSekai
 				Time.timeScale = 1f;
 				Time.captureDeltaTime = (float)SimulationStepSec;
 			}
-			else if (IsPaused && stepRequested)
+			else if (IsPaused && stepFrames > 0 && !IsAtEnd)
 			{
-				stepRequested = false;
+				stepFrames--;
 				stepActive = true;
 				Time.timeScale = 1f;
 				Time.captureDeltaTime = (float)SimulationStepSec;
@@ -255,7 +276,7 @@ namespace ReSekai
 			else
 			{
 				settleFrames = 0;
-				stepRequested = false;
+				stepFrames = 0;
 				Time.captureDeltaTime = 0f;
 				Time.timeScale = IsPaused ? 0f : PlaybackSpeed * DriftCorrection;
 			}
