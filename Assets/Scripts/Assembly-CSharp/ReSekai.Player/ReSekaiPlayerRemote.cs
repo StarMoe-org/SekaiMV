@@ -91,6 +91,12 @@ namespace ReSekai
 				Schema = Schema("{\"time\":{\"type\":\"number\",\"description\":\"先暂停并跳到这一秒\"},\"width\":{\"type\":\"integer\",\"default\":960},"
 					+ "\"ui\":{\"type\":\"boolean\",\"default\":false,\"description\":\"截整个屏幕（含界面），否则只截舞台画面\"}}"),
 				Description = "截图（JPG），附带各角色名字、头部在图中的像素位置、世界坐标、离镜头的距离和脸的朝向（正面/侧面/背面）。HTTP 返回图片地址，MCP 直接返回图片。" },
+			new Tool { Name = "save_screenshot", Run = (r, c) => r.SaveScreenshot(c),
+				Schema = Schema("{\"time\":{\"type\":\"number\",\"description\":\"先暂停并跳到这一秒\"},"
+					+ "\"format\":{\"type\":\"string\",\"enum\":[\"png\",\"jpg\"]},\"png16\":{\"type\":\"boolean\",\"description\":\"PNG 每通道 16 位\"},"
+					+ "\"height\":{\"type\":\"integer\",\"enum\":[720,1080,1440,2160,2880,4320],\"description\":\"16:9 画面的高度\"},"
+					+ "\"quality\":{\"type\":\"object\",\"description\":\"只用于这一张的画质，字段同 quality 工具\"}}"),
+				Description = "存一张高画质截屏（不含界面）到图片文件夹或相册，返回保存位置。没给的项取截屏页里的设置；不影响播放和观看画质。只是想看画面用 screenshot。" },
 			new Tool { Name = "characters", Run = (r, c) => r.Characters(c),
 				Schema = Schema("{\"time\":{\"type\":\"number\",\"description\":\"秒；time、times、start/end 都不给就取当前时刻\"},"
 					+ "\"times\":{\"type\":\"array\",\"items\":{\"type\":\"number\"},\"description\":\"一次取多个时刻\"},"
@@ -193,7 +199,6 @@ namespace ReSekai
 		{
 			IReSekaiPlayer player = ReadyPlayer();
 			if (player.IsRecorderBusy) throw new InvalidOperationException("正在录制（可以 record action=cancel）");
-			if (player.IsScreenshotBusy) throw new InvalidOperationException("正在保存截屏，请稍后再试");
 			return player;
 		}
 
@@ -729,8 +734,8 @@ namespace ReSekai
 			if (c.Args["time"] != null)
 			{
 				if (p.IsRecorderBusy) throw new InvalidOperationException("录制中不能跳转");
-				if (p.IsScreenshotBusy) throw new InvalidOperationException("截屏中不能跳转");
 				p.SetPaused(true);
+				yield return null;   // the frame under way still plays on
 				p.Seek(Ms(p, c.Args["time"]));
 				for (int i = 0; i < 5; i++) yield return null;
 			}
@@ -842,10 +847,10 @@ namespace ReSekai
 			else
 			{
 				if (p.IsRecorderBusy) throw new InvalidOperationException("录制中不能跳转");
-				if (p.IsScreenshotBusy) throw new InvalidOperationException("截屏中不能跳转");
 				long backMs = p.Clock.CurrentTimeMs;
 				bool wasPaused = p.Clock.IsPaused;
 				p.SetPaused(true);
+				yield return null;
 				foreach (double t in times)
 				{
 					p.Seek(Ms(p, t));
@@ -880,6 +885,47 @@ namespace ReSekai
 			};
 		}
 
+		private IEnumerator SaveScreenshot(Call c)
+		{
+			IReSekaiPlayer p = IdlePlayer();
+			ReSekaiScreenshot.Options options = p.Screenshot.Chosen();
+			if (c.Args["format"] != null)
+			{
+				string format = (string)c.Args["format"];
+				if (format != "png" && format != "jpg") throw new ArgumentException("format 只能是 png、jpg");
+				options.Format = format == "png" ? ReSekaiScreenshot.ImageFormat.Png : ReSekaiScreenshot.ImageFormat.Jpg;
+			}
+			options.Png16 = (bool?)c.Args["png16"] ?? options.Png16;
+			if (c.Args["height"] != null)
+			{
+				int height = (int)c.Args["height"];
+				if (!new[] { 720, 1080, 1440, 2160, 2880, 4320 }.Contains(height)) throw new ArgumentException("height 只能是 720、1080、1440、2160、2880、4320");
+				options.Height = height;
+				options.Width = height * 16 / 9;
+			}
+			if (c.Args["quality"] is JObject qa)
+			{
+				options.Quality = options.Quality.Clone();
+				ReadQuality(options.Quality, qa, true);
+			}
+			if (c.Args["time"] != null)
+			{
+				p.SetPaused(true);
+				yield return null;   // the frame under way still plays on
+				p.Seek(Ms(p, c.Args["time"]));
+				for (int i = 0; i < 5; i++) yield return null;
+			}
+			ReSekaiScreenshot.Still still = p.Screenshot.Take(options);
+			while (!still.Done) yield return null;
+			if (still.Error != null) throw new InvalidOperationException("截屏失败：" + still.Error.Message);
+			c.Json(new JObject
+			{
+				["path"] = still.SavedPath, ["size"] = new JArray(options.Width, options.Height), ["bits"] = still.Deep ? 16 : 8,
+				["quality"] = ReSekaiRenderQuality.Fit(options.Quality, options.Width, options.Height).Summary()
+			});
+			c.Text("已保存：" + still.SavedPath);
+		}
+
 		private IEnumerator Record(Call c)
 		{
 			IReSekaiPlayer p = ReadyPlayer();
@@ -892,7 +938,6 @@ namespace ReSekai
 				yield break;
 			}
 			if (rec.IsBusy) throw new InvalidOperationException("已经在录制");
-			if (p.IsScreenshotBusy) throw new InvalidOperationException("正在保存截屏，请稍后再录制");
 			if (c.Args["start"] == null || c.Args["end"] == null) throw new ArgumentException("需要 start 和 end（秒）");
 			long startMs = Math.Max(p.Clock.StartMs, Ms(p, c.Args["start"]));
 			long endMs = Math.Min(p.Clock.EndMs, Ms(p, c.Args["end"]));

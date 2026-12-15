@@ -903,6 +903,13 @@ namespace Sekai.Core.Graphics
 		/// <summary>SekaiMV picture option (ported from SekaiVL): a multiplier on the bloom the timeline sets; 1 = the game.</summary>
 		public float BloomScale = 1f;
 
+		/// <summary>SekaiMV: both options for a render outside the frame's own; LateUpdate hands them over every frame.</summary>
+		public void ApplyPictureOptions()
+		{
+			volume.Bloom.intensity.value = intensity * BloomScale;
+			volume.Antialiasing.mode.value = antialiasingMode;
+		}
+
 		public void SetAntiAliasing(global::UnityEngine.Rendering.Universal.AntialiasingMode mode)
 		{
 			antialiasingMode = mode;

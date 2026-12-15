@@ -49,7 +49,6 @@ namespace ReSekai
 
 		bool IsVideoRendering { get; }
 		bool IsRecorderBusy { get; }
-		bool IsScreenshotBusy { get; }
 		bool IsNormalSpeed { get; }
 		/// <summary>No song audio: rendering video, or playing at a speed the sound driver cannot follow.</summary>
 		bool IsAudioMutedForRender { get; }
@@ -72,6 +71,13 @@ namespace ReSekai
 
 		ReSekaiQualityProfile ActiveQuality { get; }
 		void ApplyQuality(ReSekaiQualityProfile quality);
+		/// <summary>
+		/// For one render outside the frame's own (ReSekaiScreenshot): the camera draws into <paramref name="target"/> with
+		/// these picture options, at once. The size shown, the frame rate and the HDR display stay as they are. EndStill
+		/// follows within the same call and puts everything back.
+		/// </summary>
+		void BeginStill(ReSekaiQualityProfile quality, RenderTexture target);
+		void EndStill();
 		/// <summary>0 = follow the window.</summary>
 		int DisplayHeight { get; set; }
 		/// <summary>The picture size (before supersampling).</summary>

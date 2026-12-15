@@ -28,13 +28,11 @@ namespace Sekai.MVPlayer
 		private ReSekaiFrontView frontView;
 		private ReSekaiFreeCamera freeCamera;
 		private ReSekaiOfflineRecorder recorder;
-		private ReSekaiScreenshot screenshot;
 		private ReSekaiPlayerHud hud;
 		private Camera mainCamera;
 		private Sekai.Core.Graphics.PostEffectV2 postEffect;
 		private RenderTexture gameTarget;
 		private RenderTexture ownTarget;
-		private RenderTexture screenshotTarget;
 
 		private bool songAudioStale;
 		private bool audioPlaying;
@@ -58,7 +56,7 @@ namespace Sekai.MVPlayer
 		public ReSekaiReplayTimeline ReplayTimeline { get; private set; }
 		public ReSekaiFreeCamera FreeCamera => freeCamera;
 		public ReSekaiOfflineRecorder Recorder => recorder;
-		public ReSekaiScreenshot Screenshot => screenshot;
+		public ReSekaiScreenshot Screenshot { get; private set; }
 		public ReSekaiFrontView FrontView => frontView;
 		public MusicVideoController Mv => mv;
 
@@ -91,7 +89,6 @@ namespace Sekai.MVPlayer
 
 		public bool IsVideoRendering => recorder != null && recorder.IsRenderingVideo;
 		public bool IsRecorderBusy => recorder != null && recorder.IsBusy;
-		public bool IsScreenshotBusy => screenshot != null && screenshot.IsBusy;
 		public bool IsNormalSpeed => Clock == null || Mathf.Approximately(Clock.PlaybackSpeed, 1f);
 		/// <summary>No song audio: rendering video, or a speed outside the time stretch's 0.5–2 (0.25).</summary>
 		public bool IsAudioMutedForRender => IsVideoRendering || (Clock != null && !BGMPlayer.CanPlayAtSpeed(Clock.PlaybackSpeed));
@@ -203,8 +200,8 @@ namespace Sekai.MVPlayer
 
 			recorder = gameObject.AddComponent<ReSekaiOfflineRecorder>();
 			recorder.Setup(this);
-			screenshot = gameObject.AddComponent<ReSekaiScreenshot>();
-			screenshot.Setup(this);
+			Screenshot = gameObject.AddComponent<ReSekaiScreenshot>();
+			Screenshot.Setup(this);
 
 			long endMs = SongEndMs();
 			// One song: one chapter from the start to the end.
@@ -217,7 +214,6 @@ namespace Sekai.MVPlayer
 			OwnsTime = true;
 			audioPlaying = true;
 			Clock.AcquireEngineTime();
-			StartCoroutine(EndOfFrameClockLoop());
 			ReSekaiAudio.Apply();
 
 			if (MusicId > 0)
@@ -285,20 +281,8 @@ namespace Sekai.MVPlayer
 				OnPlaybackFinished();
 			}
 			ApplyReplayCamera();
+			Clock.ApplyEngineTime();
 			ReSekaiSpatialAudio.Follow(mainCamera, cameraMode == CameraMode.Free, freeCamera != null && freeCamera.Mirrored);
-		}
-
-		// Keep game time armed through the directors, Animator and spring bones, not just Update.
-		private IEnumerator EndOfFrameClockLoop()
-		{
-			var endOfFrame = new WaitForEndOfFrame();
-			while (!released)
-			{
-				yield return endOfFrame;
-				if (released || Phase != ReSekaiPlayerPhase.Ready || Clock == null || Clock.IsFixedStep) continue;
-				if (screenshot != null && screenshot.IsCapturingRenderTarget) continue;
-				Clock.ApplyEngineTime();
-			}
 		}
 
 		/// <summary>
@@ -433,7 +417,7 @@ namespace Sekai.MVPlayer
 
 		public void TogglePause()
 		{
-			if (Phase != ReSekaiPlayerPhase.Ready || IsRecorderBusy || IsScreenshotBusy) return;
+			if (Phase != ReSekaiPlayerPhase.Ready || IsRecorderBusy) return;
 			SetPaused(!Clock.IsPaused);
 		}
 
@@ -460,6 +444,7 @@ namespace Sekai.MVPlayer
 			// Restarted at the new speed (time-stretched), or stopped where it cannot be heard.
 			if (!Clock.IsPaused) RestartSongAudio();
 			else songAudioStale = true;
+			Clock.ApplyEngineTime();
 		}
 
 		public void RefreshAudioMute()
@@ -469,14 +454,14 @@ namespace Sekai.MVPlayer
 
 		public void Seek(long targetMs)
 		{
-			if (Phase != ReSekaiPlayerPhase.Ready || IsRecorderBusy || IsScreenshotBusy) return;
+			if (Phase != ReSekaiPlayerPhase.Ready || IsRecorderBusy) return;
 			SeekInternal(targetMs, restartAudio: !Clock.IsPaused);
 		}
 
 		/// <summary>Preview while the slider is held.</summary>
 		public void ScrubPreview(long targetMs)
 		{
-			if (Phase != ReSekaiPlayerPhase.Ready || IsRecorderBusy || IsScreenshotBusy) return;
+			if (Phase != ReSekaiPlayerPhase.Ready || IsRecorderBusy) return;
 			if (Time.unscaledTime - lastScrubTime < LiveScrubIntervalMs / 1000f) return;
 			lastScrubTime = Time.unscaledTime;
 			SeekInternal(targetMs, restartAudio: false);
@@ -484,7 +469,7 @@ namespace Sekai.MVPlayer
 
 		public bool SeekInternal(long targetMs, bool restartAudio)
 		{
-			Clock.ClearPendingStep();
+			Clock.ClearPendingSteps();
 			Clock.SetTimeMs(targetMs);
 			try
 			{
@@ -525,8 +510,7 @@ namespace Sekai.MVPlayer
 
 		public void StepFrame(int direction)
 		{
-			if (Phase != ReSekaiPlayerPhase.Ready || IsRecorderBusy || IsScreenshotBusy) return;
-			if (direction == 0 || (direction > 0 && Clock.IsAtEnd)) return;
+			if (Phase != ReSekaiPlayerPhase.Ready || IsRecorderBusy) return;
 			SetPaused(true);
 			if (direction > 0)
 			{
@@ -646,11 +630,18 @@ namespace Sekai.MVPlayer
 		/// <summary>Switch picture options. While a video renders, the recorder sets the output size itself.</summary>
 		public void ApplyQuality(ReSekaiQualityProfile quality)
 		{
-			RestorePreviewTarget();
 			activeQuality = quality.Clone();
 			if (Clock != null && Clock.OwnsEngineTime) Clock.ApplyLivePace();
 			ReSekaiHdrDisplay.Apply(this, activeQuality);
-			int msaa = ReSekaiRenderQuality.ApplyGlobal(activeQuality);
+			ApplyPicture(activeQuality);
+			requestedResolution = Vector2Int.zero;
+			ApplyDisplayResolution();
+		}
+
+		/// <summary>The options that change how the MV is drawn, apart from its size.</summary>
+		private void ApplyPicture(ReSekaiQualityProfile quality)
+		{
+			int msaa = ReSekaiRenderQuality.ApplyGlobal(quality);
 			if (mainCamera != null)
 			{
 				mainCamera.allowMSAA = msaa > 1;
@@ -662,18 +653,27 @@ namespace Sekai.MVPlayer
 			if (postEffect != null)
 			{
 				// The MV's post chain applies these every frame (PostEffectV2.SetAntiAliasing, BloomScale).
-				postEffect.SetAntiAliasing(activeQuality.smaa ? AntialiasingMode.SubpixelMorphologicalAntiAliasing : AntialiasingMode.None);
-				postEffect.BloomScale = ReSekaiRenderQuality.EffectiveBloom(activeQuality);
+				postEffect.SetAntiAliasing(quality.smaa ? AntialiasingMode.SubpixelMorphologicalAntiAliasing : AntialiasingMode.None);
+				postEffect.BloomScale = ReSekaiRenderQuality.EffectiveBloom(quality);
 			}
-			int monitor = Mathf.Clamp(activeQuality.monitor, 0, MonitorScales.Length - 1);
+			int monitor = Mathf.Clamp(quality.monitor, 0, MonitorScales.Length - 1);
 			// Resizing the screens rebuilds their render texture, so only when it changes (sliders apply every frame).
-			if (monitor != appliedMonitor)
-			{
-				appliedMonitor = monitor;
-				SetMonitorResolution(MonitorScales[monitor]);
-			}
-			requestedResolution = Vector2Int.zero;
-			ApplyDisplayResolution();
+			if (monitor == appliedMonitor) return;
+			appliedMonitor = monitor;
+			SetMonitorResolution(MonitorScales[monitor]);
+		}
+
+		public void BeginStill(ReSekaiQualityProfile quality, RenderTexture target)
+		{
+			ApplyPicture(quality);
+			if (postEffect != null) postEffect.ApplyPictureOptions();
+			mainCamera.targetTexture = target;
+		}
+
+		public void EndStill()
+		{
+			mainCamera.targetTexture = ownTarget != null ? ownTarget : gameTarget;
+			ApplyPicture(activeQuality);
 		}
 
 		/// <summary>
@@ -698,17 +698,11 @@ namespace Sekai.MVPlayer
 			if (current.width == wanted.x && current.height == wanted.y) return;
 			monitors.CreateSubCameraRenderTexture(Sekai.Core.SubCameraResolution.Custom, wanted.x, wanted.y);
 			Sekai.Core.Setup3DUtility.SetupCameraUtility.SetSubCameraRenderTarget(subCamera.CurrentCamera);
-			// The normal camera pass has already run. Populate a newly resized stage screen before the still.
-			if (screenshot != null && screenshot.IsCapturingRenderTarget && monitors.subCameraRenderTexture != null)
-			{
-				foreach (Camera cam in Camera.allCameras)
-					if (cam != mainCamera && cam.targetTexture == monitors.subCameraRenderTexture) cam.Render();
-			}
 		}
 
 		private void ApplyDisplayResolution()
 		{
-			if (IsVideoRendering || (screenshot != null && screenshot.IsCapturingRenderTarget)) return;
+			if (IsVideoRendering) return;
 			int limit = Application.isMobilePlatform ? 1080 : 2160;
 			int height = DisplayHeight > 0 ? DisplayHeight : Mathf.Min(Screen.height, limit);
 			// Keep the window's shape so nothing is cropped or stretched.
@@ -723,20 +717,7 @@ namespace Sekai.MVPlayer
 			requestedResolution = wanted;
 			float scale = activeQuality != null ? ReSekaiRenderQuality.EffectiveScale(activeQuality, width, height) : 1f;
 			int msaa = activeQuality != null ? ReSekaiRenderQuality.EffectiveMsaa(activeQuality, width, height) : 1;
-			int renderWidth = Mathf.RoundToInt(width * scale) & ~1, renderHeight = Mathf.RoundToInt(height * scale) & ~1;
-			if (screenshot != null && screenshot.IsCapturingRenderTarget)
-			{
-				// The displayed texture must survive until the next preview render. No need for a second
-				// high-resolution display resolve: the capture shader will resolve the camera target itself.
-				RestorePreviewTarget();
-				screenshotTarget = RenderTexture.GetTemporary(new RenderTextureDescriptor(renderWidth, renderHeight,
-					RenderTextureFormat.Default, 24) { msaaSamples = Mathf.Max(1, msaa) });
-				if (screenshotTarget == null || (!screenshotTarget.IsCreated() && !screenshotTarget.Create()))
-					throw new InvalidOperationException("无法创建截屏相机纹理");
-				BindCameraTarget(screenshotTarget);
-				return;
-			}
-			SetRenderTarget(renderWidth, renderHeight, msaa);
+			SetRenderTarget(Mathf.RoundToInt(width * scale) & ~1, Mathf.RoundToInt(height * scale) & ~1, msaa);
 			frontView.SetRenderTexture(RenderTexture, wanted, activeQuality);
 		}
 
@@ -754,29 +735,12 @@ namespace Sekai.MVPlayer
 			var desc = new RenderTextureDescriptor(width, height, targetFormat, 24) { msaaSamples = Mathf.Max(1, msaa) };
 			ownTarget = new RenderTexture(desc) { name = "MVRenderTarget" };
 			ownTarget.Create();
-			BindCameraTarget(ownTarget);
+			mainCamera.targetTexture = ownTarget;
+			Sekai.Rendering.Utility.System.SingletonMonoBehaviour<Sekai.Core.LiveMonitorManager>.Instance.mainCameraRenderTexture = ownTarget;
 			if (old != null)
 			{
 				old.Release();
 				Destroy(old);
-			}
-		}
-
-		private void BindCameraTarget(RenderTexture target)
-		{
-			if (mainCamera != null) mainCamera.targetTexture = target;
-			var monitors = Sekai.Rendering.Utility.System.SingletonMonoBehaviour<Sekai.Core.LiveMonitorManager>.Instance;
-			if (monitors != null) monitors.mainCameraRenderTexture = target;
-		}
-
-		private void RestorePreviewTarget()
-		{
-			if (screenshotTarget == null) return;
-			try { BindCameraTarget(ownTarget != null ? ownTarget : gameTarget); }
-			finally
-			{
-				RenderTexture.ReleaseTemporary(screenshotTarget);
-				screenshotTarget = null;
 			}
 		}
 
@@ -796,7 +760,7 @@ namespace Sekai.MVPlayer
 		/// </summary>
 		public void ReturnToDashboard()
 		{
-			if (Phase == ReSekaiPlayerPhase.Exiting || IsScreenshotBusy) return;
+			if (Phase == ReSekaiPlayerPhase.Exiting) return;
 			Phase = ReSekaiPlayerPhase.Exiting;
 			Release();
 			if (mv != null)
@@ -836,8 +800,11 @@ namespace Sekai.MVPlayer
 		/// <summary>The game's own unload releases the target it created; give it back first.</summary>
 		private void RestoreGameTarget()
 		{
-			RestorePreviewTarget();
-			if (mainCamera != null && gameTarget != null) BindCameraTarget(gameTarget);
+			if (mainCamera != null && gameTarget != null)
+			{
+				mainCamera.targetTexture = gameTarget;
+				Sekai.Rendering.Utility.System.SingletonMonoBehaviour<Sekai.Core.LiveMonitorManager>.Instance.mainCameraRenderTexture = gameTarget;
+			}
 			if (ownTarget != null)
 			{
 				ownTarget.Release();

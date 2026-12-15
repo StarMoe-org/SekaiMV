@@ -58,7 +58,8 @@ namespace ReSekai
 			PlaybackSpeed = 1f;
 			DriftCorrection = 1f;
 			IsFixedStep = false;
-			ClearPendingStep();
+			stepFrames = 0;
+			stepActive = false;
 			settleFrames = 0;
 			settleActive = false;
 			SetTimeMs(startMs);
@@ -203,29 +204,35 @@ namespace ReSekai
 			settleFrames = Math.Max(settleFrames, frames);
 		}
 
-		/// <summary>Run exactly one simulation step while paused.</summary>
+		/// <summary>
+		/// Run one simulation step while paused, in the frame after the next <see cref="ApplyEngineTime"/>. A few wait their
+		/// turn, so quick presses count; a button held on a slow machine does not pile up more.
+		/// </summary>
 		public void RequestStep()
 		{
 			stepFrames = Math.Min(stepFrames + 1, 4);
 		}
 
-		public void ClearPendingStep()
+		/// <summary>A seek takes the place of the steps still waiting.</summary>
+		public void ClearPendingSteps()
 		{
 			stepFrames = 0;
-			// A seek from Update can also supersede the step armed at the end of the previous frame.
-			stepActive = false;
 		}
 
-		/// <summary>Advance by the engine's own delta, which already includes pause, speed and the hitch cap.</summary>
+		/// <summary>
+		/// Advance by the engine's own delta, which already includes pause, speed and the hitch cap. Also in the frame the
+		/// player is paused in: the engine fixes a frame's delta when the frame begins, so the timelines and the Animators
+		/// still make this step, and a clock that did not was a frame behind the picture after every pause.
+		/// </summary>
 		public void Advance()
 		{
 			if (!IsFixedStep)
 			{
-				if (stepActive && !IsAtEnd)
+				if (stepActive)
 				{
 					SetTimeSec(currentTimeSec + SimulationStepSec);
 				}
-				else if (!IsPaused && !settleActive)
+				else if (!settleActive)
 				{
 					SetTimeSec(currentTimeSec + Time.deltaTime);
 				}
@@ -236,15 +243,19 @@ namespace ReSekai
 		private bool settleActive;
 		private bool stepActive;
 
-		/// <summary>Call at the end of the frame, after animation and rendering: decides what the next engine frame looks like.</summary>
+		/// <summary>The engine moves everything on in this frame: playing (up to the frame of the pause), one step, or a recording.</summary>
+		public bool IsMoving => IsFixedStep || stepActive || (!settleActive && Time.deltaTime > 0f);
+
+		/// <summary>
+		/// Call once per frame after Advance: decides what the next engine frame looks like. A step must not be armed
+		/// anywhere else: the Update of the same frame would take it for its own, and the engine never ran it.
+		/// </summary>
 		public void ApplyEngineTime()
 		{
 			settleActive = false;
 			stepActive = false;
 			if (IsFixedStep)
 			{
-				stepFrames = 0;
-				settleFrames = 0;
 				Time.timeScale = 1f;
 				Time.captureDeltaTime = (float)SimulationStepSec;
 			}

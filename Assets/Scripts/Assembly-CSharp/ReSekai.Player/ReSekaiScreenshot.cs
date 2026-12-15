@@ -8,7 +8,12 @@ using UnityEngine.Rendering;
 
 namespace ReSekai
 {
-	/// <summary>Captures the MV camera, never the HUD. Only rendering borrows the live camera and engine time.</summary>
+	/// <summary>
+	/// A still of the stage as the camera draws it, without the interface, at a size and picture quality of its own. The
+	/// player lends its camera for one render at the end of a frame (IReSekaiPlayer.BeginStill … EndStill, within one call),
+	/// so neither the picture on screen nor the playback changes. Reading the picture back, encoding and writing it then go
+	/// on by themselves, and finish even when the player is left meanwhile.
+	/// </summary>
 	public class ReSekaiScreenshot : MonoBehaviour
 	{
 		public enum ImageFormat { Png = 0, Jpg = 1 }
@@ -22,18 +27,27 @@ namespace ReSekai
 		private const string PrefUseRecordQuality = "SCREENSHOT_USE_RECORD_QUALITY";
 		private const string PrefResolution = "SCREENSHOT_RESOLUTION";
 
-		private IReSekaiPlayer player;
-		private RenderTexture captureTarget;
-		private AsyncGPUReadbackRequest request;
-		private bool reading;
+		/// <summary>What one still should be.</summary>
+		public sealed class Options
+		{
+			public int Width, Height;
+			public ImageFormat Format;
+			public bool Png16;
+			public ReSekaiQualityProfile Quality;
+		}
 
-		public bool IsBusy { get; private set; }
-		public bool IsCapturingRenderTarget { get; private set; }
-		public string LastResult { get; private set; } = string.Empty;
-		public string LastOutputPath { get; private set; } = string.Empty;
-		public bool LastSucceeded { get; private set; }
-		public event Action<bool, string> Completed;
-		public static string OutputRoot => ReSekaiPaths.Pictures;
+		private IReSekaiPlayer player;
+		/// <summary>The latest still. Static: it may outlive the player it was taken in, and the next one has to wait for it.</summary>
+		private static Still current;
+		private Still waiting;
+
+		/// <summary>A still is being taken or saved; there is one at a time (an 8K one holds hundreds of megabytes).</summary>
+		public static bool IsBusy => current != null && !current.Done;
+
+		/// <summary>16-bit PNG needs a 16-bit target and a readback that takes its format (ReadPixels gives 8 bits).</summary>
+		public static bool CanPng16 => SystemInfo.supportsAsyncGPUReadback && SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.ARGB64);
+
+		// ------------------------------------------------------------------ the choices of the 截屏 tab
 
 		public ImageFormat Format
 		{
@@ -67,213 +81,168 @@ namespace ReSekai
 
 		public void Setup(IReSekaiPlayer owner) => player = owner;
 
-		public Vector2Int ResolveTargetSize()
+		/// <summary>The still the tab's choices stand for right now.</summary>
+		public Options Chosen()
 		{
-			Vector2Int size = Vector2Int.zero;
+			Vector2Int size = ChosenSize();
+			return new Options
+			{
+				Width = size.x, Height = size.y, Format = Format, Png16 = Png16,
+				Quality = UseRecordQuality ? ReSekaiRenderQuality.Record : ReSekaiRenderQuality.Preview
+			};
+		}
+
+		private Vector2Int ChosenSize()
+		{
 			switch (Resolution)
 			{
-				case ResolutionPreset.MatchRecord:
-					ReSekaiOfflineRecorder rec = player?.Recorder;
-					if (rec != null) size = new Vector2Int(rec.Width, rec.Height);
-					break;
-				case ResolutionPreset.MatchPreview: size = player?.CurrentOutputSize ?? Vector2Int.zero; break;
 				case ResolutionPreset.P1080: return new Vector2Int(1920, 1080);
 				case ResolutionPreset.P1440: return new Vector2Int(2560, 1440);
 				case ResolutionPreset.Uhd4K: return new Vector2Int(3840, 2160);
 				case ResolutionPreset.Uhd8K: return new Vector2Int(7680, 4320);
+				case ResolutionPreset.MatchPreview:
+					Vector2Int watched = player.CurrentOutputSize;
+					return watched.x >= 16 && watched.y >= 16 ? watched : new Vector2Int(1920, 1080);
+				default: return new Vector2Int(player.Recorder.Width, player.Recorder.Height);
 			}
-			return size.x >= 16 && size.y >= 16 ? new Vector2Int(size.x & ~1, size.y & ~1) : new Vector2Int(1920, 1080);
 		}
 
-		public ReSekaiQualityProfile ResolveWantedQuality() => UseRecordQuality ? ReSekaiRenderQuality.Record : ReSekaiRenderQuality.Preview;
+		// ------------------------------------------------------------------ taking one
 
-		public bool Capture(Action<bool, string> onDone = null)
+		/// <summary>
+		/// Takes a still at the end of this frame. <paramref name="done"/> hears on the main thread how it went, unless the
+		/// player has been left by then. Throws when none can be taken now.
+		/// </summary>
+		public Still Take(Options options, Action<Still> done = null)
 		{
-			if (IsBusy || !isActiveAndEnabled || player == null || player.Phase != ReSekaiPlayerPhase.Ready || player.IsRecorderBusy) return false;
-			IsBusy = true;
-			StartCoroutine(CaptureRoutine(onDone));
-			return true;
+			if (player == null || player.Phase != ReSekaiPlayerPhase.Ready) throw new InvalidOperationException("播放器未就绪");
+			if (player.IsRecorderBusy) throw new InvalidOperationException("录制中不能截屏");
+			if (IsBusy) throw new InvalidOperationException("上一张截屏还在保存");
+			if (Math.Max(options.Width, options.Height) > SystemInfo.maxTextureSize) throw new InvalidOperationException("截屏分辨率超过设备上限");
+			waiting = current = new Still(options);
+			StartCoroutine(Run(current, done));
+			return current;
 		}
 
-		// As in the recorder, drive the iterator explicitly so failures on either side of a yield are reported.
-		private IEnumerator CaptureRoutine(Action<bool, string> onDone)
+		private IEnumerator Run(Still still, Action<Still> done)
 		{
-			var job = new SaveJob();
-			var run = Run(job);
+			// The frame under way (a single step's, too) is finished first.
+			yield return new WaitForEndOfFrame();
+			waiting = null;
 			try
 			{
-				while (true)
-				{
-					try
-					{
-						if (!run.MoveNext()) break;
-					}
-					catch (Exception ex)
-					{
-						job.Error = ex;
-						break;
-					}
-					yield return run.Current;
-				}
+				Render(still);
 			}
-			finally
+			catch (Exception ex)
 			{
-				try { ReleaseCaptureTarget(); }
-				catch (Exception ex) { job.Error = ex; }
-				finally { IsBusy = false; }
+				still.Fail(ex);
 			}
-
-			LastSucceeded = job.Error == null;
-			LastOutputPath = LastSucceeded ? job.SavedPath : string.Empty;
-			string format = job.Png ? (job.Png16 ? "16位 PNG" : "PNG") : "JPG";
-			LastResult = LastSucceeded ? $"已保存 {job.Width}×{job.Height} {format}" : "截屏失败：" + job.Error.Message;
-			if (!LastSucceeded) Debug.LogException(job.Error);
-			string info = LastSucceeded ? LastOutputPath : LastResult;
-			try { onDone?.Invoke(LastSucceeded, info); }
-			finally { Completed?.Invoke(LastSucceeded, info); }
+			while (!still.Done) yield return null;
+			if (still.Error != null) Debug.LogException(still.Error);
+			done?.Invoke(still);
 		}
 
-		private IEnumerator Run(SaveJob job)
-		{
-			Vector2Int size = ResolveTargetSize();
-			job.Width = size.x & ~1;
-			job.Height = size.y & ~1;
-			job.Png = Format == ImageFormat.Png;
-			job.Png16 = job.Png && Png16 && SystemInfo.supportsAsyncGPUReadback;
-			ReSekaiQualityProfile wanted = ResolveWantedQuality();
-			ReSekaiQualityProfile fit = ReSekaiRenderQuality.Fit(wanted, job.Width, job.Height);
-			int grid = ReSekaiRenderQuality.JitterGrid(wanted, job.Width, job.Height, out float renderScale);
-			if (grid > 1) fit.superSample = renderScale;
-			bool useRecord = UseRecordQuality;
+		private void OnDestroy() => waiting?.Fail(new OperationCanceledException("已退出播放"));
 
-			// Let the frame (including any armed single step) finish. No yield while borrowing the live target.
-			yield return new WaitForEndOfFrame();
+		private void Render(Still still)
+		{
 			if (player.Phase != ReSekaiPlayerPhase.Ready || player.IsRecorderBusy) throw new InvalidOperationException("播放器未就绪");
-			long relMs = Math.Max(0L, player.Clock.CurrentTimeMs - player.Clock.StartMs);
-			string ext = job.Png ? "png" : "jpg";
-			job.FileName = $"{ReSekaiApp.Current.Code}{player.ContentId}_{ReSekaiClock.FormatClock(relMs).Replace(':', '-')}_{job.Width}x{job.Height}_{DateTime.Now:yyyyMMdd_HHmmss}.{ext}";
-			RenderFrame(job, fit, grid, useRecord || size != player.CurrentOutputSize || grid > 1);
-			if (reading)
-			{
-				while (!request.done) yield return null;
-				reading = false;
-				if (request.hasError) throw new IOException("GPU 读取截屏画面失败");
-				var pixels = request.GetData<byte>();
-				job.Raw = new byte[pixels.Length];
-				pixels.CopyTo(job.Raw);
-			}
-			ReleaseCaptureTarget();
-			job.Start();
-			while (!job.Done) yield return null;
-		}
-
-		private void RenderFrame(SaveJob job, ReSekaiQualityProfile fit, int grid, bool switchQuality)
-		{
-			int width = job.Width, height = job.Height;
-			if (Math.Max(width, height) > SystemInfo.maxTextureSize) throw new InvalidOperationException("截屏分辨率超过设备上限");
-			if (job.Png16 && !SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.ARGB64))
-				throw new InvalidOperationException("这台设备不支持 16 位截屏");
+			Options wanted = still.Wanted;
+			int width = wanted.Width, height = wanted.Height;
+			Camera camera = player.MainCamera;
+			RenderTexture watched = player.RenderTexture;
+			if (camera == null || watched == null) throw new InvalidOperationException("画面纹理丢失");
 			var shader = Resources.Load<Shader>("resekai/capture");
 			if (shader == null || !shader.isSupported) throw new InvalidOperationException("截屏着色器不可用");
-			Material captureMaterial = null, accumMaterial = null;
-			RenderTexture accumTarget = null;
-			RenderTexture previous = RenderTexture.active;
-			// Do not toggle Clock.IsPaused or audio: restore the exact engine values, even during a paused step.
-			float savedTimeScale = Time.timeScale, savedCaptureDt = Time.captureDeltaTime;
-			IsCapturingRenderTarget = true;
+
+			// As the recorder: what fits the GPU at this size, in several passes when one is too much.
+			ReSekaiQualityProfile quality = ReSekaiRenderQuality.Fit(wanted.Quality, width, height);
+			int grid = ReSekaiRenderQuality.JitterGrid(wanted.Quality, width, height, out float passScale);
+			if (grid > 1) quality.superSample = passScale;
+			// A still is an SDR picture, also while the display is driven in HDR (which takes some of the bloom back).
+			quality.hdrDisplay = false;
+
+			RenderTextureDescriptor format = watched.descriptor;
+			format.width = Mathf.RoundToInt(width * quality.superSample) & ~1;
+			format.height = Mathf.RoundToInt(height * quality.superSample) & ~1;
+			format.msaaSamples = Mathf.Max(1, quality.msaa);
+
+			RenderTexture active = RenderTexture.active;
+			RenderTexture target = null, accumTarget = null, picture = null;
+			Material accumMaterial = null, captureMaterial = null;
 			try
 			{
-				Time.timeScale = 0f;
-				Time.captureDeltaTime = 0f;
-				if (switchQuality)
-				{
-					player.ApplyQuality(fit);
-					player.SetOutputSize(width, height);
-				}
-				Camera cam = player.MainCamera;
-				RenderTexture source = player.RenderTexture;
-				if (cam == null || source == null || !source.IsCreated()) throw new InvalidOperationException("画面纹理丢失");
-				if (grid > 1)
-				{
-					source = ReSekaiOfflineRecorder.RenderJittered(cam, source, width, height, grid, ref accumTarget, ref accumMaterial);
-				}
-				else cam.Render();
-
-				captureMaterial = new Material(shader);
-				captureTarget = new RenderTexture(width, height, 0, job.Png16 ? RenderTextureFormat.ARGB64 : RenderTextureFormat.ARGB32,
-					RenderTextureReadWrite.Linear) { filterMode = FilterMode.Point };
-				if (!captureTarget.Create()) throw new InvalidOperationException("无法创建截屏纹理");
-				float dither = fit.dither && !job.Png16 ? 1f / 255f : 0f;
-				Color fade = player.FrontView != null ? player.FrontView.VisibleFade : Color.clear;
-				ReSekaiRenderQuality.Configure(captureMaterial, source, width, height, fade, dither, false);
-				Graphics.Blit(source, captureTarget, captureMaterial, job.Png16 ? 2 : 0);
-				if (SystemInfo.supportsAsyncGPUReadback)
-				{
-					request = job.Png16 ? AsyncGPUReadback.Request(captureTarget, 0)
-						: AsyncGPUReadback.Request(captureTarget, 0, TextureFormat.RGBA32);
-					reading = true;
-				}
-				else
-				{
-					var texture = new Texture2D(width, height, TextureFormat.RGBA32, false, true);
-					try
-					{
-						RenderTexture.active = captureTarget;
-						texture.ReadPixels(new Rect(0, 0, width, height), 0, 0, false);
-						job.Raw = texture.GetRawTextureData();
-					}
-					finally { Destroy(texture); }
-				}
-			}
-			finally
-			{
-				Time.timeScale = savedTimeScale;
-				Time.captureDeltaTime = savedCaptureDt;
+				target = Create(new RenderTexture(format) { name = "ReSekaiStill" });
+				RenderTexture source = target;
 				try
 				{
-					RenderTexture.active = previous;
-					if (accumTarget != null) { accumTarget.Release(); Destroy(accumTarget); }
-					if (accumMaterial != null) Destroy(accumMaterial);
-					if (captureMaterial != null) Destroy(captureMaterial);
+					player.BeginStill(quality, target);
+					ReSekaiRenderGuard.RenderStageScreens(camera);
+					if (grid > 1) source = ReSekaiOfflineRecorder.RenderJittered(camera, target, width, height, grid, ref accumTarget, ref accumMaterial);
+					else camera.Render();
 				}
 				finally
 				{
-					// ApplyQuality restores the display size, so lift the resize guard first.
-					IsCapturingRenderTarget = false;
-					if (switchQuality) player.ApplyQuality(ReSekaiRenderQuality.Preview);
+					player.EndStill();
 				}
-			}
-		}
 
-		private void ReleaseCaptureTarget()
-		{
-			if (captureTarget == null) return;
-			try
-			{
-				if (reading && !request.done) request.WaitForCompletion();
+				picture = Create(new RenderTexture(width, height, 0, still.Deep ? RenderTextureFormat.ARGB64 : RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear)
+				{
+					name = "ReSekaiStillPicture", filterMode = FilterMode.Point
+				});
+				captureMaterial = new Material(shader);
+				ReSekaiRenderQuality.Configure(captureMaterial, source, width, height, player.FrontView.VisibleFade, quality.dither && !still.Deep ? 1f / 255f : 0f, false);
+				Graphics.Blit(source, picture, captureMaterial, still.Deep ? 2 : 0);
+
+				long atMs = Math.Max(0L, player.Clock.CurrentTimeMs - player.Clock.StartMs);
+				still.FileName = $"{ReSekaiApp.Current.Code}{player.ContentId}_{ReSekaiClock.FormatClock(atMs).Replace(':', '-')}_{width}x{height}_{DateTime.Now:yyyyMMdd_HHmmss_fff}.{(wanted.Format == ImageFormat.Png ? "png" : "jpg")}";
+				RenderTexture handed = picture;
+				picture = null;
+				still.Read(handed);
 			}
 			finally
 			{
-				reading = false;
-				captureTarget.Release();
-				Destroy(captureTarget);
-				captureTarget = null;
+				RenderTexture.active = active;
+				Free(target);
+				Free(accumTarget);
+				Free(picture);
+				if (accumMaterial != null) Destroy(accumMaterial);
+				if (captureMaterial != null) Destroy(captureMaterial);
 			}
 		}
 
-		private void OnDestroy() => ReleaseCaptureTarget();
-
-		/// <summary>Only managed buffers, file names and (on Android) global Java references cross threads.</summary>
-		private sealed class SaveJob
+		private static RenderTexture Create(RenderTexture texture)
 		{
-			public int Width, Height;
-			public bool Png, Png16;
-			public string FileName;
-			public byte[] Raw;
-			public string SavedPath;
-			public Exception Error;
-			public volatile bool Done;
-			private string folder;
+			if (texture.Create()) return texture;
+			string size = $"{texture.width}×{texture.height}";
+			Destroy(texture);
+			throw new InvalidOperationException($"无法创建 {size} 的截屏纹理");
+		}
+
+		private static void Free(RenderTexture texture)
+		{
+			if (texture == null) return;
+			texture.Release();
+			Destroy(texture);
+		}
+
+		/// <summary>
+		/// One picture on its way from the GPU to its file. It needs no component: the readback reports by itself on the main
+		/// thread, and a worker thread encodes and writes.
+		/// </summary>
+		public sealed class Still
+		{
+			public readonly Options Wanted;
+			/// <summary>16 bits per channel.</summary>
+			public readonly bool Deep;
+			public string FileName { get; internal set; } = string.Empty;
+			/// <summary>Where it was saved (on Android 10 and later the gallery folder and name).</summary>
+			public string SavedPath { get; private set; }
+			public Exception Error { get; private set; }
+			public bool Done => done;
+
+			private volatile bool done;
+			private RenderTexture picture;
 #if UNITY_ANDROID && !UNITY_EDITOR
 			private string tempPath;
 			private AndroidJavaObject activity;
@@ -281,14 +250,98 @@ namespace ReSekai
 			private IntPtr saveMethod;
 #endif
 
-			public void Start()
+			internal Still(Options options)
 			{
-#if UNITY_ANDROID && !UNITY_EDITOR
-				folder = ReSekaiPaths.AndroidPictures;
+				Wanted = options;
+				Deep = options.Format == ImageFormat.Png && options.Png16 && CanPng16;
+			}
+
+			internal void Fail(Exception error)
+			{
+				Error = error;
+				done = true;
+			}
+
+			/// <summary>Takes over the finished picture, and frees it.</summary>
+			internal void Read(RenderTexture finished)
+			{
+				picture = finished;
+				if (SystemInfo.supportsAsyncGPUReadback)
+				{
+					if (Deep) AsyncGPUReadback.Request(picture, 0, Arrived);
+					else AsyncGPUReadback.Request(picture, 0, TextureFormat.RGBA32, Arrived);
+					return;
+				}
+				var texture = new Texture2D(picture.width, picture.height, TextureFormat.RGBA32, false, true);
+				RenderTexture active = RenderTexture.active;
+				try
+				{
+					RenderTexture.active = picture;
+					texture.ReadPixels(new Rect(0, 0, picture.width, picture.height), 0, 0, false);
+					Save(texture.GetRawTextureData());
+				}
+				finally
+				{
+					RenderTexture.active = active;
+					Destroy(texture);
+					Free(picture);
+				}
+			}
+
+			private void Arrived(AsyncGPUReadbackRequest request)
+			{
+				try
+				{
+					if (request.hasError) throw new IOException("从显卡读取截屏失败");
+					Save(request.GetData<byte>().ToArray());
+				}
+				catch (Exception ex)
+				{
+					Fail(ex);
+				}
+				finally
+				{
+					Free(picture);
+				}
+			}
+
+			private byte[] Encode(byte[] pixels)
+			{
+				if (Deep) return ReSekaiPng.EncodeRgb16(pixels, Wanted.Width, Wanted.Height);
+				uint width = (uint)Wanted.Width, height = (uint)Wanted.Height;
+				byte[] encoded = Wanted.Format == ImageFormat.Png
+					? ImageConversion.EncodeArrayToPNG(pixels, GraphicsFormat.R8G8B8A8_UNorm, width, height)
+					: ImageConversion.EncodeArrayToJPG(pixels, GraphicsFormat.R8G8B8A8_UNorm, width, height, 0, 95);
+				if (encoded == null || encoded.Length == 0) throw new IOException("图片编码失败");
+				return encoded;
+			}
+
+#if !UNITY_ANDROID || UNITY_EDITOR
+			private void Save(byte[] pixels)
+			{
+				string path = Path.Combine(ReSekaiPaths.Pictures, FileName);
+				new Thread(() =>
+				{
+					try
+					{
+						ReSekaiCache.WriteAllBytes(path, Encode(pixels));
+						SavedPath = path;
+						done = true;
+					}
+					catch (Exception ex)
+					{
+						Fail(ex);
+					}
+				}) { IsBackground = true, Name = "ReSekaiStill" }.Start();
+			}
+#else
+			private void Save(byte[] pixels)
+			{
+				string folder = ReSekaiPaths.AndroidPictures;
 				tempPath = Path.Combine(Application.temporaryCachePath, Guid.NewGuid().ToString("N") + ".tmp");
 				try
 				{
-					// The worker's class loader cannot look up the app's own Java classes.
+					// Looked up here: a worker thread's class loader does not know the app's own Java classes.
 					saver = new AndroidJavaClass("com.resekai.player.ReSekaiImageSaver");
 					using (var unity = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
 						activity = unity.GetStatic<AndroidJavaObject>("currentActivity");
@@ -297,7 +350,7 @@ namespace ReSekai
 					saveMethod = AndroidJNI.GetStaticMethodID(saver.GetRawClass(), "saveFile", signature);
 					ReSekaiAndroidVideoSink.ThrowJavaException();
 					if (saveMethod == IntPtr.Zero) throw new IOException("找不到相册保存方法");
-					new Thread(Save) { IsBackground = true }.Start();
+					new Thread(() => SaveToGallery(pixels, folder)) { IsBackground = true, Name = "ReSekaiStill" }.Start();
 				}
 				catch
 				{
@@ -305,60 +358,36 @@ namespace ReSekai
 					saver?.Dispose();
 					throw;
 				}
-#else
-				folder = OutputRoot;
-				new Thread(Save) { IsBackground = true }.Start();
-#endif
 			}
 
-			private void Save()
+			private void SaveToGallery(byte[] pixels, string folder)
 			{
 				try
 				{
-#if UNITY_ANDROID && !UNITY_EDITOR
 					if (AndroidJNI.AttachCurrentThread() != 0) throw new IOException("无法连接 Android 相册");
 					try
 					{
 						using (activity)
 						using (saver)
 						{
-							File.WriteAllBytes(tempPath, Encode());
-							SavedPath = Publish();
+							File.WriteAllBytes(tempPath, Encode(pixels));
+							SavedPath = Publish(folder);
 						}
 					}
 					finally
 					{
-						try { File.Delete(tempPath); }
-						catch (IOException) { }
-						catch (UnauthorizedAccessException) { }
-						finally { AndroidJNI.DetachCurrentThread(); }
+						ReSekaiCache.TryDelete(tempPath);
+						AndroidJNI.DetachCurrentThread();
 					}
-#else
-					Directory.CreateDirectory(folder);
-					string path = Path.Combine(folder, FileName);
-					// Multiple captures of a paused frame can have the same second in their names.
-					for (int i = 2; File.Exists(path); i++)
-						path = Path.Combine(folder, Path.GetFileNameWithoutExtension(FileName) + "_" + i + Path.GetExtension(FileName));
-					File.WriteAllBytes(path, Encode());
-					SavedPath = path;
-#endif
+					done = true;
 				}
-				catch (Exception ex) { Error = ex; }
-				finally { Raw = null; Done = true; }
+				catch (Exception ex)
+				{
+					Fail(ex);
+				}
 			}
 
-			private byte[] Encode()
-			{
-				byte[] encoded = Png
-					? ImageConversion.EncodeArrayToPNG(Raw, Png16 ? GraphicsFormat.R16G16B16A16_UNorm : GraphicsFormat.R8G8B8A8_UNorm, (uint)Width, (uint)Height)
-					: ImageConversion.EncodeArrayToJPG(Raw, GraphicsFormat.R8G8B8A8_UNorm, (uint)Width, (uint)Height, 0, 95);
-				Raw = null;
-				if (encoded == null || encoded.Length == 0) throw new IOException("图片编码失败");
-				return encoded;
-			}
-
-#if UNITY_ANDROID && !UNITY_EDITOR
-			private string Publish()
+			private string Publish(string folder)
 			{
 				var args = new jvalue[5];
 				try
@@ -366,7 +395,7 @@ namespace ReSekai
 					args[0].l = activity.GetRawObject();
 					args[1].l = AndroidJNI.NewStringUTF(folder);
 					args[2].l = AndroidJNI.NewStringUTF(FileName);
-					args[3].l = AndroidJNI.NewStringUTF(Png ? "image/png" : "image/jpeg");
+					args[3].l = AndroidJNI.NewStringUTF(Wanted.Format == ImageFormat.Png ? "image/png" : "image/jpeg");
 					args[4].l = AndroidJNI.NewStringUTF(tempPath);
 					string path = AndroidJNI.CallStaticStringMethod(saver.GetRawClass(), saveMethod, args);
 					ReSekaiAndroidVideoSink.ThrowJavaException();

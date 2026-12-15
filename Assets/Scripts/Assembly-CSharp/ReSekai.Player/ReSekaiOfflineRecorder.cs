@@ -275,7 +275,7 @@ namespace ReSekai
 		/// <param name="forceGrid">For tests: this many renders per axis even when one render fits.</param>
 		public void StartRender(long startMs, long endMs, bool useKeyframes = true, ReSekaiQualityProfile quality = null, string outputDirectory = null, int forceGrid = 0)
 		{
-			if (IsBusy || player.IsScreenshotBusy) return;
+			if (IsBusy) return;
 			runOutputRoot = string.IsNullOrEmpty(outputDirectory) ? OutputRoot : outputDirectory;
 			ReSekaiQualityProfile wanted = quality ?? ReSekaiRenderQuality.Record;
 			Quality = ReSekaiRenderQuality.Fit(wanted, Width, Height);

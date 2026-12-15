@@ -849,6 +849,7 @@ namespace ReSekai
 			lines.Add(new KeyLine("W A S D", "移动镜头"));
 			lines.Add(new KeyLine("Q E", "下降 / 上升"));
 			lines.Add(new KeyLine("按住 Shift / Ctrl", "移动加快 / 放慢"));
+			lines.Add(new KeyLine("F12", "截屏（不含界面）"));
 			lines.Add(new KeyLine("H", "隐藏 / 显示界面"));
 			lines.Add(new KeyLine("M", "镜像画面"));
 			lines.Add(new KeyLine("[ ]", "循环起点 / 终点（镜头编辑中：上 / 下一个关键帧）"));

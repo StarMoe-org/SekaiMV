@@ -335,7 +335,7 @@ namespace ReSekai
 			bool command = ReSekaiInput.Key(KeyCode.LeftCommand) || ReSekaiInput.Key(KeyCode.RightCommand);
 			if (!command)
 			{
-				if (ReSekaiInput.KeyDown(KeyCode.F12)) TriggerScreenshot();
+				if (ReSekaiInput.KeyDown(KeyCode.F12)) TakeScreenshot();
 				if (ReSekaiInput.KeyDown(KeyCode.H)) SetHudVisible(!hudVisible);
 				if (ReSekaiInput.KeyDown(KeyCode.Space)) PlayOrPause();
 				if (ReSekaiInput.KeyDown(KeyCode.K)) CaptureAndSelect();
@@ -1037,17 +1037,34 @@ namespace ReSekai
 		// The top bar's group: the drawers (镜头编辑 opens from the 镜头 drawer; while it is on, 完成编辑 leads the group).
 		private static readonly string[] TopLabels = { "完成编辑", "镜头", "章节", "练习", "录制", "设置" };
 		/// <summary>Short tips on a narrow bar, where the buttons show their icons only.</summary>
-		private static readonly string[] TopTips = { "退出镜头编辑（Esc）", "镜头", "章节", "练习", "录制视频或图片序列", "画质、帧率、声音、手柄与键盘" };
+		private static readonly string[] TopTips = { "退出镜头编辑（Esc）", "镜头", "章节", "练习", "录制视频、图片序列，截屏设置", "画质、帧率、声音、手柄与键盘" };
 		private static readonly ReSekaiIcon[] TopIcons = { ReSekaiIcon.Check, ReSekaiIcon.Camera, ReSekaiIcon.List, ReSekaiIcon.Music, ReSekaiIcon.Record, ReSekaiIcon.None };
 		private static readonly Drawer[] TopDrawers = { Drawer.None, Drawer.Camera, Drawer.Chapters, Drawer.Practice, Drawer.Output, Drawer.Settings };
 		private readonly float[] topWidths = new float[6];
 
-		private void TriggerScreenshot()
+		private void TakeScreenshot()
 		{
-			ReSekaiScreenshot shot = player.Screenshot;
-			if (confirmText != null || shot == null || player.IsRecorderBusy || shot.IsBusy) return;
-			if (shot.UseRecordQuality && shot.ResolveTargetSize().y >= 2160) Toast("正在生成高清截屏…");
-			shot.Capture((ok, info) => Toast(ok ? $"已截屏：{info}" : info, ok ? 3.5f : 5f));
+			if (ReSekaiScreenshot.IsBusy)
+			{
+				Toast("上一张截屏还在保存");
+				return;
+			}
+			ReSekaiScreenshot.Options options = player.Screenshot.Chosen();
+			try
+			{
+				player.Screenshot.Take(options, still =>
+				{
+					if (still.Error == null) Toast($"截屏已保存：{still.FileName}", ReSekaiToastKind.Success);
+					else Toast("截屏失败：" + still.Error.Message, ReSekaiToastKind.Error);
+				});
+			}
+			catch (InvalidOperationException ex)
+			{
+				Toast(ex.Message, ReSekaiToastKind.Warn);
+				return;
+			}
+			// Big ones take a few seconds to encode.
+			if (options.Height >= 2160) Toast("正在保存截屏…");
 		}
 
 		private void DrawTopBar(Rect stage)
@@ -1061,12 +1078,8 @@ namespace ReSekai
 			Rect hide = Claim(new Rect(stage.xMax - TopRowHeight, y + 2f, TopRowHeight, TopRowHeight));
 			if (G.Button(hide, null, ReSekaiIcon.EyeOff, Look.Overlay, tip: "隐藏界面（H）", radius: 22f)) SetHudVisible(false);
 
-			float shotWidth = compact ? TopRowHeight : G.ButtonWidth("截屏", ReSekaiIcon.Image, 14, TopRowHeight, null, ReSekaiIcon.None, null, true, 16f);
-			Rect shot = Claim(new Rect(hide.x - 12f - shotWidth, hide.y, shotWidth, TopRowHeight));
-			bool enabled = GUI.enabled;
-			GUI.enabled = enabled && player.Screenshot != null && !player.IsRecorderBusy && !player.IsScreenshotBusy;
-			if (G.Button(shot, compact ? null : "截屏", ReSekaiIcon.Image, Look.Overlay, tip: "截屏（F12）", fontSize: 14, radius: 22f)) TriggerScreenshot();
-			GUI.enabled = enabled;
+			Rect shot = Claim(new Rect(hide.x - 12f - TopRowHeight, hide.y, TopRowHeight, TopRowHeight));
+			if (G.Button(shot, null, ReSekaiIcon.Image, Look.Overlay, tip: "截屏，不含界面（F12）", radius: 22f)) TakeScreenshot();
 
 			// One group for what opens: the drawers, and the way out of the camera editor while it is on.
 			float width = 4f;
@@ -1258,19 +1271,21 @@ namespace ReSekai
 		private bool stepRepeated;
 		private float repeatStepAt;
 
-		// Keep the regular IMGUI button for mouse/touch capture, focus and click cancellation. Count holds
-		// only on Repaint, since Layout and mouse events can run several times in one engine frame.
+		/// <summary>
+		/// A frame per click, and one after another while held. The kit's button keeps the press and its cancelling; holds
+		/// are counted on Repaint only, since Layout and mouse events can run several times in one engine frame.
+		/// </summary>
 		private void DrawStepButton(Rect rect, int direction, Look look)
 		{
 			Event e = Event.current;
 			bool enabled = GUI.enabled;
-			GUI.enabled = enabled && !player.IsRecorderBusy && !player.IsScreenshotBusy;
+			GUI.enabled = enabled && !player.IsRecorderBusy;
 			bool inside = rect.Contains(e.mousePosition);
 			bool down = e.type == EventType.MouseDown && e.button == 0 && inside && GUI.enabled && claimEnabled;
 			bool up = e.rawType == EventType.MouseUp && e.button == 0;
 			bool forward = direction > 0;
 			bool clicked = G.Button(Claim(rect), null, forward ? ReSekaiIcon.StepForward : ReSekaiIcon.StepBack, look,
-				tip: forward ? "下一帧（→，长按连续前进）" : "上一帧（←，长按连续后退）", radius: look == Look.Soft ? 22f : 10f);
+				tip: forward ? "下一帧，按住按钮连续走（→；Shift+→ 前进 5 秒）" : "上一帧，按住按钮连续走（←；Shift+← 后退 5 秒）", radius: look == Look.Soft ? 22f : 10f);
 			bool usable = GUI.enabled && claimEnabled;
 			GUI.enabled = enabled;
 			if (down)
@@ -1288,6 +1303,12 @@ namespace ReSekai
 				}
 				stepRepeated = false;
 				repeatStepAt = Time.realtimeSinceStartup + 0.35f;
+			}
+			if (clicked && !up)
+			{
+				// Not a pointer: a gamepad's confirm on the focused button.
+				player.StepFrame(direction);
+				return;
 			}
 			if (heldStep != direction) return;
 			if (up || !usable || e.rawType == EventType.Ignore)
@@ -1354,7 +1375,7 @@ namespace ReSekai
 			G.NavPrefer();   // a gamepad's ring starts here (and comes back here when its control is gone)
 			if (playPressed)
 			{
-				if (!player.IsScreenshotBusy) PlayOrPause();
+				PlayOrPause();
 			}
 			DrawStepButton(row.Left(44f, 44f), 1, Look.Soft);
 			if (ReSekaiPlayerApp.HasChapters && G.Button(row.Left(44f, 44f), null, ReSekaiIcon.ChapterNext, Look.Soft, tip: "下一章（PageDown）", radius: 22f)) JumpChapter(1);
@@ -1676,7 +1697,7 @@ namespace ReSekai
 
 		// ------------------------------------------------------------------ drawer
 
-		/// <summary>The 录制 drawer's tabs: what to record (and where), and the recording's picture quality and encoder.</summary>
+		/// <summary>The 录制 drawer's tabs: what to record (and where), the recording's picture quality and encoder, and stills.</summary>
 		private static readonly string[] OutputTabLabels = { "输出", "画质", "截屏" };
 
 		private string DrawerTitle => drawer == Drawer.Camera ? "镜头" : drawer == Drawer.Chapters ? "章节" : drawer == Drawer.Practice ? "练习"
@@ -1736,8 +1757,8 @@ namespace ReSekai
 					GUIUtility.keyboardControl = 0;
 				}
 				top += 48f + 12f;
-				// The start button stays in sight whatever the settings above it scroll to (on both tabs: the 画质 one is the recording's too).
-				if (outputTab != 2) bottom = DrawRecordFooter(box) - 10f;
+				// The start button stays in sight whatever the settings above it scroll to (on 输出 and 画质, which is the recording's too).
+				bottom = (outputTab == 2 ? DrawScreenshotFooter(box) : DrawRecordFooter(box)) - 10f;
 			}
 			// The content keeps the same margin on both sides; the scroll bar, when there is one, lives in the right one.
 			Rect inner = new Rect(box.x + 16f, top, box.width - 20f, Mathf.Max(40f, bottom - top));
@@ -1945,43 +1966,24 @@ namespace ReSekai
 		private void DrawScreenshotTab()
 		{
 			ReSekaiScreenshot shot = player.Screenshot;
-			if (shot == null) { G.LCaption("当前播放器不支持截屏"); return; }
-			bool enabled = GUI.enabled;
-			GUI.enabled = enabled && !shot.IsBusy && !player.IsRecorderBusy;
-			G.LLabel("格式");
 			if (Event.current.type == EventType.Layout) shownScreenshotFormat = shot.Format;
+			G.LLabel("格式");
 			int pick = G.LSegmented(ReSekaiScreenshot.FormatLabels, (int)shot.Format);
 			if (pick >= 0) shot.Format = (ReSekaiScreenshot.ImageFormat)pick;
-			if (shownScreenshotFormat == ReSekaiScreenshot.ImageFormat.Png)
+			if (shownScreenshotFormat == ReSekaiScreenshot.ImageFormat.Png && ReSekaiScreenshot.CanPng16)
 			{
-				bool canRead = SystemInfo.supportsAsyncGPUReadback;
-				bool editable = GUI.enabled;
-				GUI.enabled = editable && canRead;
-				bool png16 = G.LSwitchRow("16 位 PNG", canRead && shot.Png16, canRead
-					? "文件大一倍，给后期调色用（需要 GPU 异步回读）" : "这台设备不支持 GPU 异步回读，将保存 8 位 PNG");
-				if (canRead) shot.Png16 = png16;
-				GUI.enabled = editable;
+				shot.Png16 = G.LSwitchRow("16 位色深", shot.Png16, "文件大一倍，给后期调色用");
 			}
 
 			GUILayout.Space(6f);
-			G.LLabel("画质来源");
-			pick = G.LSegmented(ReSekaiScreenshot.QualitySourceLabels, shot.UseRecordQuality ? 0 : 1);
-			if (pick >= 0) shot.UseRecordQuality = pick == 0;
-			G.LCaption(shot.UseRecordQuality
-				? "只在截屏时使用「画质 → 录制画质」的超采样、SMAA、MSAA、LOD 和舞台屏幕设置，不改变平时的观看帧率。"
-				: "使用当前观看画质，选「同观看」可按预览尺寸直接截屏。");
-			ReSekaiQualityProfile quality = shot.ResolveWantedQuality();
-			G.LCaption(quality.Summary(), G.TextDim);
-
-			GUILayout.Space(6f);
-			Vector2Int size = shot.ResolveTargetSize();
-			G.LLabel("分辨率", $"{size.x}×{size.y}");
+			ReSekaiScreenshot.Options chosen = shot.Chosen();
+			G.LLabel("分辨率", $"{chosen.Width}×{chosen.Height}");
 			string[] labels = ReSekaiScreenshot.ResolutionLabels;
 			for (int start = 0; start < labels.Length; start += 3)
 			{
 				Rect line = G.LRect(40f);
 				var row = new G.Row(line, 6f);
-				for (int i = start; i < start + 3; i++)
+				for (int i = start; i < Math.Min(start + 3, labels.Length); i++)
 				{
 					bool selected = i == (int)shot.Resolution;
 					if (G.Button(row.Left((line.width - 12f) / 3f), labels[i], ReSekaiIcon.None, selected ? Look.Tinted : Look.Panel, selected))
@@ -1989,27 +1991,31 @@ namespace ReSekai
 				}
 				GUILayout.Space(4f);
 			}
-			G.LCaption(RenderDescription(quality, size.x, size.y) + "。" + (ReSekaiPlayerSettings.MsaaLowered(quality, size.x, size.y, "截屏降到") is string lowered ? lowered + "。" : string.Empty), G.TextDim);
-			GUILayout.Space(8f);
-			if (G.Button(G.LRect(46f), shot.IsBusy ? "正在保存截屏…" : "立即截屏（F12）", ReSekaiIcon.Image, Look.Accent, fontSize: 15, radius: 14f))
-				TriggerScreenshot();
-			GUI.enabled = enabled;
 
-			G.LLabel("保存位置");
+			GUILayout.Space(6f);
+			G.LLabel("画质");
+			pick = G.LSegmented(ReSekaiScreenshot.QualitySourceLabels, shot.UseRecordQuality ? 0 : 1);
+			if (pick >= 0) shot.UseRecordQuality = pick == 0;
+			string lowered = ReSekaiPlayerSettings.MsaaLowered(chosen.Quality, chosen.Width, chosen.Height, "截屏降到");
+			G.LCaption($"{chosen.Quality.Summary()}。{RenderDescription(chosen.Quality, chosen.Width, chosen.Height)}"
+				+ (lowered != null ? $"。{lowered}。" : "。"), G.TextDim);
+
+			GUILayout.Space(6f);
 #if UNITY_ANDROID && !UNITY_EDITOR
-			G.LCaption("自动保存到相册 " + ReSekaiPaths.AndroidPictures + "（Android 9 及以下保存到应用目录）");
+			G.LCaption("存到相册 " + ReSekaiPaths.AndroidPictures + "（Android 9 及更早存到应用目录）");
 #else
-			G.LCaption(ReSekaiScreenshot.OutputRoot);
+			G.LLabel("保存到");
+			G.LCaption(ReSekaiPaths.Pictures, G.TextDim);
+			if (G.LButton("打开文件夹", ReSekaiIcon.Folder)) OpenFolder(ReSekaiPaths.Pictures);
 #endif
-			if (!string.IsNullOrEmpty(shot.LastResult))
-			{
-				G.LSeparator();
-				G.LCaption(shot.LastResult, shot.LastSucceeded ? G.TextColor : G.WarnColor);
-				if (!string.IsNullOrEmpty(shot.LastOutputPath)) G.LCaption(shot.LastOutputPath);
-			}
-#if UNITY_STANDALONE || UNITY_EDITOR
-			if (G.LButton("打开所在文件夹", ReSekaiIcon.Folder)) OpenFolder(ReSekaiScreenshot.OutputRoot);
-#endif
+		}
+
+		private float DrawScreenshotFooter(Rect box)
+		{
+			var button = new Rect(box.x + 16f, box.yMax - 16f - 48f, box.width - 32f, 48f);
+			G.Fill(new Rect(button.x, button.y - 10f, button.width, 1f), G.Hairline);
+			if (G.Button(button, Application.isMobilePlatform ? "截屏" : "截屏（F12）", ReSekaiIcon.Image, Look.Accent, fontSize: 15, radius: 14f)) TakeScreenshot();
+			return button.y - 10f;
 		}
 
 		private void DrawRecordTab()
@@ -2105,7 +2111,7 @@ namespace ReSekai
 			if (warn != null) G.Paragraph(new Rect(foot.x, foot.y + 20f, w, warnHeight), warn, 12, G.WarnColor);
 
 			bool enabled = GUI.enabled;
-			GUI.enabled = enabled && !player.IsScreenshotBusy && blocked == null && !noSpace && rangeEndMs > rangeStartMs;
+			GUI.enabled = enabled && blocked == null && !noSpace && rangeEndMs > rangeStartMs;
 			if (G.Button(new Rect(foot.x, foot.yMax - 48f, w, 48f), "开始录制", ReSekaiIcon.Record, Look.Accent, fontSize: 15, radius: 14f))
 			{
 				string audioNote = rec.IncludeAudio ? $"先实时播放 {ReSekaiClock.FormatClock(rangeEndMs - rangeStartMs)} 录声音，再逐帧渲染。" : "不含声音，MC 嘴不会动。";
