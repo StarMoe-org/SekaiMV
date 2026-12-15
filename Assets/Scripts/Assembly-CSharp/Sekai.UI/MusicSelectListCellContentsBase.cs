@@ -127,9 +127,9 @@ namespace Sekai.UI
 				bool active2 = global::Sekai.MusicUtility.HasMusicCategoryOf(cellViewData.musicData.MasterMusicAll, global::Sekai.MusicCategory.mv);
 				bool active3 = global::Sekai.MusicUtility.HasMusicCategoryOf(cellViewData.musicData.MasterMusicAll, global::Sekai.MusicCategory.original);
 				bool isFullLength = cellViewData.musicData.MasterMusicAll.Music.IsFullLength;
-				mv2dObj.gameObject.SetActive(active);
+				mv2dObj.gameObject.SetActive(value: false); // SekaiMV plays 3D MVs only: no 2D and original-video marks.
 				mv3dObj.gameObject.SetActive(active2);
-				originalMvObj.gameObject.SetActive(active3);
+				originalMvObj.gameObject.SetActive(value: false);
 				fullRangeMusic.gameObject.SetActive(isFullLength);
 				
 			}

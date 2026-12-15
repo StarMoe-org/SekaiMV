@@ -579,18 +579,40 @@ namespace Sekai
 			SetCallback();
 		}
 
+		// ReSekai: the thumbnail this cell made, kept for the next costume it shows.
+		private UIPartsItemThumbnail reusedThumbnail;
+
 		private void SetThumbnail()
 		{
-			global::CP.GameObjectUtility.DestroyInTransform(thumbnailRoot);
 			ViewData viewData = this.viewData;
 			viewData.UserResource = new UserResource(viewData.DefautCostume.Id, global::Sekai.Constants.ResourceType.costume_3d, 1, 1);
-			UnitType? unitType = viewData.IsDonorEntry
-				? (viewData.DonorUnit != UnitType.none ? (UnitType?)viewData.DonorUnit : null)
-				: (UnitType?)selectUnitType;
-			UserResourceFactory.CreateThumbnail(this.viewData.UserResource, thumbnailRoot, UIPartsThumbnail.Size.Manual, new UserResourceFactory.ResourceSetting.Setting
+			UnitType value = viewData.IsDonorEntry ? viewData.DonorUnit : selectUnitType;
+			UnitType? unitType = viewData.IsDonorEntry && value == UnitType.none ? null : (UnitType?)value;
+			// ReSekai: the game destroys the cell's thumbnail and instantiates a new one every time the list brings the cell
+			// in. A flick over the list made 40-170 objects a frame that way (14-56 ms of a frame on a desktop, the list at
+			// 16-27 fps). The thumbnail's loader takes a new picture while it holds one, so the cell keeps its thumbnail and
+			// only gives it the next costume, the way UserResourceFactory.CreateThumbnail sets up a costume's.
+			if (reusedThumbnail != null)
+			{
+				MasterCostume3DModel model = global::CP.SingletonMonoBehaviour<global::Sekai.MasterDataManager>.Instance.GetMasterCostume3DModel(viewData.UserResource.resourceId, value);
+				if (model != null && !string.IsNullOrEmpty(model.thumbnailAssetbundleName))
+				{
+					reusedThumbnail.Setup(model);
+				}
+				else
+				{
+					reusedThumbnail.Setup(viewData.UserResource);
+				}
+				reusedThumbnail.Interactable = false;
+				return;
+			}
+			global::CP.GameObjectUtility.DestroyInTransform(thumbnailRoot);
+			UIPartsThumbnail made = UserResourceFactory.CreateThumbnail(this.viewData.UserResource, thumbnailRoot, UIPartsThumbnail.Size.Manual, new UserResourceFactory.ResourceSetting.Setting
 			{
 				CostumeModelUnit = unitType
-			}).Stretch();
+			});
+			made.Stretch();
+			reusedThumbnail = made as UIPartsItemThumbnail;
 		}
 
 		private void SetActiveView()

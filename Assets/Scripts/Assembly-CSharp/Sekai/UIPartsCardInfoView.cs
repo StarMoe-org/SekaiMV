@@ -17,7 +17,8 @@ namespace Sekai
 		[global::UnityEngine.SerializeField]
 		private global::UnityEngine.RectTransform costumeParent;
 
-		
+		[global::UnityEngine.SerializeField]
+		private DeckCostumeCell deckCostumeCell;
 
 		[global::UnityEngine.SerializeField]
 		private global::Sekai.UI.CustomImage[] rarityImages;
@@ -194,7 +195,10 @@ namespace Sekai
 			}
 		}
 
-		
+		public void SetThumbnails(DeckCostumeCell.CellData cellData)
+		{
+			deckCostumeCell.Setup(cellData);
+		}
 
 		private static string GetRaritySuffixName(CardRarityType rarityType, bool isSpecialTraining)
 		{

@@ -1,3 +1,6 @@
+#if UNITY_STANDALONE && !UNITY_STANDALONE_OSX
+#define RESEKAI_CONVERT_TEXTURES // ASTC to BC7 (vltex); not on macOS, whose iOS files keep ASTC, which Apple GPUs sample
+#endif
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -163,7 +166,8 @@ namespace ReSekai
 		// Patched copies on disk: converting the textures takes a while, so it happens once per downloaded file
 		// =========================================================================
 
-		private const int PatchVersion = 1;
+		/// <summary>2: Texture2DArray converted too (copies made before kept them ASTC).</summary>
+		public const int PatchVersion = 2;
 
 		private static readonly HashSet<string> failedPaths = new HashSet<string>();
 
@@ -599,10 +603,10 @@ namespace ReSekai
 				bool needsObjectPatch = (targetPlatform >= 0 && SerializedFileContainsClassId(probeBuf, 48))
 					|| (forceReadableMeshes && SerializedFileContainsClassId(probeBuf, 43));
 #endif
-#if UNITY_STANDALONE
+#if RESEKAI_CONVERT_TEXTURES
 				if (targetPlatform >= 0)
 				{
-					needsObjectPatch |= SerializedFileContainsClassId(probeBuf, 28) || SerializedFileContainsClassId(probeBuf, 89);
+					needsObjectPatch |= SerializedFileContainsClassId(probeBuf, 28) || SerializedFileContainsClassId(probeBuf, 89) || SerializedFileContainsClassId(probeBuf, 187);
 				}
 #endif
 
@@ -904,7 +908,7 @@ namespace ReSekai
 				};
 			}
 
-#if UNITY_STANDALONE
+#if RESEKAI_CONVERT_TEXTURES
 			bool otherStreams = false;
 			for (int oi = 0; oi < objCount && !otherStreams; oi++)
 			{
@@ -914,7 +918,7 @@ namespace ReSekai
 			var untouchedTextures = new List<int>();
 #endif
 
-			// Patch every Shader (48), Mesh (43), and Texture2D / Cubemap (28 / 89) object
+			// Patch every Shader (48), Mesh (43) and Texture2D / Cubemap / Texture2DArray (28 / 89 / 187) object
 			var objData = new byte[objCount][];
 			bool anyShaderPatched = false;
 			Dictionary<string, byte[]> meshStreams = null;
@@ -950,7 +954,7 @@ namespace ReSekai
 						anyShaderPatched = true;
 					}
 				}
-#if UNITY_STANDALONE
+#if RESEKAI_CONVERT_TEXTURES
 				if (targetPlatform >= 0 && IsTextureClass(objects[oi].ClassId))
 				{
 					byte[] converted = textures.Convert(copy, typeTrees[objects[oi].TypeIndex]);
@@ -967,7 +971,7 @@ namespace ReSekai
 #endif
 				objData[oi] = copy;
 			}
-#if UNITY_STANDALONE
+#if RESEKAI_CONVERT_TEXTURES
 			if (targetPlatform >= 0 && textures.Streams.Count > 0)
 			{
 				foreach (int oi in untouchedTextures)
@@ -1307,19 +1311,38 @@ namespace ReSekai
 					newOffsets[pi] = new uint[segCount];
 					newCompLens[pi] = new uint[segCount];
 
+					// The entry table is at the start of segment 0; each entry is (offset, length, segment) with the offset
+					// counted within its own segment. Small shaders keep everything in segment 0; big ones (e.g.
+					// Mysekai/Effect/UberUnlit: table only in 0, programs in 1 and 2) span several, so patch them together.
+					byte[][] patchedSegments = null;
+					if (pi == glesIdx)
+					{
+						var decs = new byte[segCount][];
+						for (int si = 0; si < segCount; si++)
+						{
+							if (scan.CompressedLengths[pi][si] > 0 && scan.DecompressedLengths[pi][si] > 0)
+							{
+								decs[si] = Lz4Decompress(scan.CompressedBlob, (int)scan.Offsets[pi][si], (int)scan.CompressedLengths[pi][si], (int)scan.DecompressedLengths[pi][si]);
+							}
+						}
+						PatchGlslSubProgramBlob(decs);
+						patchedSegments = new byte[segCount][];
+						for (int si = 0; si < segCount; si++)
+						{
+							if (decs[si] != null) patchedSegments[si] = Lz4Compress(decs[si]);
+						}
+					}
+
 					for (int si = 0; si < segCount; si++)
 					{
 						uint srcOff = scan.Offsets[pi][si];
 						uint srcCompLen = scan.CompressedLengths[pi][si];
-						uint srcDecompLen = scan.DecompressedLengths[pi][si];
 
 						newOffsets[pi][si] = (uint)blobMs.Position;
 
-						if (pi == glesIdx && srcCompLen > 0 && srcDecompLen > 0)
+						byte[] reComp = patchedSegments?[si];
+						if (reComp != null)
 						{
-							byte[] dec = Lz4Decompress(scan.CompressedBlob, (int)srcOff, (int)srcCompLen, (int)srcDecompLen);
-							PatchGlslSubProgramBlob(dec);
-							byte[] reComp = Lz4Compress(dec);
 							blobMs.Write(reComp, 0, reComp.Length);
 							newCompLens[pi][si] = (uint)reComp.Length;
 						}
@@ -1382,18 +1405,21 @@ namespace ReSekai
 		private static readonly byte[] Version310EsBytes = Encoding.ASCII.GetBytes("#version 310 es");
 		private static readonly byte[] Version430PaddedBytes = Encoding.ASCII.GetBytes("#version 430   ");
 
-		private static void PatchGlslSubProgramBlob(byte[] dec)
+		private static void PatchGlslSubProgramBlob(byte[][] segments)
 		{
-			if (dec == null || dec.Length < 16) return;
-			uint entryCount = BitConverter.ToUInt32(dec, 0);
-			if (entryCount == 0 || 4L + (long)entryCount * 12L > dec.Length) return;
+			byte[] table = segments.Length > 0 ? segments[0] : null;
+			if (table == null || table.Length < 16) return;
+			uint entryCount = BitConverter.ToUInt32(table, 0);
+			if (entryCount == 0 || 4L + (long)entryCount * 12L > table.Length) return;
 
 			for (uint ei = 0; ei < entryCount; ei++)
 			{
 				int hdrOff = 4 + (int)ei * 12;
-				int po = (int)BitConverter.ToUInt32(dec, hdrOff);
-				int plen = (int)BitConverter.ToUInt32(dec, hdrOff + 4);
-				if (po < 0 || plen < 36 || po + plen > dec.Length) continue;
+				int po = (int)BitConverter.ToUInt32(table, hdrOff);
+				int plen = (int)BitConverter.ToUInt32(table, hdrOff + 4);
+				uint segment = BitConverter.ToUInt32(table, hdrOff + 8);
+				byte[] dec = segment < (uint)segments.Length ? segments[segment] : null;
+				if (dec == null || po < 0 || plen < 36 || po + plen > dec.Length) continue;
 
 				// Only patch actual GLSL ShaderSubProgram entries (never ShaderSubProgramParameters entries!)
 				bool replacedAny = ReplaceFixedLengthBytes(dec, po, plen, Version300EsBytes, Version430PaddedBytes);

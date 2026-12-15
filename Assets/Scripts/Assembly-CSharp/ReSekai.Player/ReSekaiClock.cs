@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using Sekai;
 
@@ -22,7 +23,7 @@ namespace ReSekai
 
 		private double currentTimeSec;
 		private int settleFrames;
-		private bool stepRequested;
+		private int stepFrames;
 		private float savedMaximumDeltaTime = -1f;
 		private int savedTargetFrameRate;
 		private int savedVSyncCount;
@@ -57,8 +58,10 @@ namespace ReSekai
 			PlaybackSpeed = 1f;
 			DriftCorrection = 1f;
 			IsFixedStep = false;
-			stepRequested = false;
+			stepFrames = 0;
+			stepActive = false;
 			settleFrames = 0;
+			settleActive = false;
 			SetTimeMs(startMs);
 		}
 
@@ -72,11 +75,93 @@ namespace ReSekai
 				savedVSyncCount = QualitySettings.vSyncCount;
 			}
 			Time.maximumDeltaTime = 0.1f;
-			QualitySettings.vSyncCount = 0;
-			Application.targetFrameRate = SimulationFps;
+			ApplyLivePace();
 			// The MC ends walks and turns with DOVirtual.DelayedCall, which ignores timeScale by default.
 			global::DG.Tweening.Core.DOTweenComponent.IndependentUpdateFollowsGameTime = true;
 			ApplyEngineTime();
+		}
+
+		/// <summary>Whether the clock holds Unity's time and frame pacing (between AcquireEngineTime and ReleaseEngineTime).</summary>
+		public bool OwnsEngineTime => savedMaximumDeltaTime >= 0f;
+
+		/// <summary>Frames per second asked for while watching (60, or the chosen rate).</summary>
+		public static float LiveRate { get; private set; } = SimulationFps;
+
+		private static readonly int[] OfferedRates = { 30, 120, 144, 165 };
+
+		private static double DisplayHz
+		{
+			get
+			{
+				double hz = Screen.currentResolution.refreshRateRatio.value;
+				return hz > 1.0 ? hz : 60.0;
+			}
+		}
+
+		/// <summary>
+		/// The rates a viewer can pick (<see cref="ReSekaiQualityProfile.frameRate"/>), in order: 30, the game's 60 (0),
+		/// then 120, 144, 165 up to the display's refresh rate, and the display's own rate when it is none of these.
+		/// </summary>
+		public static List<int> FrameRateChoices()
+		{
+			double hz = DisplayHz;
+			var choices = new List<int>();
+			foreach (int rate in OfferedRates)
+			{
+				if (rate > hz + 0.5) continue;
+				choices.Add(rate);
+			}
+			int own = (int)Math.Round(hz);
+			if (own > 60 && !choices.Contains(own)) choices.Add(own);
+			choices.Sort();
+			choices.Insert(choices.FindIndex(r => r > 60) is int at && at >= 0 ? at : choices.Count, 0);
+			return choices;
+		}
+
+		/// <summary>
+		/// The vSyncCount (1-4) that gives this rate on the display, or 0 when no whole fraction of its refresh does. Always
+		/// 0 on phones and in browsers: there vSyncCount is ignored (the system always waits for the display) and only
+		/// targetFrameRate sets the rate.
+		/// </summary>
+		public static int SyncDivisor(int rate)
+		{
+			if (rate <= 0 || Application.isMobilePlatform || Application.platform == RuntimePlatform.WebGLPlayer) return 0;
+			double hz = DisplayHz;
+			for (int n = 1; n <= 4; n++)
+			{
+				if (Math.Abs(hz / n - rate) < 1.0) return n;
+			}
+			return 0;
+		}
+
+		/// <summary>
+		/// How live frames are paced: the game's way (no vsync, 60 a second), or the viewer's rate from the picture
+		/// options: in step with the display where a whole fraction of its refresh gives that rate (165 on a 165 Hz
+		/// display), else by the engine's timer like the game's 60 (120 or 144 there: frames not quite evenly spaced). The
+		/// engine's time is the real time between frames as before, and the spring bones (hair, cloth), which the game
+		/// steps by 1/60 s a frame, step by the real time between frames instead (UTJ.SpringManager.FollowFrameTime). A
+		/// saved rate the display cannot show (165 on a 60 Hz display) falls back to the game's. Not while rendering a
+		/// video (fixed steps).
+		/// </summary>
+		public void ApplyLivePace()
+		{
+			if (IsFixedStep) return;
+			int rate = ReSekaiRenderQuality.Preview.frameRate;
+			if (rate > 0 && FrameRateChoices().Contains(rate))
+			{
+				int divisor = SyncDivisor(rate);
+				QualitySettings.vSyncCount = divisor;
+				Application.targetFrameRate = divisor > 0 ? -1 : rate;
+				UTJ.SpringManager.FollowFrameTime = true;
+				LiveRate = divisor > 0 ? (float)(DisplayHz / divisor) : rate;
+			}
+			else
+			{
+				QualitySettings.vSyncCount = 0;
+				Application.targetFrameRate = SimulationFps;
+				UTJ.SpringManager.FollowFrameTime = false;
+				LiveRate = SimulationFps;
+			}
 		}
 
 		public void ReleaseEngineTime()
@@ -90,22 +175,26 @@ namespace ReSekai
 				Application.targetFrameRate = savedTargetFrameRate;
 				QualitySettings.vSyncCount = savedVSyncCount;
 				savedMaximumDeltaTime = -1f;
+				UTJ.SpringManager.FollowFrameTime = false;
+				LiveRate = SimulationFps;
 			}
 		}
 
 		public void BeginFixedStep()
 		{
 			IsFixedStep = true;
-			stepRequested = false;
+			stepFrames = 0;
 			settleFrames = 0;
+			QualitySettings.vSyncCount = 0;
 			Application.targetFrameRate = -1;
+			UTJ.SpringManager.FollowFrameTime = false;
 			ApplyEngineTime();
 		}
 
 		public void EndFixedStep()
 		{
 			IsFixedStep = false;
-			Application.targetFrameRate = SimulationFps;
+			ApplyLivePace();
 			ApplyEngineTime();
 		}
 
@@ -115,13 +204,26 @@ namespace ReSekai
 			settleFrames = Math.Max(settleFrames, frames);
 		}
 
-		/// <summary>Run exactly one simulation step while paused.</summary>
+		/// <summary>
+		/// Run one simulation step while paused, in the frame after the next <see cref="ApplyEngineTime"/>. A few wait their
+		/// turn, so quick presses count; a button held on a slow machine does not pile up more.
+		/// </summary>
 		public void RequestStep()
 		{
-			stepRequested = true;
+			stepFrames = Math.Min(stepFrames + 1, 4);
 		}
 
-		/// <summary>Advance by the engine's own delta, which already includes pause, speed and the hitch cap.</summary>
+		/// <summary>A seek takes the place of the steps still waiting.</summary>
+		public void ClearPendingSteps()
+		{
+			stepFrames = 0;
+		}
+
+		/// <summary>
+		/// Advance by the engine's own delta, which already includes pause, speed and the hitch cap. Also in the frame the
+		/// player is paused in: the engine fixes a frame's delta when the frame begins, so the timelines and the Animators
+		/// still make this step, and a clock that did not was a frame behind the picture after every pause.
+		/// </summary>
 		public void Advance()
 		{
 			if (!IsFixedStep)
@@ -130,7 +232,7 @@ namespace ReSekai
 				{
 					SetTimeSec(currentTimeSec + SimulationStepSec);
 				}
-				else if (!IsPaused && !settleActive)
+				else if (!settleActive)
 				{
 					SetTimeSec(currentTimeSec + Time.deltaTime);
 				}
@@ -141,7 +243,13 @@ namespace ReSekai
 		private bool settleActive;
 		private bool stepActive;
 
-		/// <summary>Call once per frame after Advance: decides what the next engine frame looks like.</summary>
+		/// <summary>The engine moves everything on in this frame: playing (up to the frame of the pause), one step, or a recording.</summary>
+		public bool IsMoving => IsFixedStep || stepActive || (!settleActive && Time.deltaTime > 0f);
+
+		/// <summary>
+		/// Call once per frame after Advance: decides what the next engine frame looks like. A step must not be armed
+		/// anywhere else: the Update of the same frame would take it for its own, and the engine never ran it.
+		/// </summary>
 		public void ApplyEngineTime()
 		{
 			settleActive = false;
@@ -151,9 +259,9 @@ namespace ReSekai
 				Time.timeScale = 1f;
 				Time.captureDeltaTime = (float)SimulationStepSec;
 			}
-			else if (IsPaused && stepRequested)
+			else if (IsPaused && stepFrames > 0 && !IsAtEnd)
 			{
-				stepRequested = false;
+				stepFrames--;
 				stepActive = true;
 				Time.timeScale = 1f;
 				Time.captureDeltaTime = (float)SimulationStepSec;
@@ -168,7 +276,7 @@ namespace ReSekai
 			else
 			{
 				settleFrames = 0;
-				stepRequested = false;
+				stepFrames = 0;
 				Time.captureDeltaTime = 0f;
 				Time.timeScale = IsPaused ? 0f : PlaybackSpeed * DriftCorrection;
 			}

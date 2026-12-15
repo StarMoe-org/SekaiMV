@@ -197,11 +197,10 @@ namespace Sekai.MVPlayer
 				|| worn.hairCostume3dId != costume.hairCostume3dId);
 		}
 
-		/// <summary>Back to the character's default costume, and forgets the one picked for it.</summary>
+		/// <summary>Back to the character's own costume for this slot.</summary>
 		public static void ResetCostume(int index)
 		{
-			MVOnlyDeckCharacterLocalData slot = Slots[index];
-			MVPresets.ForgetWorn(slot.characterId, slot.unit);
+			// Only this slot: it gets the character's own costume again. That costume itself is not touched (MV slots never write back).
 			MVOnlyDeckCacheData.ResetMVOnlyDeckCostumeForMember(index);
 			FillCostumes();
 		}

@@ -418,6 +418,9 @@ namespace Sekai
 		{
 			if (!(autoEditButton == null))
 			{
+				// SekaiMV: the recommended deck goes by power and event bonus, which mean nothing for watching MVs, and its
+				// dialog is not part of this app: the button is off.
+				autoEditButton.gameObject.SetActive(value: false);
 				autoEditButton.onClick.RemoveAllListeners();
 				autoEditButton.onClick.AddListener(OnClickAutoEdit);
 			}

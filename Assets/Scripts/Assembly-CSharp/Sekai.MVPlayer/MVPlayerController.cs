@@ -38,7 +38,6 @@ namespace Sekai.MVPlayer
 		private bool audioPlaying;
 		private float nextAudioRestartTime;
 		private float lastScrubTime;
-		private bool stepPending;
 		private bool released;
 		private Vector2Int requestedResolution;
 		private long pathAppliedMs = long.MinValue;
@@ -57,6 +56,7 @@ namespace Sekai.MVPlayer
 		public ReSekaiReplayTimeline ReplayTimeline { get; private set; }
 		public ReSekaiFreeCamera FreeCamera => freeCamera;
 		public ReSekaiOfflineRecorder Recorder => recorder;
+		public ReSekaiScreenshot Screenshot { get; private set; }
 		public ReSekaiFrontView FrontView => frontView;
 		public MusicVideoController Mv => mv;
 
@@ -200,6 +200,8 @@ namespace Sekai.MVPlayer
 
 			recorder = gameObject.AddComponent<ReSekaiOfflineRecorder>();
 			recorder.Setup(this);
+			Screenshot = gameObject.AddComponent<ReSekaiScreenshot>();
+			Screenshot.Setup(this);
 
 			long endMs = SongEndMs();
 			// One song: one chapter from the start to the end.
@@ -258,6 +260,11 @@ namespace Sekai.MVPlayer
 		{
 			if (Phase != ReSekaiPlayerPhase.Ready) return;
 			hud.HandleKeyboard();
+			hud.HandleGamepad();
+			// The keys can leave the MV (Escape; the pad's B, then A on 返回列表？): Release has handed engine time back, and
+			// the rest of this frame must not take it again. ApplyEngineTime below set timeScale 0 for a paused MV, so the
+			// game's exit never ran on and the screen stayed grey (2026-12-13, the user's first try with a pad).
+			if (Phase != ReSekaiPlayerPhase.Ready) return;
 			ApplyDisplayResolution();
 
 			if (Clock.IsFixedStep)
@@ -269,13 +276,13 @@ namespace Sekai.MVPlayer
 				Clock.Advance();
 				FollowAudio();
 			}
-			if (stepPending) stepPending = false;
 			if (!Clock.IsPaused && !Clock.IsFixedStep && Clock.IsAtEnd)
 			{
 				OnPlaybackFinished();
 			}
 			ApplyReplayCamera();
 			Clock.ApplyEngineTime();
+			ReSekaiSpatialAudio.Follow(mainCamera, cameraMode == CameraMode.Free, freeCamera != null && freeCamera.Mirrored);
 		}
 
 		/// <summary>
@@ -298,12 +305,26 @@ namespace Sekai.MVPlayer
 				if (Time.unscaledTime >= nextAudioRestartTime)
 				{
 					nextAudioRestartTime = Time.unscaledTime + AudioRestartCooldownSec;
+					Debug.Log($"[SekaiMV] picture and song {size * 1000.0:0} ms apart at {Clock.CurrentTimeMs / 1000.0:0.0} s (last frame {Time.unscaledDeltaTime * 1000f:0} ms): the song restarts at the picture");
 					RestartSongAudio();
 				}
 				return;
 			}
-			Clock.DriftCorrection = 1f + Mathf.Clamp((float)drift * 0.5f, -0.03f, 0.03f);
+			// Small differences are closed gently (at most 3 %, as before). A hitch of the picture leaves it a tenth of a second
+			// or two behind the song, short of the restart above; at 3 % that took three to eight seconds of visibly late
+			// picture. From 50 ms on the picture now closes the gap at up to 8 %: 0.2 s in about two and a half seconds.
+			bool far = size > AudioCatchUpThresholdSec;
+			Clock.DriftCorrection = 1f + Mathf.Clamp((float)drift * (far ? 1f : 0.5f), far ? -0.08f : -0.03f, far ? 0.08f : 0.03f);
+			if (size > AudioLogThresholdSec && Time.unscaledTime >= nextDriftLogTime)
+			{
+				nextDriftLogTime = Time.unscaledTime + 1f;
+				Debug.Log($"[SekaiMV] picture {(drift > 0 ? "behind" : "ahead of")} the song by {size * 1000.0:0} ms at {Clock.CurrentTimeMs / 1000.0:0.0} s (last frame {Time.unscaledDeltaTime * 1000f:0} ms); closing at {(Clock.DriftCorrection - 1f) * 100f:+0.0;-0.0} %");
+			}
 		}
+
+		private const double AudioCatchUpThresholdSec = 0.05;
+		private const double AudioLogThresholdSec = 0.08;
+		private float nextDriftLogTime;
 
 		/// <summary>Restart the song audio at the clock position (after a seek, a step or a speed change).</summary>
 		public void RestartSongAudio()
@@ -448,6 +469,7 @@ namespace Sekai.MVPlayer
 
 		public bool SeekInternal(long targetMs, bool restartAudio)
 		{
+			Clock.ClearPendingSteps();
 			Clock.SetTimeMs(targetMs);
 			try
 			{
@@ -494,9 +516,7 @@ namespace Sekai.MVPlayer
 			{
 				// One real simulation step: cloth, tweens and motion move along.
 				songAudioStale = true;
-				stepPending = true;
 				Clock.RequestStep();
-				Clock.ApplyEngineTime();
 			}
 			else
 			{
@@ -611,7 +631,17 @@ namespace Sekai.MVPlayer
 		public void ApplyQuality(ReSekaiQualityProfile quality)
 		{
 			activeQuality = quality.Clone();
-			int msaa = ReSekaiRenderQuality.ApplyGlobal(activeQuality);
+			if (Clock != null && Clock.OwnsEngineTime) Clock.ApplyLivePace();
+			ReSekaiHdrDisplay.Apply(this, activeQuality);
+			ApplyPicture(activeQuality);
+			requestedResolution = Vector2Int.zero;
+			ApplyDisplayResolution();
+		}
+
+		/// <summary>The options that change how the MV is drawn, apart from its size.</summary>
+		private void ApplyPicture(ReSekaiQualityProfile quality)
+		{
+			int msaa = ReSekaiRenderQuality.ApplyGlobal(quality);
 			if (mainCamera != null)
 			{
 				mainCamera.allowMSAA = msaa > 1;
@@ -623,18 +653,27 @@ namespace Sekai.MVPlayer
 			if (postEffect != null)
 			{
 				// The MV's post chain applies these every frame (PostEffectV2.SetAntiAliasing, BloomScale).
-				postEffect.SetAntiAliasing(activeQuality.smaa ? AntialiasingMode.SubpixelMorphologicalAntiAliasing : AntialiasingMode.None);
-				postEffect.BloomScale = Mathf.Max(0f, activeQuality.bloom);
+				postEffect.SetAntiAliasing(quality.smaa ? AntialiasingMode.SubpixelMorphologicalAntiAliasing : AntialiasingMode.None);
+				postEffect.BloomScale = ReSekaiRenderQuality.EffectiveBloom(quality);
 			}
-			int monitor = Mathf.Clamp(activeQuality.monitor, 0, MonitorScales.Length - 1);
+			int monitor = Mathf.Clamp(quality.monitor, 0, MonitorScales.Length - 1);
 			// Resizing the screens rebuilds their render texture, so only when it changes (sliders apply every frame).
-			if (monitor != appliedMonitor)
-			{
-				appliedMonitor = monitor;
-				SetMonitorResolution(MonitorScales[monitor]);
-			}
-			requestedResolution = Vector2Int.zero;
-			ApplyDisplayResolution();
+			if (monitor == appliedMonitor) return;
+			appliedMonitor = monitor;
+			SetMonitorResolution(MonitorScales[monitor]);
+		}
+
+		public void BeginStill(ReSekaiQualityProfile quality, RenderTexture target)
+		{
+			ApplyPicture(quality);
+			if (postEffect != null) postEffect.ApplyPictureOptions();
+			mainCamera.targetTexture = target;
+		}
+
+		public void EndStill()
+		{
+			mainCamera.targetTexture = ownTarget != null ? ownTarget : gameTarget;
+			ApplyPicture(activeQuality);
 		}
 
 		/// <summary>
@@ -689,9 +728,11 @@ namespace Sekai.MVPlayer
 		/// </summary>
 		private void SetRenderTarget(int width, int height, int msaa)
 		{
-			if (ownTarget != null && ownTarget.width == width && ownTarget.height == height && ownTarget.antiAliasing == msaa) return;
+			RenderTextureFormat targetFormat = ReSekaiRenderQuality.FloatTargets ? RenderTextureFormat.ARGBHalf : RenderTextureFormat.Default;
+			if (ownTarget != null && ownTarget.width == width && ownTarget.height == height && ownTarget.antiAliasing == msaa
+				&& (ownTarget.format == RenderTextureFormat.ARGBHalf) == ReSekaiRenderQuality.FloatTargets) return;
 			RenderTexture old = ownTarget;
-			var desc = new RenderTextureDescriptor(width, height, RenderTextureFormat.Default, 24) { msaaSamples = Mathf.Max(1, msaa) };
+			var desc = new RenderTextureDescriptor(width, height, targetFormat, 24) { msaaSamples = Mathf.Max(1, msaa) };
 			ownTarget = new RenderTexture(desc) { name = "MVRenderTarget" };
 			ownTarget.Create();
 			mainCamera.targetTexture = ownTarget;
@@ -713,7 +754,10 @@ namespace Sekai.MVPlayer
 			if (!IsRecorderBusy) SetPaused(true);
 		}
 
-		/// <summary>Back to the start panel through the game's own exit (it unloads the MV).</summary>
+		/// <summary>
+		/// Back to the list the MV was started from through the game's own exit (it unloads the MV): the game's MV list when
+		/// its confirm screen started it, else the start panel (MVLaunch.LeaveMV).
+		/// </summary>
 		public void ReturnToDashboard()
 		{
 			if (Phase == ReSekaiPlayerPhase.Exiting) return;
@@ -725,8 +769,15 @@ namespace Sekai.MVPlayer
 			}
 			else
 			{
-				CP.SingletonMonoBehaviour<SceneManager>.Instance.RequestScene(SceneManager.Scene.Title);
+				MVLaunch.LeaveMV();
 			}
+		}
+
+		/// <summary>Back to the start panel whatever started the MV (remote exit_mv, another app asking for a song).</summary>
+		public void ReturnToPanel()
+		{
+			MVLaunch.PreferPanel();
+			ReturnToDashboard();
 		}
 
 		private void Release()
@@ -737,6 +788,8 @@ namespace Sekai.MVPlayer
 			// Each part is independent: one failing must not leave the app muted, frozen or in fixed-step time.
 			Guard(() => recorder?.Abort("已退出"));
 			Guard(() => Clock.ReleaseEngineTime());
+			Guard(ReSekaiHdrDisplay.Stop);
+			Guard(ReSekaiSpatialAudio.Rest);
 			Guard(ReSekaiAudio.Reset);
 			Guard(() => CP.SingletonMonoBehaviour<SoundManager>.Instance?.StopIngame());
 			Guard(RestoreGameTarget);
@@ -776,6 +829,8 @@ namespace Sekai.MVPlayer
 		{
 			if (ReSekaiPlayer.Current == (IReSekaiPlayer)this) ReSekaiPlayer.Current = null;
 			Guard(() => Clock?.ReleaseEngineTime());
+			Guard(ReSekaiHdrDisplay.Stop);
+			Guard(ReSekaiSpatialAudio.Rest);
 			Guard(ReSekaiAudio.Reset);
 			Guard(RestoreGameTarget);
 		}

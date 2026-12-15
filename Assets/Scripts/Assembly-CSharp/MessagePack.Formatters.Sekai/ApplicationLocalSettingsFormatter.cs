@@ -338,7 +338,7 @@ namespace MessagePack.Formatters.Sekai
 			num += global::MessagePack.MessagePackBinary.WriteRaw(ref bytes, num, ____stringByteKeys[52]);
 			num += formatterResolver.GetFormatterWithVerify<global::System.Collections.Generic.Dictionary<int, long>>().Serialize(ref bytes, num, value.LastNoticePreTimeLimitExchangeTicket, formatterResolver);
 			num += global::MessagePack.MessagePackBinary.WriteRaw(ref bytes, num, ____stringByteKeys[53]);
-			num += global::MessagePack.MessagePackBinary.WriteNil(ref bytes, num);
+			num += formatterResolver.GetFormatterWithVerify<global::Sekai.MusicVideoSortKey>().Serialize(ref bytes, num, value.MusicVideoSort, formatterResolver);
 			num += global::MessagePack.MessagePackBinary.WriteRaw(ref bytes, num, ____stringByteKeys[54]);
 			num += formatterResolver.GetFormatterWithVerify<global::Sekai.MusicSelectMVFilterType[]>().Serialize(ref bytes, num, value.UnCheckedFilterMVTypes, formatterResolver);
 			num += global::MessagePack.MessagePackBinary.WriteRaw(ref bytes, num, ____stringByteKeys[55]);
@@ -475,6 +475,7 @@ namespace MessagePack.Formatters.Sekai
 				string removeAssetVersion;
 				global::Sekai.MVCacheSettingData mVCacheSettingDataConfig;
 				global::Sekai.MusicSelectMVFilterType[] unCheckedFilterMVTypes;
+				global::Sekai.MusicVideoSortKey musicVideoSort;
 				global::System.Collections.Generic.Dictionary<int, long> lastNoticePreTimeLimitExchangeTicket;
 				bool screenShotReadedDesc;
 				bool customProfileSnapOn;
@@ -560,6 +561,7 @@ namespace MessagePack.Formatters.Sekai
 					removeAssetVersion = null;
 					mVCacheSettingDataConfig = null;
 					unCheckedFilterMVTypes = null;
+					musicVideoSort = global::Sekai.MusicVideoSortKey.Default;
 					lastNoticePreTimeLimitExchangeTicket = null;
 					screenShotReadedDesc = false;
 					customProfileSnapOn = false;
@@ -763,7 +765,15 @@ namespace MessagePack.Formatters.Sekai
 								unCheckedFilterMVTypes = formatterResolver.GetFormatterWithVerify<global::Sekai.MusicSelectMVFilterType[]>().Deserialize(bytes, num6 + num5, formatterResolver, out readSize);
 								break;
 							case 53:
-								readSize = global::MessagePack.MessagePackBinary.ReadNextBlock(bytes, num6 + num5);
+								// SekaiMV: restored (the MV list's sort order was not kept). Settings saved before hold nil here.
+								if (global::MessagePack.MessagePackBinary.IsNil(bytes, num6 + num5))
+								{
+									readSize = global::MessagePack.MessagePackBinary.ReadNextBlock(bytes, num6 + num5);
+								}
+								else
+								{
+									musicVideoSort = formatterResolver.GetFormatterWithVerify<global::Sekai.MusicVideoSortKey>().Deserialize(bytes, num6 + num5, formatterResolver, out readSize);
+								}
 								break;
 							case 52:
 								lastNoticePreTimeLimitExchangeTicket = formatterResolver.GetFormatterWithVerify<global::System.Collections.Generic.Dictionary<int, long>>().Deserialize(bytes, num6 + num5, formatterResolver, out readSize);
@@ -973,6 +983,7 @@ namespace MessagePack.Formatters.Sekai
 					removeAssetVersion = null;
 					mVCacheSettingDataConfig = null;
 					unCheckedFilterMVTypes = null;
+					musicVideoSort = global::Sekai.MusicVideoSortKey.Default;
 					lastNoticePreTimeLimitExchangeTicket = null;
 					screenShotReadedDesc = false;
 					customProfileSnapOn = false;
@@ -1079,6 +1090,7 @@ namespace MessagePack.Formatters.Sekai
 				applicationLocalSettings.CustomProfileSnapOn = customProfileSnapOn;
 				applicationLocalSettings.ScreenShotReadedDesc = screenShotReadedDesc;
 				applicationLocalSettings.LastNoticePreTimeLimitExchangeTicket = lastNoticePreTimeLimitExchangeTicket;
+				applicationLocalSettings.MusicVideoSort = musicVideoSort;
 				applicationLocalSettings.UnCheckedFilterMVTypes = unCheckedFilterMVTypes;
 				applicationLocalSettings.MVCacheSettingDataConfig = mVCacheSettingDataConfig;
 				applicationLocalSettings.RemoveAssetVersion = removeAssetVersion;

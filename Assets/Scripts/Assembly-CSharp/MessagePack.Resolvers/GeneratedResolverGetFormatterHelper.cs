@@ -4450,6 +4450,10 @@ namespace MessagePack.Resolvers
 					1239
 				},
 				{
+					typeof(global::Sekai.MusicVideoSortKey),
+					1241
+				},
+				{
 					typeof(global::Sekai.PossessionState),
 					1246
 				},
@@ -10750,6 +10754,7 @@ namespace MessagePack.Resolvers
 						1254 => new global::MessagePack.Formatters.Sekai.VLQualityFormatter(), 
 						1253 => new global::MessagePack.Formatters.Sekai.VLVisibleAvatarFormatter(), 
 						1246 => new global::MessagePack.Formatters.Sekai.PossessionStateFormatter(), 
+						1241 => new global::MessagePack.Formatters.Sekai.MusicVideoSortKeyFormatter(), 
 						1239 => new global::MessagePack.Formatters.Sekai.MusicListViewModeFormatter(), 
 						1238 => new global::MessagePack.Formatters.Sekai.CategoryTabTypeFormatter(), 
 						1237 => new global::MessagePack.Formatters.Sekai.FilterTypeFormatter(), 

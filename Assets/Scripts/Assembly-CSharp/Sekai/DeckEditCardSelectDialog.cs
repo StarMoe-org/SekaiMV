@@ -322,6 +322,8 @@ namespace Sekai
 			decideButton.RemoveAllAndAddListener(OnClickDecide);
 			resetButton.RemoveAllAndAddListener(Reset);
 			totalPowerInfoButton.RemoveAllAndAddListener(OnClickTotalPowerInfo);
+			// SekaiMV: the power total is not worked out here, so the before/after details have nothing to show: the button is off.
+			totalPowerInfoButton.gameObject.SetActive(value: false);
 		}
 
 		private void SetupTotalPowerDataModels()

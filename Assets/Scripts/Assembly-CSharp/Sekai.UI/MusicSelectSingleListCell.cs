@@ -268,9 +268,9 @@ namespace Sekai.UI
 					bool active = global::Sekai.MusicUtility.HasAny2DMV(masterMusicAll);
 					bool active2 = global::Sekai.MusicUtility.HasMusicCategoryOf(viewData.MasterMusicAll, global::Sekai.MusicCategory.mv);
 					bool active3 = global::Sekai.MusicUtility.HasMusicCategoryOf(viewData.MasterMusicAll, global::Sekai.MusicCategory.original);
-					mv2dImage.gameObject.SetActive(active);
+					mv2dImage.gameObject.SetActive(value: false); // SekaiMV plays 3D MVs only: no 2D and original-video marks.
 					mv3dImage.gameObject.SetActive(active2);
-					mvOriginalImage.gameObject.SetActive(active3);
+					mvOriginalImage.gameObject.SetActive(value: false);
 					bool flag = viewData.IsReleased(difficultyType);
 					global::UnityEngine.GameObject gameObject = lockObject;
 					isReleased = flag;

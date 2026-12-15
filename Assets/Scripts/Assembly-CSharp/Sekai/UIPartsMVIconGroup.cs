@@ -19,8 +19,9 @@ namespace Sekai
 			bool active2 = MusicUtility.HasAny2DMV(musicAll);
 			bool active3 = MusicUtility.HasMusicCategoryOf(musicAll, MusicCategory.original);
 			_label3dMvObj.SetActive(active);
-			_label2dMvObj.SetActive(active2);
-			_labelOriginalMvObj.SetActive(active3);
+			// SekaiMV plays 3D MVs only: no 2D and original-video marks.
+			_label2dMvObj.SetActive(value: false);
+			_labelOriginalMvObj.SetActive(value: false);
 		}
 
 		public void Setup(MasterMusicAllModel musicAll, int musicVocalId)
@@ -30,8 +31,9 @@ namespace Sekai
 			bool active2 = MusicUtility.HasWatchable2DMv(id, musicVocalId);
 			bool active3 = MusicUtility.HasCommonMusicCategory(id, MusicCategory.original);
 			_label3dMvObj.SetActive(active);
-			_label2dMvObj.SetActive(active2);
-			_labelOriginalMvObj.SetActive(active3);
+			// SekaiMV plays 3D MVs only: no 2D and original-video marks.
+			_label2dMvObj.SetActive(value: false);
+			_labelOriginalMvObj.SetActive(value: false);
 		}
 	}
 }

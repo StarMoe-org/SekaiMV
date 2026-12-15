@@ -461,6 +461,8 @@ namespace Sekai.MVPlayer
 			Save();
 		}
 
+		public static bool Any => Slots.Any(s => s != null);
+
 		public static void ClearAll()
 		{
 			bool changed = false;

@@ -255,11 +255,10 @@ namespace Sekai
 
 		public static MasterEvent GetDisplayableMasterEvent()
 		{
-			return global::CP.SingletonMonoBehaviour<global::Sekai.MasterDataManager>.Instance.GetMasterEvents().FirstOrDefault((MasterEvent x) =>
-			{
-				EventState eventState = GetEventState(x);
-				return ((eventState == EventState.Playable) ? ((byte)(eventState & (EventState)0xFF)) : ((byte)(((eventState == EventState.PreDisplayable) ? 1u : 0u) & 1u))) != 0;
-			});
+			// SekaiMV: an MV viewer has no events, so there is never one to show. The game picks the event of the day from the
+			// master data here; with that, the deck screen showed its bonus strip, and during a World Bloom event the
+			// support-deck code (cut from this app) would have run.
+			return null;
 		}
 
 		public static MasterEvent GetMasterEventInSession()

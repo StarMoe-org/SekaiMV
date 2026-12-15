@@ -196,7 +196,10 @@ namespace ReSekai
 			get
 			{
 #if UNITY_STANDALONE || UNITY_EDITOR
-				return ReSekaiFfmpegSink.FindExecutable() != null ? null : "没有找到 ffmpeg（放到程序同目录或加入 PATH）";
+				if (ReSekaiFfmpegSink.FindExecutable() != null) return null;
+				return Application.platform == RuntimePlatform.OSXPlayer
+					? "没有找到 ffmpeg（可用 Homebrew 安装：brew install ffmpeg）"
+					: "没有找到 ffmpeg（放到程序同目录或加入 PATH）";
 #elif UNITY_ANDROID
 				return ReSekaiAndroidVideoSink.CanEncode(Width, Height) ? null : "这台设备的视频编码器不支持这个分辨率";
 #else
@@ -209,6 +212,12 @@ namespace ReSekai
 		public static string EncoderUnavailableReason(ReSekaiQualityProfile q)
 		{
 #if UNITY_STANDALONE || UNITY_EDITOR
+			if (q.hdr >= 3)
+			{
+				if (ReSekaiRenderQuality.HdrLabels.Length < 4) return "杜比视界视频只能在 macOS 上输出";
+				return ReSekaiFfmpegSink.FindHdrEncoder() != null ? null : "这个程序里没有杜比视界编码组件（resekai-hdrenc）";
+			}
+			if (q.hdr > 0) return ReSekaiRenderQuality.CanUseH265 ? null : "这个 ffmpeg 没有 libx265，不能输出 HDR 视频";
 			if (q.codec == 1 && !ReSekaiRenderQuality.CanUseH265) return "这个 ffmpeg 没有 libx265，不能输出 H.265";
 			if (q.codec == 2)
 			{
@@ -531,6 +540,8 @@ namespace ReSekai
 			player.SetPaused(false);
 			player.SetSpeed(1f);
 			player.RefreshAudioMute();
+			// Only where the sink takes 16-bit frames (the desktop recorder): the phones' encoder stays SDR.
+			ReSekaiRenderQuality.RenderingHdrVideo = Mode == OutputMode.Video && Quality.hdr > 0 && sink != null && sink.Format == ReSekaiFrameFormat.Rgba16;
 			player.ApplyQuality(Quality);
 			player.SetOutputSize(Width, Height);
 			if (!useKeyframes) player.ReplayTimeline.PathPlaybackEnabled = false;
@@ -624,9 +635,9 @@ namespace ReSekai
 		/// memory. The game's post effects use no earlier frames (its motion blur is a directional blur by strength), and
 		/// rendering again does not move the simulation.
 		/// </summary>
-		private RenderTexture RenderJittered(RenderTexture source)
+		internal static RenderTexture RenderJittered(Camera camera, RenderTexture source, int width, int height, int grid,
+			ref RenderTexture accumTarget, ref Material accumMaterial)
 		{
-			Camera camera = player.MainCamera;
 			if (camera == null) return source;
 			if (accumMaterial == null)
 			{
@@ -636,28 +647,34 @@ namespace ReSekai
 			}
 			if (accumTarget == null)
 			{
-				accumTarget = new RenderTexture(Width, Height, 0, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear) { name = "ReSekaiAccumulate" };
-				accumTarget.Create();
+				accumTarget = new RenderTexture(width, height, 0, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear) { name = "ReSekaiAccumulate" };
+				if (!accumTarget.Create()) throw new InvalidOperationException("无法创建分次渲染纹理");
 			}
-			int grid = JitterGrid;
 			RenderTexture active = RenderTexture.active;
-			RenderTexture.active = accumTarget;
-			GL.Clear(false, true, Color.clear);
-			RenderTexture.active = active;
-			ReSekaiRenderQuality.Configure(accumMaterial, source, Width, Height, Color.clear, 0f, false);
-			accumMaterial.SetFloat("_VLWeight", 1f / (grid * grid));
-			for (int i = 0; i < grid * grid; i++)
+			try
 			{
-				camera.ResetProjectionMatrix();
-				Matrix4x4 projection = camera.projectionMatrix;
-				projection.m02 += ((i % grid + 0.5f) / grid - 0.5f) * 2f / source.width;
-				projection.m12 += ((i / grid + 0.5f) / grid - 0.5f) * 2f / source.height;
-				camera.projectionMatrix = projection;
-				camera.Render();
-				Graphics.Blit(source, accumTarget, accumMaterial);
+				RenderTexture.active = accumTarget;
+				GL.Clear(false, true, Color.clear);
+				RenderTexture.active = active;
+				ReSekaiRenderQuality.Configure(accumMaterial, source, width, height, Color.clear, 0f, false);
+				accumMaterial.SetFloat("_VLWeight", 1f / (grid * grid));
+				for (int i = 0; i < grid * grid; i++)
+				{
+					camera.ResetProjectionMatrix();
+					Matrix4x4 projection = camera.projectionMatrix;
+					projection.m02 += ((i % grid + 0.5f) / grid - 0.5f) * 2f / source.width;
+					projection.m12 += ((i / grid + 0.5f) / grid - 0.5f) * 2f / source.height;
+					camera.projectionMatrix = projection;
+					camera.Render();
+					Graphics.Blit(source, accumTarget, accumMaterial);
+				}
+				return accumTarget;
 			}
-			camera.ResetProjectionMatrix();
-			return accumTarget;
+			finally
+			{
+				RenderTexture.active = active;
+				camera.ResetProjectionMatrix();
+			}
 		}
 
 		private void CaptureFrame(int index)
@@ -665,11 +682,14 @@ namespace ReSekai
 			RenderTexture source = player.RenderTexture;
 			if (source == null) throw new InvalidOperationException("画面纹理丢失");
 			renderGuard.EnsureRendered();
-			if (JitterGrid > 1) source = RenderJittered(source);
+			if (JitterGrid > 1) source = RenderJittered(player.MainCamera, source, Width, Height, JitterGrid, ref accumTarget, ref accumMaterial);
 			ReSekaiFrameFormat format = sink.Format;
 			float dither = Quality.dither && format != ReSekaiFrameFormat.Rgba16 ? 1f / 255f : 0f;
 			ReSekaiRenderQuality.Configure(captureMaterial, source, Width, Height, player.FrontView.VisibleFade, dither, sink.TopRowFirst);
-			Graphics.Blit(source, captureTarget, captureMaterial, format == ReSekaiFrameFormat.Nv12 ? 1 : format == ReSekaiFrameFormat.Rgba16 ? 2 : 0);
+			// HDR is for videos: an image sequence stays the SDR picture.
+			int hdr = Mode == OutputMode.Video && format == ReSekaiFrameFormat.Rgba16 ? Mathf.Clamp(Quality.hdr, 0, 3) : 0;
+			if (hdr > 0) captureMaterial.SetVector("_VLHdr", new Vector4(ReSekaiRenderQuality.HdrReferenceWhite, ReSekaiRenderQuality.HdrPeakOf(Quality), hdr == 1 ? 1f : 2f, 0f));
+			Graphics.Blit(source, captureTarget, captureMaterial, format == ReSekaiFrameFormat.Nv12 ? 1 : format == ReSekaiFrameFormat.Rgba16 ? (hdr > 0 ? 3 : 2) : 0);
 
 			if (SystemInfo.supportsAsyncGPUReadback)
 			{
@@ -804,6 +824,7 @@ namespace ReSekai
 					player.SeekInternal(savedTimeMs, false);
 				}
 			}
+			ReSekaiRenderQuality.RenderingHdrVideo = false;
 			if (player != null && player.Phase == ReSekaiPlayerPhase.Ready) player.ApplyQuality(ReSekaiRenderQuality.Preview);
 		}
 
