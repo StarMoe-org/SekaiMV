@@ -83,18 +83,25 @@ namespace Sekai.MVPlayer
 			bool was = GUI.enabled;
 			GUI.enabled = was && ready;
 
-			var tools = new G.Row(col.Take(compact ? 38f : 44f, compact ? 8f : 10f), 8f);
-			Rect random = tools.FromRight(56f);
-			Rect filter = tools.FromRight(compact ? 56f : G.ButtonWidth("筛选", ReSekaiIcon.List, 14, tools.H));
+			SearchKeys();
+			float toolHeight = compact ? G.ControlHeight : G.LargeControlHeight;
+			var tools = new G.Row(col.Take(toolHeight, compact ? 8f : 10f), 8f);
+			Rect random = tools.FromRight(Mathf.Max(56f, G.ButtonWidth("随机", ReSekaiIcon.None, 14, tools.H, null, ReSekaiIcon.None, null, false, 14f)));
+			ReSekaiIcon filterIcon = compact ? ReSekaiIcon.None : ReSekaiIcon.List;
+			Rect filter = tools.FromRight(Mathf.Max(56f, G.ButtonWidth("筛选", filterIcon, 14, tools.H)));
 			Rect field = tools.Rest();
-			search = G.TextField(field, "mv-search", search, 40, field.width < 260f ? "歌名、别名、作者、ID" : "搜歌名、译名、别名、作者、ID", ReSekaiIcon.Search);
-			if (G.Button(filter, "筛选", compact ? ReSekaiIcon.None : ReSekaiIcon.List, ListFiltered ? G.Look.Tinted : G.Look.Panel, false, "筛选和排序", null, 14))
+			// The longest hint that fits (the field is narrower on a small window).
+			const string longHint = "搜歌名、译名、别名、作者、ID", shortHint = "歌名、别名、作者、ID";
+			float room = field.width - 56f;
+			string hint = G.Measure(longHint, 14) <= room ? longHint : G.Measure(shortHint, 14) <= room ? shortHint : "搜索";
+			search = G.TextField(field, SearchField, search, 40, hint, ReSekaiIcon.Search);
+			if (G.Button(filter, "筛选", filterIcon, ListFiltered ? G.Look.Tinted : G.Look.Panel, false, ListFiltered ? "筛选和排序（已筛选）" : "筛选和排序", null, 14))
 			{
 				filterOpen = true;
 				filterScroll = Vector2.zero;
 			}
-			if (G.Button(random, "随机", ReSekaiIcon.None, G.Look.Panel, false, "从下面的列表里随机选一首", null, 14) && !launcher.Busy) PickRandom();
-			int unit = G.Segmented(col.Take(compact ? 32f : 34f, compact ? 8f : 10f), UnitLabels, listUnit, 12, -1, UnitTips);
+			if (G.Button(random, "随机", ReSekaiIcon.None, G.Look.Panel, false, "从当前列表中随机选一首", null, 14) && !launcher.Busy) PickRandom();
+			int unit = G.Segmented(col.Take(G.SegmentedHeight, compact ? 8f : 10f), UnitLabels, listUnit, 12, -1, UnitTips);
 			if (unit >= 0 && unit != listUnit)
 			{
 				listUnit = unit;
@@ -105,11 +112,21 @@ namespace Sekai.MVPlayer
 			string key = picks + MVFavorites.Version + "|" + MVNames.Version + "|" + musics.Count;
 			if (shownFor != key)
 			{
-				// A new panel: stay with the picked song.
 				bool same = shownFor != null && shownFor.StartsWith(picks);
-				if (shownFor == null) locateSong = true;
-				if (!same) listScroll = Vector2.zero;
+				if (shownFor == null)
+				{
+					// A new panel: stay with the picked song.
+					locateSong = true;
+				}
+				else if (!same)
+				{
+					// A new search shows its best matches from the top; another tab, filter or order (or the search cleared)
+					// keeps the chosen song in sight when it is still listed.
+					if (search != shownSearch && search.Length > 0) listScroll = Vector2.zero;
+					else locateSong = true;
+				}
 				shownFor = key;
+				shownSearch = search;
 				shown.Clear();
 				hits.Clear();
 				IEnumerable<MasterMusicAll> list = FilterAndSort(FindMusics(search, hits));
@@ -122,11 +139,12 @@ namespace Sekai.MVPlayer
 			listHeight = view.height;
 			if (shown.Count == 0)
 			{
-				bool narrowed = ListFiltered || listUnit != 0;
-				G.Text(view, ready ? listUnit == UnitFavorites && search.Length == 0 && !ListFiltered ? "还没有收藏：选一首歌，点「收藏」" : narrowed ? "没有符合的歌曲，看看筛选条件" : "没有符合的歌曲" : launcher.Busy ? "正在同步…" : "还没有歌曲数据", 13, G.TextFaint, false, TextAnchor.MiddleCenter);
+				if (Event.current.type == EventType.Repaint) FollowRing(0);
+				DrawEmptyList(new Rect(view.x, view.y, col.W, view.height));
 			}
 			else if (spinId != 0)
 			{
+				if (Event.current.type == EventType.Repaint) FollowRing(0);
 				DrawSpin(view, Mathf.Min(view.width - 12f, col.W));
 			}
 			else
@@ -136,14 +154,113 @@ namespace Sekai.MVPlayer
 			GUI.enabled = was;
 		}
 
+		private const string SearchField = "mv-search";
+
+		/// <summary>The search the shown list was made for (a new one starts the list at the top).</summary>
+		private string shownSearch = string.Empty;
+
+		private int searchKeyFrame = -1;
+
+		/// <summary>
+		/// ↓ in the search field: leave the field, choose the first song found and put the ring on it (the arrows then
+		/// move on through the list, Return plays). Return stays with the field: it may be committing an input method's
+		/// text. Not while an input method is composing, nor under a dialog.
+		/// </summary>
+		private void SearchKeys()
+		{
+			if (Event.current.type != EventType.Layout || searchKeyFrame == Time.frameCount || !ready || launcher.Busy || spinId != 0) return;
+			if (filterOpen || pickSlot >= 0 || wardrobeOpen || lineupsOpen || launcher.Asking || launcher.Page != 0) return;
+			if (GUI.GetNameOfFocusedControl() != SearchField || !string.IsNullOrEmpty(Input.compositionString)) return;
+			if (!ReSekaiInput.PressedOnKeyboard(ReSekaiAction.Down)) return;
+			searchKeyFrame = Time.frameCount;
+			if (shown.Count == 0) return;
+			ReSekaiInput.LeaveField();
+			G.NavClear();
+			if (shown[0].id != musicId) SelectMusic(shown[0].id);
+			locateSong = true;
+			ringStartFrame = Time.frameCount;
+		}
+
+		/// <summary>The song the focus ring rests on in the list: the choice follows it (from Update, see <see cref="TickListKeys"/>).</summary>
+		private int followId;
+		private float followSince;
+
+		/// <summary>The frame the ring was asked onto the chosen song (shown from the next one, when that row is drawn); -1 for none.</summary>
+		private int ringStartFrame = -1;
+
+		/// <summary>
+		/// From Update. The arrows (and a pad) move the kit's focus ring through the list; the chosen song follows the ring
+		/// once it rests (a held arrow repeats every 0.09 s: the 试听, the saved choice and the deck change only when it
+		/// stops), so the detail pane shows the song under the ring and Return plays it.
+		/// </summary>
+		private void TickListKeys()
+		{
+			if (ringStartFrame >= 0 && Time.frameCount > ringStartFrame)
+			{
+				ringStartFrame = -1;
+				G.NavStart();
+			}
+			if (followId == 0) return;
+			bool held = ReSekaiInput.Held(ReSekaiAction.Up) || ReSekaiInput.Held(ReSekaiAction.Down);
+			if (held && Time.unscaledTime - followSince < 0.25f) return;
+			int id = followId;
+			followId = 0;
+			if (id != musicId && ready && !launcher.Busy && spinId == 0 && launcher.Page == 0 && shown.Any(m => m.id == id)) SelectMusic(id);
+		}
+
+		/// <summary>No song to list: why, and what to change.</summary>
+		private void DrawEmptyList(Rect view)
+		{
+			if (!ready)
+			{
+				G.Text(view, launcher.Busy ? "正在同步…" : "尚无歌曲数据：请点击右上角的同步状态重试", 13, G.TextFaint, false, TextAnchor.MiddleCenter);
+				return;
+			}
+			bool narrowed = search.Length > 0 || listUnit != 0 || ListFiltered;
+			if (listUnit == UnitFavorites && search.Length == 0 && !ListFiltered)
+			{
+				G.Text(view, "还没有收藏：选择一首歌曲后点击「收藏」", 13, G.TextFaint, false, TextAnchor.MiddleCenter);
+				return;
+			}
+			if (!narrowed)
+			{
+				G.Text(view, "当前数据中没有 3D MV", 13, G.TextFaint, false, TextAnchor.MiddleCenter);
+				return;
+			}
+			var parts = new List<string>(3);
+			if (search.Length > 0) parts.Add("搜索「" + search.Trim() + "」");
+			if (listUnit != 0) parts.Add("分类「" + (UnitTips[listUnit] ?? UnitLabels[listUnit]) + "」");
+			if (ListFiltered) parts.Add("曲目「" + KindLabels[listKind] + "」");
+			string clearLabel = "清除搜索和筛选";
+			float bw = Mathf.Min(view.width, G.ButtonWidth(clearLabel, ReSekaiIcon.Close, 14, G.LargeControlHeight, null, ReSekaiIcon.None, null, false, 18f));
+			float noteHeight = G.ParagraphHeight("当前条件：" + string.Join(" · ", parts), 12, Mathf.Max(40f, view.width - 24f));
+			float h = 26f + 6f + noteHeight + 16f + G.LargeControlHeight;
+			float y = view.y + Mathf.Max(0f, (view.height - h) / 2f);
+			G.Line(new Rect(view.x, y, view.width, 26f), "没有符合条件的歌曲", 14, G.TextDim, true, TextAnchor.MiddleCenter);
+			G.Paragraph(new Rect(view.x + 12f, y + 32f, view.width - 24f, noteHeight), "当前条件：" + string.Join(" · ", parts), 12, G.TextFaint, false, TextAnchor.UpperCenter);
+			if (G.Button(new Rect(view.center.x - bw / 2f, y + 32f + noteHeight + 16f, bw, G.LargeControlHeight), clearLabel, ReSekaiIcon.Close, G.Look.Panel, false,
+				"显示全部歌曲（排序不变）", null, 14))
+			{
+				search = string.Empty;
+				listUnit = 0;
+				listKind = 0;
+				SaveListPicks();
+				GUIUtility.keyboardControl = 0;
+				locateSong = true;
+			}
+		}
+
 		private void DrawSongs(Rect view, float width)
 		{
 			if (locateSong)
 			{
 				locateSong = false;
-				ScrollTo(ref listScroll, shown.FindIndex(m => m.id == musicId), shown.Count, RowHeight, view.height);
+				int at = shown.FindIndex(m => m.id == musicId);
+				if (at < 0) listScroll = Vector2.zero;
+				else ScrollTo(ref listScroll, at, shown.Count, RowHeight, view.height);
 			}
 			width = Mathf.Min(G.BeginScroll(10, view, ref listScroll, shown.Count * RowHeight), width);
+			int ringRow = 0;
 			int first = Mathf.Max(0, Mathf.FloorToInt(listScroll.y / RowHeight));
 			int lastRow = Mathf.Min(shown.Count - 1, Mathf.CeilToInt((listScroll.y + view.height) / RowHeight));
 			for (int i = first; i <= lastRow; i++)
@@ -151,10 +268,45 @@ namespace Sekai.MVPlayer
 				MasterMusicAll m = shown[i];
 				bool on = m.id == musicId;
 				Rect row = new Rect(0f, i * RowHeight, width, RowHeight - 4f);
-				if (G.ListRow(row, on, m.id) && !on && !launcher.Busy) SelectMusic(m.id);
+				// A click chooses the song; a double click, or Return on the chosen one, plays it.
+				bool picked = G.ListRow(row, on, m.id, out bool activate);
+				if (on && GUI.enabled) G.NavPrefer();   // the ring first shows on the chosen song
+				if (Event.current.type == EventType.Repaint && G.LastControlFocused) ringRow = m.id;
+				if (activate && !launcher.Busy)
+				{
+					if (!on) SelectMusic(m.id);
+					PlayFromPage();
+				}
+				else if (picked && !on && !launcher.Busy)
+				{
+					SelectMusic(m.id);
+				}
 				DrawSongRow(row, m, on, true);
 			}
 			G.EndScroll();
+			if (Event.current.type == EventType.Repaint) FollowRing(ringRow);
+		}
+
+		/// <summary>The row the ring was on in the last frame's repaint (0: not on a row).</summary>
+		private int ringRowBefore;
+
+		/// <summary>
+		/// The choice follows the ring only when it moves from one row to another (↑/↓ in the list): the ring arriving
+		/// from a button or the tabs leaves the chosen song as it is. Back on the chosen song before it followed: nothing
+		/// to follow.
+		/// </summary>
+		private void FollowRing(int row)
+		{
+			if (row != 0 && row != ringRowBefore)
+			{
+				if (row == musicId) followId = 0;
+				else if (ringRowBefore != 0)
+				{
+					followId = row;
+					followSince = Time.unscaledTime;
+				}
+			}
+			ringRowBefore = row;
 		}
 
 		/// <summary>One song of the list: number, jacket and titles.</summary>
@@ -162,26 +314,26 @@ namespace Sekai.MVPlayer
 		{
 			if (Event.current.type != EventType.Repaint) return;
 			G.Text(new Rect(row.x + 4f, row.y, 40f, row.height), m.id.ToString(), 13, on ? G.AccentColor : G.TextFaint, false, TextAnchor.MiddleRight, false, ReSekaiFont.Mono);
-			DrawJacket(new Rect(row.x + 54f, row.center.y - 21f, 42f, 42f), jacket ? m : null, false, 9f);
+			DrawJacket(new Rect(row.x + 54f, row.center.y - 23f, 46f, 46f), jacket ? m : null, false, 10f);
 
 			float end = row.xMax - 10f;
 			if (MVFavorites.Has(m.id))
 			{
-				ReSekaiIcons.Draw(new Rect(end - 16f, row.center.y - 8f, 16f, 16f), ReSekaiIcon.StarFilled, G.KeyColor, 14f);
-				end -= 20f;
+				ReSekaiIcons.Draw(new Rect(end - 18f, row.center.y - 9f, 18f, 18f), ReSekaiIcon.StarFilled, G.KeyColor, 16f);
+				end -= 24f;
 			}
 
 			// Under the title: what the search found, when that is not a name shown here; else the Chinese title.
 			string under = hits.TryGetValue(m.id, out MVNames.Hit hit) && hit.Why != null ? hit.Why : MVNames.Chinese(m);
-			Rect text = new Rect(row.x + 108f, row.y, end - row.x - 108f, row.height);
+			Rect text = new Rect(row.x + 114f, row.y, end - row.x - 114f, row.height);
 			if (under == null)
 			{
 				G.Line(text, m.music.title, 14, G.TextColor, on);
 			}
 			else
 			{
-				G.Line(new Rect(text.x, text.y + 5f, text.width, 22f), m.music.title, 14, G.TextColor, on);
-				G.Line(new Rect(text.x, text.y + 27f, text.width, 18f), under, 12, G.TextFaint);
+				G.Line(new Rect(text.x, text.y + 7f, text.width, 24f), m.music.title, 14, G.TextColor, on);
+				G.Line(new Rect(text.x, text.y + 32f, text.width, 22f), under, 12, G.TextFaint);
 			}
 		}
 
@@ -243,7 +395,7 @@ namespace Sekai.MVPlayer
 		{
 			const float pad = 24f;
 			bool compact = launcher.Compact;
-			float head = compact ? 46f : 56f, foot = compact ? 52f : 64f;
+			float head = compact ? 50f : 60f, foot = compact ? 60f : 72f;
 			Rect full = G.Area;
 			float w = Mathf.Min(580f, full.width - 32f);
 			float h = Mathf.Min(head + filterHeight + foot, full.height - 16f);
@@ -258,7 +410,7 @@ namespace Sekai.MVPlayer
 			G.Round(panel, 16f, G.PanelColor);
 			G.RoundOutline(panel, 16f, 1f, G.HairlineStrong);
 			G.Text(new Rect(panel.x + pad, panel.y, panel.width - 100f, head), "筛选和排序", 17, G.TextColor, true);
-			if (G.Button(new Rect(panel.xMax - 52f, panel.y + (head - 36f) / 2f, 36f, 36f), null, ReSekaiIcon.Close, G.Look.Ghost, false, "关闭")) filterOpen = false;
+			if (G.Button(new Rect(panel.xMax - 56f, panel.y + (head - 40f) / 2f, 40f, 40f), null, ReSekaiIcon.Close, G.Look.Ghost, false, "关闭")) filterOpen = false;
 
 			Rect view = new Rect(panel.x + pad, panel.y + head, panel.width - pad - 12f, panel.height - head - foot);
 			float width = Mathf.Min(G.BeginScroll(32, view, ref filterScroll, filterHeight), panel.width - pad * 2f);
@@ -282,10 +434,12 @@ namespace Sekai.MVPlayer
 			Rect bar = new Rect(panel.x + pad, panel.yMax - foot, panel.width - pad * 2f, foot);
 			G.Fill(new Rect(panel.x + 1f, bar.y, panel.width - 2f, 1f), G.Hairline);
 			var row = new G.Row(bar, 10f);
-			if (G.Button(row.FromRight(96f, 40f), "完成", ReSekaiIcon.None, G.Look.Accent, false, null, null, 14)) filterOpen = false;
+			float doneWidth = Mathf.Max(96f, G.ButtonWidth("完成", ReSekaiIcon.None, 14, G.LargeControlHeight, null, ReSekaiIcon.None, null, true, 24f));
+			float resetWidth = Mathf.Max(80f, G.ButtonWidth("重置", ReSekaiIcon.None, 14, G.LargeControlHeight, null, ReSekaiIcon.None, null, false, 20f));
+			if (G.Button(row.FromRight(doneWidth, G.LargeControlHeight), "完成", ReSekaiIcon.None, G.Look.Accent, false, null, null, 14)) filterOpen = false;
 			bool was = GUI.enabled;
 			GUI.enabled = was && (ListFiltered || listSort != 0);
-			if (G.Button(row.FromRight(80f, 40f), "重置", ReSekaiIcon.None, G.Look.Line, false, null, null, 14))
+			if (G.Button(row.FromRight(resetWidth, G.LargeControlHeight), "重置", ReSekaiIcon.None, G.Look.Line, false, "排序和曲目恢复为默认", null, 14))
 			{
 				listKind = listSort = 0;
 				changed = true;
@@ -298,8 +452,8 @@ namespace Sekai.MVPlayer
 		/// <summary>A heading and its choices as pills, as many to a line as fit; the one clicked, or -1.</summary>
 		private static int Chips(ref G.Column col, bool compact, string title, string note, string[] labels, Func<int, bool> on)
 		{
-			float height = compact ? 32f : 34f, gap = compact ? 6f : 8f;
-			Heading(col.Take(compact ? 22f : 24f, gap), title, note);
+			float height = G.ControlHeight, gap = compact ? 6f : 8f;
+			Heading(col.Take(compact ? 24f : 26f, gap), title, note);
 			int result = -1;
 			float x = 0f;
 			Rect line = col.Take(height, gap);
@@ -346,7 +500,7 @@ namespace Sekai.MVPlayer
 			if (from.Count > 1) from.RemoveAll(m => m.id == musicId);
 			if (from.Count == 0)
 			{
-				launcher.Say("列表里没有歌");
+				Notice("当前列表中没有歌曲", ReSekaiToastKind.Warn);
 				return;
 			}
 			spinId = from[UnityEngine.Random.Range(0, from.Count)].id;
@@ -360,7 +514,7 @@ namespace Sekai.MVPlayer
 		private void TickSpin()
 		{
 			if (spinId == 0) return;
-			if (launcher.Busy || launcher.Page != 0 || pickSlot >= 0 || lineupsOpen || listHeight <= 0f)
+			if (launcher.Busy || launcher.Page != 0 || pickSlot >= 0 || wardrobeOpen || lineupsOpen || listHeight <= 0f)
 			{
 				spinId = 0;
 				return;

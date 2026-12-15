@@ -1768,6 +1768,9 @@ namespace Sekai
 				if (_totalPowerInfoButton != null)
 				{
 					_totalPowerInfoButton.RemoveAllAndAddListener(OnClickTotalPowerInfo);
+					// SekaiMV: the power total is not worked out here (no area items, ranks, honors), so there are no
+					// details to show: the button is off.
+					_totalPowerInfoButton.gameObject.SetActive(value: false);
 				}
 				data.UpdateMembersDeckInfo();
 				if (isSelfData)
@@ -1980,6 +1983,10 @@ namespace Sekai
 
 		private void OnClickTotalPowerInfo()
 		{
+			if (totalPowerDetailDialogData == null)
+			{
+				return;
+			}
 			ScreenManager.Instance.Show1ButtonDialog<TotalPowerDetailDialog>(DialogType.TotalPowerDetailDialog, string.Empty, "WORD_CLOSE", null).Initialize(totalPowerDetailDialogData);
 		}
 

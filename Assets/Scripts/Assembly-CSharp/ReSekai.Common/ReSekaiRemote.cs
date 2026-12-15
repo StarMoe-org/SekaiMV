@@ -817,7 +817,8 @@ namespace ReSekai
 
 		private static void Badge(Rect rect)
 		{
-			ReSekaiGui.Round(rect, 12f, new Color(0.16f, 0.05f, 0.07f, 0.88f));
+			// Almost opaque, as the player's bars: over a bright stage its words must not take the picture's colour.
+			ReSekaiGui.Round(rect, 12f, new Color(0.16f, 0.05f, 0.07f, 0.97f));
 			ReSekaiGui.RoundOutline(rect, 12f, 1f, ReSekaiGui.Alpha(ReSekaiGui.CutColor, 0.45f));
 			if (rect.width < 60f)
 			{

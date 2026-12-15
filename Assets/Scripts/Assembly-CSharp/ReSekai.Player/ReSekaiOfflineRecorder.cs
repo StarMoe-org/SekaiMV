@@ -196,7 +196,10 @@ namespace ReSekai
 			get
 			{
 #if UNITY_STANDALONE || UNITY_EDITOR
-				return ReSekaiFfmpegSink.FindExecutable() != null ? null : "没有找到 ffmpeg（放到程序同目录或加入 PATH）";
+				if (ReSekaiFfmpegSink.FindExecutable() != null) return null;
+				return Application.platform == RuntimePlatform.OSXPlayer
+					? "没有找到 ffmpeg（可用 Homebrew 安装：brew install ffmpeg）"
+					: "没有找到 ffmpeg（放到程序同目录或加入 PATH）";
 #elif UNITY_ANDROID
 				return ReSekaiAndroidVideoSink.CanEncode(Width, Height) ? null : "这台设备的视频编码器不支持这个分辨率";
 #else
@@ -209,6 +212,12 @@ namespace ReSekai
 		public static string EncoderUnavailableReason(ReSekaiQualityProfile q)
 		{
 #if UNITY_STANDALONE || UNITY_EDITOR
+			if (q.hdr >= 3)
+			{
+				if (ReSekaiRenderQuality.HdrLabels.Length < 4) return "杜比视界视频只能在 macOS 上输出";
+				return ReSekaiFfmpegSink.FindHdrEncoder() != null ? null : "这个程序里没有杜比视界编码组件（resekai-hdrenc）";
+			}
+			if (q.hdr > 0) return ReSekaiRenderQuality.CanUseH265 ? null : "这个 ffmpeg 没有 libx265，不能输出 HDR 视频";
 			if (q.codec == 1 && !ReSekaiRenderQuality.CanUseH265) return "这个 ffmpeg 没有 libx265，不能输出 H.265";
 			if (q.codec == 2)
 			{
@@ -531,6 +540,8 @@ namespace ReSekai
 			player.SetPaused(false);
 			player.SetSpeed(1f);
 			player.RefreshAudioMute();
+			// Only where the sink takes 16-bit frames (the desktop recorder): the phones' encoder stays SDR.
+			ReSekaiRenderQuality.RenderingHdrVideo = Mode == OutputMode.Video && Quality.hdr > 0 && sink != null && sink.Format == ReSekaiFrameFormat.Rgba16;
 			player.ApplyQuality(Quality);
 			player.SetOutputSize(Width, Height);
 			if (!useKeyframes) player.ReplayTimeline.PathPlaybackEnabled = false;
@@ -675,7 +686,10 @@ namespace ReSekai
 			ReSekaiFrameFormat format = sink.Format;
 			float dither = Quality.dither && format != ReSekaiFrameFormat.Rgba16 ? 1f / 255f : 0f;
 			ReSekaiRenderQuality.Configure(captureMaterial, source, Width, Height, player.FrontView.VisibleFade, dither, sink.TopRowFirst);
-			Graphics.Blit(source, captureTarget, captureMaterial, format == ReSekaiFrameFormat.Nv12 ? 1 : format == ReSekaiFrameFormat.Rgba16 ? 2 : 0);
+			// HDR is for videos: an image sequence stays the SDR picture.
+			int hdr = Mode == OutputMode.Video && format == ReSekaiFrameFormat.Rgba16 ? Mathf.Clamp(Quality.hdr, 0, 3) : 0;
+			if (hdr > 0) captureMaterial.SetVector("_VLHdr", new Vector4(ReSekaiRenderQuality.HdrReferenceWhite, ReSekaiRenderQuality.HdrPeakOf(Quality), hdr == 1 ? 1f : 2f, 0f));
+			Graphics.Blit(source, captureTarget, captureMaterial, format == ReSekaiFrameFormat.Nv12 ? 1 : format == ReSekaiFrameFormat.Rgba16 ? (hdr > 0 ? 3 : 2) : 0);
 
 			if (SystemInfo.supportsAsyncGPUReadback)
 			{
@@ -810,6 +824,7 @@ namespace ReSekai
 					player.SeekInternal(savedTimeMs, false);
 				}
 			}
+			ReSekaiRenderQuality.RenderingHdrVideo = false;
 			if (player != null && player.Phase == ReSekaiPlayerPhase.Ready) player.ApplyQuality(ReSekaiRenderQuality.Preview);
 		}
 

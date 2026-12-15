@@ -425,6 +425,9 @@ namespace Sekai
 
 		
 
+		[global::MessagePack.KeyAttribute("MusicVideoSort")]
+		public MusicVideoSortKey MusicVideoSort { get; set; }
+
 		[global::MessagePack.KeyAttribute("UnCheckedFilterMVTypes")]
 		public MusicSelectMVFilterType[] UnCheckedFilterMVTypes { get; set; } = global::System.Array.Empty<MusicSelectMVFilterType>();
 

@@ -2052,7 +2052,8 @@ namespace Sekai
 			global::System.Collections.Generic.List<int> list = new global::System.Collections.Generic.List<int>();
 			foreach (MusicViewDataBase value in allMusicViewDataBases.Values)
 			{
-				
+				// SekaiMV: the game leaves MySEKAI sound tracks out of this; there are none here, so every entry gets its vocal.
+				value.SetMasterMusicVocal(defaultMusicType);
 			}
 			if (IsMyListCategoryType(categoryTabType))
 			{
@@ -2312,7 +2313,12 @@ namespace Sekai
 				while (enumerator.MoveNext())
 				{
 					global::System.Collections.Generic.KeyValuePair<int, global::Sekai.MusicViewDataBase> current = enumerator.Current;
-					
+					// SekaiMV: in the game this first loop adds only MySEKAI sound tracks (everything else is skipped here and
+					// added by tag below). The trimmed copy had lost the test, so every MV was added here and again below.
+					if (current.Value != null)
+					{
+						continue;
+					}
 					if (masterMysekaiMusicRecordCategory != null)
 					{
 						if (category != CategoryTabType.ALL)

@@ -32,6 +32,12 @@ namespace ReSekai
 		/// <summary>Runs after everything else that places the MV camera in LateUpdate.</summary>
 		public const int FreeCameraOrder = 30000;
 
+		/// <summary>
+		/// Leaving goes back to the game's own MV list (原版界面), not the start panel: the MV was started on the game's MV
+		/// confirm screen (MVLaunch.ReturnToNative). For the exit's wording, e.g. 返回原版界面 instead of 返回列表.
+		/// </summary>
+		public static bool ReturnsToGameScreens => global::Sekai.MVPlayer.MVLaunch.ReturnToNative;
+
 		/// <summary>The game's 3D MV at high quality already runs SMAA (AntiAliasingUtility.GetAntialiasingMode).</summary>
 		public const bool OriginalSmaa = true;
 		public const int DefaultMonitor = 0;

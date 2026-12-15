@@ -459,6 +459,13 @@ namespace Sekai
 
 		public MusicVideoLiveBootData MusicVideoLiveBootData { get; set; }
 
+		// SekaiMV: the game's MV screens are back; these two are what they keep about the MV being watched (no server reads them).
+		public MusicVideoWatchedData MusicVideoWatchedData { get; set; }
+
+		public void SetMusicVideoWatchedDataFromMemorial(object data)
+		{
+		}
+
 		
 
 		

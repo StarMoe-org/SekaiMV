@@ -28,6 +28,9 @@ namespace ReSekai
 		}
 
 		private const string Legal = "非官方的爱好者作品，与 SEGA 等权利方无关。";
+
+		/// <summary>The legal note for a width: one line, or two broken at its comma (never 「关。」 alone on the second).</summary>
+		private static string LegalFor(float width) => G.Measure(Legal, 12) <= width - 2f ? Legal : Legal.Replace("，", "，\n");
 		private const string Data = "数据与格式", Middleware = "中间件", Open = "开源项目";
 		private const string GameUi = "MV CP SL MS ST";
 
@@ -146,7 +149,8 @@ namespace ReSekai
 			const float pad = 22f;
 			ReSekaiApp.Info app = ReSekaiApp.Current;
 			float w = r.width - pad * 2f;
-			float legal = G.ParagraphHeight(Legal, 12, w);
+			string legalText = LegalFor(w);
+			float legal = G.ParagraphHeight(legalText, 12, w);
 			r.height = pad + 60f + 14f + 30f + 6f + 20f + 18f + 40f + 18f + 16f + legal + pad;
 			G.Panel(r);
 			float x = r.x + pad, y = r.y + pad;
@@ -163,7 +167,7 @@ namespace ReSekai
 			if (TextButton(row.Left(LinkWidth("许可全文", 40f)), "许可全文", ReSekaiIcon.File, G.Look.Panel)) Show(true);
 			y += 40f + 18f;
 			G.Fill(new Rect(x, y, w, 1f), G.Hairline);
-			G.Paragraph(new Rect(x, y + 16f, w, legal), Legal, 12, G.TextFaint);
+			G.Paragraph(new Rect(x, y + 16f, w, legal), legalText, 12, G.TextFaint);
 		}
 
 		private void DrawList(Rect r, bool compact, bool side)
@@ -207,8 +211,9 @@ namespace ReSekai
 				var foot = new G.Row(pad, width - pad, y + 4f, 60f, 14f);
 				if (TextButton(foot.Left(LinkWidth("许可全文", 40f), 40f), "许可全文", ReSekaiIcon.File, G.Look.Line)) Show(true);
 				Rect rest = foot.Rest();
-				float h = G.ParagraphHeight(Legal, 12, rest.width);
-				G.Paragraph(new Rect(rest.x, rest.center.y - h / 2f, rest.width, h), Legal, 12, G.TextFaint);
+				string legalText = LegalFor(rest.width);
+				float h = G.ParagraphHeight(legalText, 12, rest.width);
+				G.Paragraph(new Rect(rest.x, rest.center.y - h / 2f, rest.width, h), legalText, 12, G.TextFaint);
 			}
 			G.EndScroll();
 		}

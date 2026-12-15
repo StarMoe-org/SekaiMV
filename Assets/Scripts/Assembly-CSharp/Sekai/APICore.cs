@@ -110,7 +110,7 @@ namespace Sekai
 					dictionary.Add("X-Asset-Version", EnvironmentConfig.VersionData.AssetVersion);
 				}
 				dictionary.Add("X-Request-Id", global::System.Guid.NewGuid().ToString());
-				dictionary.Add("X-Platform", "Android");
+				dictionary.Add("X-Platform", global::ReSekai.ReSekaiSourcePlatform.Name);
 				try
 				{
 					string deviceModel = global::UnityEngine.SystemInfo.deviceModel;

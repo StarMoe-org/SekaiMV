@@ -28,6 +28,9 @@ namespace Sekai
 
 		public global::System.Collections.Generic.Dictionary<int, global::Sekai.MusicViewDataBase> CacheData => allMusicViewData;
 
+		/// <summary>SekaiMV: the asynchronous build is still running (MVLaunch waits for it before pushing the MV list).</summary>
+		public bool IsBuilding => CurrentStatus == Status.Executing;
+
 		private void Cancel()
 		{
 			cts?.Cancel();
@@ -35,6 +38,8 @@ namespace Sekai
 
 		public async global::Cysharp.Threading.Tasks.UniTask CreateCacheAsync()
 		{
+			// SekaiMV: the build that owns the cache settles it in finally; WaitForCacheComplete may have taken over meanwhile.
+			global::System.Threading.CancellationTokenSource mine = null;
 			try
 			{
 				if (CurrentStatus == Status.Executing)
@@ -50,7 +55,7 @@ namespace Sekai
 					Dispose();
 				}
 				CurrentStatus = Status.Executing;
-				cts = new global::System.Threading.CancellationTokenSource();
+				cts = mine = new global::System.Threading.CancellationTokenSource();
 				global::System.Collections.Generic.Dictionary<int, global::Sekai.MasterMusicAll> masterMusicAllMap = global::CP.SingletonMonoBehaviour<global::Sekai.MasterDataManager>.Instance.GetMasterMusicAllMap();
 				allMusicViewData = new global::System.Collections.Generic.Dictionary<int, global::Sekai.MusicViewDataBase>(masterMusicAllMap.Values.Count);
 				ApplicationLocalSettings localSettings = ApplicationLocalSettings.LoadFromStorage();
@@ -91,17 +96,17 @@ namespace Sekai
 			}
 			finally
 			{
-				global::System.Threading.CancellationTokenSource cancellationTokenSource = cts;
-				if (cancellationTokenSource == null)
+				// SekaiMV: only the build that still owns the cache resets it. A build that was cancelled and replaced (by
+				// WaitForCacheComplete, or by a call that waited for it) must not dispose the newer token or end its status.
+				if (cts == mine)
 				{
+					cts?.Dispose();
 					cts = null;
 					CurrentStatus = Status.Ready;
 				}
 				else
 				{
-					cancellationTokenSource.Dispose();
-					cts = null;
-					CurrentStatus = Status.Ready;
+					mine?.Dispose();
 				}
 			}
 		}
@@ -146,17 +151,19 @@ namespace Sekai
 
 		public void WaitForCacheComplete()
 		{
-			float realtimeSinceStartup = global::UnityEngine.Time.realtimeSinceStartup;
-			do
+			// SekaiMV: the game spun here for up to 3 s, but on the main thread the asynchronous build (which yields to the
+			// next frame) can never finish while it spins, so every wait timed out and froze the window (NAT-1). Stop that
+			// build and make the cache at once instead; the result is the same cache the timeout made.
+			if (CurrentStatus != Status.Executing)
 			{
-				if (CurrentStatus != Status.Executing)
-				{
-					return;
-				}
+				return;
 			}
-			while (!(global::UnityEngine.Time.realtimeSinceStartup - realtimeSinceStartup > 3f));
-			global::UnityEngine.Debug.LogError("MusicViewDataCache.WaitForCacheComplete: Timeout");
+			global::UnityEngine.Debug.Log("[SekaiMV] MusicViewDataCache: still building when needed, made at once");
+			global::System.Threading.CancellationTokenSource running = cts;
+			running?.Cancel();
+			cts = null;
 			CreateCache();
+			CurrentStatus = Status.Ready;
 		}
 
 		private async global::Cysharp.Threading.Tasks.UniTask<bool> WaitForCacheCompleteAsync()

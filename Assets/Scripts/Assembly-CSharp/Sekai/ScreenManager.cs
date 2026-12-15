@@ -533,7 +533,12 @@ namespace Sekai
 				screenSize.height = height;
 				onChangeScreenSize?.Invoke(screenSize);
 			}
-			BackKeyChecker?.Check();
+			// SekaiMV: on the game's screens the kit's navigator (ReSekaiUguiNav) is the one back on desktop, Esc included;
+			// reading Escape here as well went back a second time. Android keeps this path (MVLaunch.NavOwnsBack is false there).
+			if (!global::Sekai.MVPlayer.MVLaunch.NavOwnsBack)
+			{
+				BackKeyChecker?.Check();
+			}
 		}
 
 		private void OnDestroy()
