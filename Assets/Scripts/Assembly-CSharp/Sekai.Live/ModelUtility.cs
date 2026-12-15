@@ -66,8 +66,11 @@ namespace Sekai.Live
 			global::Sekai.MasterCostume3DModel accessoryCostumeModel2 = characterModelData.AccessoryCostumeModel;
 			string accessoryColorAssetName;
 			string accessoryAssetName;
-			bool donorHasDedicatedHead = characterModelData.HairSwap != null && characterModelData.HairSwap.IsActive && characterModelData.HairSwap.HasDedicatedHead;
-			if (!donorHasDedicatedHead && accessoryCostumeModel2.HeadCostume3dAssetbundleType != global::Sekai.HeadCostume3dAssetbundleType.head_and_hair)
+			// SekaiMV: borrowed hair that comes with its own headgear takes the place of the character's.
+			global::Sekai.MVPlayer.MVHairSwapRequest hairSwap = global::Sekai.MVPlayer.MVHairSwapRequest.For(characterModelData, text);
+			hairSwap?.KeepReadable();
+			bool borrowsHeadgear = hairSwap != null && hairSwap.Spec.HasDedicatedHead;
+			if (!borrowsHeadgear && accessoryCostumeModel2.HeadCostume3dAssetbundleType != global::Sekai.HeadCostume3dAssetbundleType.head_and_hair)
 			{
 				string assetbundleName3 = accessoryCostumeModel2.assetbundleName;
 				if (string.IsNullOrEmpty(assetbundleName3))
@@ -88,20 +91,11 @@ namespace Sekai.Live
 				accessoryAssetName = "";
 			}
 			CharacterModelPartsGroup partsGroup = CreateCharacterModelPartsGroup(text, liveCharacterBodyModelName, characterInfo.PrefabType, bodyColorAssetName, accessoryAssetName, accessoryColorAssetName, disposeAssetBundle);
-			if (characterModelData.HairSwap != null && characterModelData.HairSwap.IsActive)
+			if (hairSwap != null)
 			{
-				string donorFaceAssetName = characterModelData.HairSwap.ResolveDonorFaceBundleName();
-				if (!string.IsNullOrEmpty(donorFaceAssetName) && donorFaceAssetName != text && global::CP.SingletonMonoBehaviour<global::Sekai.AssetBundleManager>.Instance.ExistsBundleFile(donorFaceAssetName))
-				{
-					global::UnityEngine.GameObject donorPrefab = global::Sekai.AssetBundleUtility.LoadGameObject(donorFaceAssetName, "face", disposeAssetBundle);
-					if (donorPrefab != null)
-					{
-						partsGroup.DonorHair = new CharacterModelParts { Prefab = donorPrefab };
-						partsGroup.DonorFaceAssetName = donorFaceAssetName;
-						partsGroup.HairSwap = characterModelData.HairSwap.Clone();
-						partsGroup.AssetBundleNames.Add(donorFaceAssetName);
-					}
-				}
+				hairSwap.DonorPrefab = global::Sekai.AssetBundleUtility.LoadGameObject(hairSwap.DonorBundle, "face", disposeAssetBundle);
+				partsGroup.HairSwap = hairSwap;
+				partsGroup.AssetBundleNames.Add(hairSwap.DonorBundle);
 			}
 			return partsGroup;
 		}
@@ -314,7 +308,7 @@ namespace Sekai.Live
 				characterModel = null;
 				characterModel = null;
 				characterModel = gameObject2.AddComponent<global::Sekai.Core.CharacterModel>();
-				global::UnityEngine.GameObject gameObject3 = CreateCharacterGameObject(characterModel, gameObject2, gameObject, partsGroup, accessoryPart, height, combineMesh: false, skinShadowColor: gameCharacterUnit != null ? (global::UnityEngine.Color?)gameCharacterUnit.SkinShadowColor1 : null);
+				global::UnityEngine.GameObject gameObject3 = CreateCharacterGameObject(characterModel, gameObject2, gameObject, partsGroup, accessoryPart, height, combineMesh: false);
 				characterModel.Setup(characterId, signals, height, lightData, new global::UnityEngine.Color[3] { gameCharacterUnit.SkinColor, gameCharacterUnit.SkinShadowColor1, gameCharacterUnit.SkinShadowColor2 });
 			}
 			catch (global::System.Exception ex)
@@ -338,7 +332,7 @@ namespace Sekai.Live
 			}
 			try
 			{
-				global::UnityEngine.GameObject gameObject3 = CreateCharacterGameObject(characterModel, gameObject2, gameObject, partsGroup, accessoryPart, height, combineMesh: false, skinShadowColor: gameCharacterUnit != null ? (global::UnityEngine.Color?)gameCharacterUnit.SkinShadowColor1 : null);
+				global::UnityEngine.GameObject gameObject3 = CreateCharacterGameObject(characterModel, gameObject2, gameObject, partsGroup, accessoryPart, height, combineMesh: false);
 				while (gameObject2.transform.childCount > 0)
 				{
 					gameObject2.transform.GetChild(0).SetParent(characterModel.transform, worldPositionStays: false);
@@ -355,18 +349,10 @@ namespace Sekai.Live
 			return characterModel;
 		}
 
-		public static global::UnityEngine.GameObject CreateCharacterGameObject(global::Sekai.Core.CharacterModel characterModel, global::UnityEngine.GameObject body, global::UnityEngine.GameObject face, CharacterModelPartsGroup partsGroup, string accessoryPart, float height, bool combineMesh = true, global::UnityEngine.Color? skinShadowColor = null)
+		public static global::UnityEngine.GameObject CreateCharacterGameObject(global::Sekai.Core.CharacterModel characterModel, global::UnityEngine.GameObject body, global::UnityEngine.GameObject face, CharacterModelPartsGroup partsGroup, string accessoryPart, float height, bool combineMesh = true)
 		{
 			face.hideFlags = global::UnityEngine.HideFlags.HideAndDontSave;
-			if (partsGroup.DonorHair?.Prefab != null && partsGroup.HairSwap != null && partsGroup.HairSwap.IsActive)
-			{
-				face = global::Sekai.MVPlayer.MVHairSwapper.ApplySwap(characterModel, face, partsGroup, skinShadowColor);
-			}
-			else if (characterModel != null)
-			{
-				global::Sekai.MVPlayer.MVHairSwapRuntime prevRuntime = characterModel.GetComponent<global::Sekai.MVPlayer.MVHairSwapRuntime>();
-				if (prevRuntime != null) prevRuntime.ClearAndDestroy();
-			}
+			face = global::Sekai.MVPlayer.MVHairSwapper.Apply(characterModel, face, partsGroup);
 			global::UnityEngine.SkinnedMeshRenderer componentInChildren = body.GetComponentInChildren<global::UnityEngine.SkinnedMeshRenderer>();
 			global::UnityEngine.SkinnedMeshRenderer[] componentsInChildren = face.GetComponentsInChildren<global::UnityEngine.SkinnedMeshRenderer>();
 			global::UnityEngine.SkinnedMeshRenderer faceRenderer = componentsInChildren.First((global::UnityEngine.SkinnedMeshRenderer x) => x.name == "Face");
@@ -395,31 +381,29 @@ namespace Sekai.Live
 					global::Sekai.Core.CharacterAccessoryTransformController componentInChildren2 = transform.GetComponentInChildren<global::Sekai.Core.CharacterAccessoryTransformController>(includeInactive: true);
 					if (componentInChildren2 != null)
 					{
-						string text = string.Empty;
-						if (!string.IsNullOrEmpty(partsGroup.DonorFaceAssetName) && partsGroup.DonorFaceAssetName.Contains("face"))
+						global::System.Collections.Generic.List<string> assetBundleNames = partsGroup.AssetBundleNames;
+						int num = 0;
+						string text;
+						while (true)
 						{
-							text = partsGroup.DonorFaceAssetName;
-						}
-						else
-						{
-							global::System.Collections.Generic.List<string> assetBundleNames = partsGroup.AssetBundleNames;
-							int num = 0;
-							while (true)
+							if (num >= assetBundleNames.Count)
 							{
-								if (num >= assetBundleNames.Count)
-								{
-									text = "";
-									break;
-								}
-								if (!assetBundleNames[num].Contains("face"))
-								{
-									assetBundleNames = partsGroup.AssetBundleNames;
-									num++;
-									continue;
-								}
-								text = partsGroup.AssetBundleNames[num];
+								text = "";
 								break;
 							}
+							if (!assetBundleNames[num].Contains("face"))
+							{
+								assetBundleNames = partsGroup.AssetBundleNames;
+								num++;
+								continue;
+							}
+							text = partsGroup.AssetBundleNames[num];
+							break;
+						}
+						if (partsGroup.HairSwap != null)
+						{
+							// SekaiMV: ornaments are placed by the hair that is worn.
+							text = partsGroup.HairSwap.DonorBundle;
 						}
 						string[] array = text.Split('/');
 						int num2 = array.Length;
@@ -438,14 +422,7 @@ namespace Sekai.Live
 						gameObject.transform.localPosition = global::UnityEngine.Vector3.zero;
 						gameObject.transform.localEulerAngles = global::UnityEngine.Vector3.zero;
 					}
-					if (characterModel != null)
-					{
-						global::Sekai.MVPlayer.MVHairSwapRuntime hairRuntime = characterModel.GetComponent<global::Sekai.MVPlayer.MVHairSwapRuntime>();
-						if (hairRuntime != null)
-						{
-							hairRuntime.RegisterOptionalAccessory(gameObject.transform, transform.name);
-						}
-					}
+					global::Sekai.MVPlayer.MVHairSwapper.Follow(characterModel, gameObject.transform, transform.name);
 					meshRenderer = gameObject.GetComponentInChildren<global::UnityEngine.MeshRenderer>();
 					if (partsGroup.Accessory.HasColorTexture)
 					{

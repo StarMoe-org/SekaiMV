@@ -30,6 +30,7 @@ namespace Sekai
 
 		public bool IsSameHeight { get; set; }
 
+		/// <summary>SekaiMV: another character's hair to wear; null for the own.</summary>
 		public global::Sekai.MVPlayer.MVHairSwapSpec HairSwap { get; set; }
 
 		public LiveCharacterModelData(int characterId, int cardId = 0)

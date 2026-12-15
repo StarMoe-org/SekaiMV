@@ -2277,7 +2277,7 @@ namespace Sekai
 				}
 				else
 				{
-					abStream = global::ReSekai.ReSekaiBundlePatcher.OpenBundleStream(path, bundleName);
+					abStream = global::ReSekai.ReSekaiBundlePatcher.OpenBundleStream(path);
 					bRequest = global::UnityEngine.AssetBundle.LoadFromStreamAsync(abStream, 0u, readBufferSize);
 					yield return bRequest;
 				}
@@ -2367,7 +2367,7 @@ namespace Sekai
 						}
 						if (!assetBundleElement.isBuiltin)
 						{
-							stream = global::ReSekai.ReSekaiBundlePatcher.OpenBundleStream(storageAssetBundleName, bundleName);
+							stream = global::ReSekai.ReSekaiBundlePatcher.OpenBundleStream(storageAssetBundleName);
 							assetBundle = global::UnityEngine.AssetBundle.LoadFromStream(stream, 0u, readBufferSize);
 						}
 						else
@@ -2378,7 +2378,7 @@ namespace Sekai
 					}
 					else
 					{
-						stream = global::ReSekai.ReSekaiBundlePatcher.OpenBundleStream(storageAssetBundleName, bundleName);
+						stream = global::ReSekai.ReSekaiBundlePatcher.OpenBundleStream(storageAssetBundleName);
 						assetBundle = global::UnityEngine.AssetBundle.LoadFromStream(stream, 0u, readBufferSize);
 					}
 					assetBundleResource = new AssetBundleResource();

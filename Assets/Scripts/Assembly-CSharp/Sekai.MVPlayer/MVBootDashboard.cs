@@ -578,6 +578,10 @@ namespace Sekai.MVPlayer
 			{
 				originalMember = original.Value;
 			}
+			else if (members != null)
+			{
+				UseSlots();
+			}
 			return Play();
 		}
 
@@ -680,7 +684,7 @@ namespace Sekai.MVPlayer
 			return c == null ? "?" : (c.firstName ?? string.Empty) + (c.givenName ?? string.Empty);
 		}
 
-		private static string UnitName(UnitType unit)
+		internal static string UnitName(UnitType unit)
 		{
 			return UnitNames.TryGetValue(unit, out string name) ? name : unit.ToString();
 		}
@@ -1141,11 +1145,9 @@ namespace Sekai.MVPlayer
 				MVOnlyDeckCharacterLocalData slot = slots[i];
 				MasterGameCharacter c = slot.characterId != 0 ? Master.GetMasterGameCharacter(slot.characterId) : null;
 				MVHairSwapSpec hairSwapRaw = MVHairSwapStore.GetSlotRaw(i);
-				bool hasHairSwap = hairSwapRaw != null && hairSwapRaw.IsActive;
-				bool hasDonorOnly = hairSwapRaw != null && !hairSwapRaw.IsActive && hairSwapRaw.HasDonorCharacter;
 				Rect row = col.Take(tight ? TightRowHeight : DetailRowHeight, tight ? 4f : 6f);
 				G.Round(row, 12f, G.Raised);
-				if (hasHairSwap && !originalMember) G.RoundOutline(row, 12f, 1f, G.Accent(0.45f));
+				if (hairSwapRaw != null && hairSwapRaw.IsActive && !originalMember) G.RoundOutline(row, 12f, 1f, G.Accent(0.45f));
 				Rect tile = new Rect(row.x + 12f, row.center.y - 15f, 30f, 30f);
 				G.Round(tile, 8f, G.ButtonColor);
 				G.Text(tile, (i + 1).ToString(), 12, G.TextDim, false, TextAnchor.MiddleCenter, false, ReSekaiFont.Mono);
@@ -1155,11 +1157,9 @@ namespace Sekai.MVPlayer
 				GUI.enabled = e && c != null;
 				if (G.Button(buttons.FromRight(dressWidth, buttonHeight), iconsOnly ? null : "换装", ReSekaiIcon.Pencil, G.Look.Panel, false,
 					iconsOnly ? "换装（进入游戏的换装界面）" : "进入游戏的换装界面", null, 13)) OpenCostume(i);
-				string hairTip = hasHairSwap ? "发型移植：" + MVHairSwapStore.Describe(hairSwapRaw)
-					: hasDonorOnly ? "发型移植：" + MVHairSwapStore.DescribeRaw(hairSwapRaw)
-					: "发型移植：换上其他角色的发型";
+				string hairTip = hairSwapRaw != null ? "换发型：" + MVHairCatalog.Describe(hairSwapRaw) : "换发型：换上其他角色的发型";
 				if (G.Button(buttons.FromRight(hairWidth, buttonHeight), iconsOnly ? null : HairLabel, ReSekaiIcon.Copy,
-					hasHairSwap || hasDonorOnly ? G.Look.Tinted : G.Look.Panel, false, hairTip, null, 13)) OpenHairPicker(i);
+					hairSwapRaw != null ? G.Look.Tinted : G.Look.Panel, false, hairTip, null, 13)) OpenHairPicker(i);
 				GUI.enabled = e;
 				if (G.Button(buttons.FromRight(swapWidth, buttonHeight), iconsOnly ? null : "换角色", ReSekaiIcon.Refresh, G.Look.Panel, false,
 					iconsOnly ? "换角色" : null, null, 13))
@@ -1179,13 +1179,10 @@ namespace Sekai.MVPlayer
 				}
 				if (Event.current.type != EventType.Repaint) continue;
 				string sub = string.Empty;
-				if (hasHairSwap)
+				if (hairSwapRaw != null)
 				{
-					sub = "借发 " + MVHairSwapStore.Describe(hairSwapRaw);
-				}
-				else if (hasDonorOnly)
-				{
-					sub = MVHairSwapStore.DescribeRaw(hairSwapRaw);
+					// The whole of it is the tip of 换发型.
+					sub = hairSwapRaw.IsActive ? MVHairCatalog.GetCharacterDisplayName(hairSwapRaw.donorCharacterId) + "的发型" : MVHairCatalog.Describe(hairSwapRaw);
 				}
 				else
 				{
@@ -1205,7 +1202,7 @@ namespace Sekai.MVPlayer
 				{
 					float top = RowTextTop(row);
 					G.Line(new Rect(tx, top, tw, 24f), c == null ? "空位" : CharacterName(c), 14, G.TextColor, true);
-					G.Line(new Rect(tx, top + 24f, tw, 22f), sub, 12, hasHairSwap || hasDonorOnly ? G.AccentColor : G.TextDim);
+					G.Line(new Rect(tx, top + 24f, tw, 22f), sub, 12, hairSwapRaw != null ? G.AccentColor : G.TextDim);
 				}
 			}
 			GUI.color = saved;

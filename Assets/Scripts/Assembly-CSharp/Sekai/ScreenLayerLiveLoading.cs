@@ -425,6 +425,11 @@ namespace Sekai
 		{
 			status = Status.Success;
 			UpdateProgress(1f);
+			if (bootData is LiveBootDataBase liveBootData && liveBootData.LiveModelData?.Members != null)
+			{
+				// SekaiMV: borrowed hair is fitted and dyed behind the loading screen, not when the stage is built.
+				await global::Sekai.MVPlayer.MVHairSwapper.PrepareAsync(liveBootData.LiveModelData.Members);
+			}
 			await global::Cysharp.Threading.Tasks.UniTask.WaitUntil(() => background.CurrentStatus == SekaiBG.Status.Show);
 			if ((uint)(global::Sekai.Core.EntryPoint.PlayMode + -5) < 2u)
 			{

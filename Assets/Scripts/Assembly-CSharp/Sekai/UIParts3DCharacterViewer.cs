@@ -63,19 +63,11 @@ namespace Sekai
 			return true;
 		}
 
-		public void SetupCurrentEquipCostume(int characterId, UnitType unitType, int bodyLiveCostumeId, int hairLiveCostumeId, int accessoryLiveCostumeId)
+		public void SetupCurrentEquipCostume(int characterId, UnitType unitType, int bodyLiveCostumeId, int hairLiveCostumeId, int accessoryLiveCostumeId, global::Sekai.MVPlayer.MVHairSwapSpec hairSwap = null)
 		{
 			eventSystemGestureListener.Initialize();
 			modelBuildData = new LiveCharacterModelData(characterId, unitType, bodyLiveCostumeId, hairLiveCostumeId, accessoryLiveCostumeId, isSameHeight: true);
-			int activeSlot = global::Sekai.MVPlayer.MVLaunch.ActiveCostumeSlot;
-			if (activeSlot >= 0)
-			{
-				global::Sekai.MVPlayer.MVHairSwapSpec hairSwap = global::Sekai.MVPlayer.MVHairSwapStore.GetSlot(activeSlot);
-				if (hairSwap != null && hairSwap.IsActive)
-				{
-					modelBuildData.HairSwap = hairSwap.Clone();
-				}
-			}
+			modelBuildData.HairSwap = hairSwap?.Clone();
 			if (reserveModelBuildDatas == null)
 			{
 				reserveModelBuildDatas = new global::System.Collections.Generic.List<global::Sekai.LiveCharacterModelData>();
@@ -276,19 +268,18 @@ namespace Sekai
 			}
 		}
 
+		/// <summary>SekaiMV: other hair, or the same with settings the model has to be built again for.</summary>
 		public void SetHairSwap(global::Sekai.MVPlayer.MVHairSwapSpec hairSwap, bool forceReload = false, bool playSe = true)
 		{
-			if (modelBuildData == null)
+			SetHairSwapAndParts(UnitType.none, hairSwap, null, null, null, forceReload, playSe);
+		}
+
+		/// <summary>SekaiMV: settings that the model on show already has; the next one is built with them.</summary>
+		public void KeepHairTweaks(global::Sekai.MVPlayer.MVHairSwapSpec hairSwap)
+		{
+			if (modelBuildData?.HairSwap != null)
 			{
-				return;
-			}
-			bool wasActive = modelBuildData.HairSwap != null && modelBuildData.HairSwap.IsActive;
-			global::Sekai.MVPlayer.MVHairSwapSpec next = (hairSwap != null && hairSwap.IsActive) ? hairSwap.Clone() : null;
-			bool nowActive = next != null;
-			modelBuildData.HairSwap = next;
-			if (forceReload || wasActive != nowActive)
-			{
-				CheckLoading(playSe);
+				modelBuildData.HairSwap = hairSwap.Clone();
 			}
 		}
 
@@ -306,11 +297,10 @@ namespace Sekai
 				return;
 			}
 			bool changed = forceReload;
-			bool wasActive = modelBuildData.HairSwap != null && modelBuildData.HairSwap.IsActive;
+			global::Sekai.MVPlayer.MVHairSwapSpec worn = modelBuildData.HairSwap;
 			global::Sekai.MVPlayer.MVHairSwapSpec next = (hairSwap != null && hairSwap.IsActive) ? hairSwap.Clone() : null;
-			bool nowActive = next != null;
 			modelBuildData.HairSwap = next;
-			if (wasActive != nowActive)
+			if (next == null ? worn != null : !next.SameHair(worn))
 			{
 				changed = true;
 			}

@@ -11,7 +11,7 @@ using UnityEngine.Events;
 
 namespace Sekai
 {
-	public class ScreenLayerLiveCostumeSelect : ScreenLayer
+	public class ScreenLayerLiveCostumeSelect : ScreenLayer, global::Sekai.MVPlayer.MVHairLiveTweakOverlay.IHost
 	{
 		public enum CostumePage
 		{
@@ -305,7 +305,7 @@ namespace Sekai
 				return;
 			}
 			int donorCharId = workingHairSwap.donorCharacterId;
-			global::System.Collections.Generic.List<global::Sekai.MVPlayer.MVDonorHairOption> opts = global::Sekai.MVPlayer.MVHairSwapStore.ListHairOptions(donorCharId);
+			global::System.Collections.Generic.List<global::Sekai.MVPlayer.MVDonorHairOption> opts = global::Sekai.MVPlayer.MVHairCatalog.ListHairOptions(donorCharId);
 			if (opts == null || opts.Count == 0)
 			{
 				return;
@@ -366,7 +366,7 @@ namespace Sekai
 			{
 				return;
 			}
-			global::System.Collections.Generic.List<global::Sekai.MVPlayer.MVDonorHeadOption> heads = global::Sekai.MVPlayer.MVHairSwapStore.ListDedicatedHeadOptions(
+			global::System.Collections.Generic.List<global::Sekai.MVPlayer.MVDonorHeadOption> heads = global::Sekai.MVPlayer.MVHairCatalog.ListDedicatedHeadOptions(
 				workingHairSwap.donorCharacterId,
 				workingHairSwap.donorHairCostume3dId,
 				workingHairSwap.DonorUnitType);
@@ -557,7 +557,7 @@ namespace Sekai
 		{
 			if (workingHairSwap == null || !workingHairSwap.IsActive || chosenColor == null) return;
 			workingHairSwap.donorHeadCostume3dId = chosenColor.Id;
-			global::System.Collections.Generic.List<global::Sekai.MVPlayer.MVDonorHeadOption> heads = global::Sekai.MVPlayer.MVHairSwapStore.ListDedicatedHeadOptions(
+			global::System.Collections.Generic.List<global::Sekai.MVPlayer.MVDonorHeadOption> heads = global::Sekai.MVPlayer.MVHairCatalog.ListDedicatedHeadOptions(
 				workingHairSwap.donorCharacterId,
 				workingHairSwap.donorHairCostume3dId,
 				workingHairSwap.DonorUnitType);
@@ -578,18 +578,29 @@ namespace Sekai
 		private void SyncHairOverlay()
 		{
 			if (!IsMVHairSwapSlot) return;
-			string targetName = masterCharacter != null ? ((masterCharacter.firstName ?? string.Empty) + (masterCharacter.givenName ?? string.Empty)) : string.Empty;
-			global::Sekai.MVPlayer.MVHairLiveTweakOverlay.SyncFromCostumeSelect(HasActiveWorkingHairSwap ? workingHairSwap : null, targetName, OnHairSwapOverlayChanged);
+			string wearer = masterCharacter != null ? (masterCharacter.firstName ?? string.Empty) + (masterCharacter.givenName ?? string.Empty) : string.Empty;
+			global::Sekai.MVPlayer.MVHairLiveTweakOverlay.Sync(this, workingHairSwap, wearer);
 		}
 
-		private void OnHairSwapOverlayChanged(global::Sekai.MVPlayer.MVHairSwapSpec updated, bool needsRebuild)
+		void global::Sekai.MVPlayer.MVHairLiveTweakOverlay.IHost.OnHairTweaked(global::Sekai.MVPlayer.MVHairSwapSpec spec)
 		{
-			if (!IsMVHairSwapSlot || updated == null || !updated.IsActive) return;
-			workingHairSwap = updated.Clone();
-			if (needsRebuild)
-			{
-				characterViewer.SetHairSwap(workingHairSwap, forceReload: true, playSe: false);
-			}
+			workingHairSwap = spec;
+			characterViewer.KeepHairTweaks(spec);
+		}
+
+		void global::Sekai.MVPlayer.MVHairLiveTweakOverlay.IHost.OnHairRebuild(global::Sekai.MVPlayer.MVHairSwapSpec spec)
+		{
+			workingHairSwap = spec;
+			characterViewer.SetHairSwap(spec, forceReload: true, playSe: false);
+		}
+
+		/// <summary>Settings of hair that is already worn are kept at once; hair still being tried on waits for the decide button.</summary>
+		void global::Sekai.MVPlayer.MVHairLiveTweakOverlay.IHost.OnHairSettled(global::Sekai.MVPlayer.MVHairSwapSpec spec)
+		{
+			if (!IsMVHairSwapSlot || !HasActiveCommittedHairSwap || !committedHairSwap.SameHair(spec)) return;
+			committedHairSwap = spec;
+			global::Sekai.MVPlayer.MVHairSwapStore.SetSlot(_bootData.MVOnlyDeckMemberIndex, spec);
+			global::Sekai.MVPlayer.MVPresets.KeepSong();
 		}
 
 		private void RefreshList()
@@ -2130,7 +2141,7 @@ namespace Sekai
 				MasterGameCharacter masterGameCharacter = masterCharacter;
 				UserCharacterCostume3D userCharacterCostume3D = this.userCharacterCostume3D;
 				int startAccId = (HasActiveWorkingHairSwap && workingHairSwap.HasDedicatedHead) ? GetDefaultNoneAccessoryId() : userCharacterCostume3D.headCostume3dId;
-				characterViewer.SetupCurrentEquipCostume(masterGameCharacter.id, selectUnitType, userCharacterCostume3D.bodyCostume3dId, userCharacterCostume3D.hairCostume3dId, startAccId);
+				characterViewer.SetupCurrentEquipCostume(masterGameCharacter.id, selectUnitType, userCharacterCostume3D.bodyCostume3dId, userCharacterCostume3D.hairCostume3dId, startAccId, workingHairSwap);
 			}
 		}
 
@@ -2142,6 +2153,7 @@ namespace Sekai
 		protected override void OnExitStart()
 		{
 			ScreenManager.Instance.OnBackUIScreenOverride = null;
+			global::Sekai.MVPlayer.MVHairLiveTweakOverlay.Close();
 			mvSettings.Submit();
 		}
 
@@ -2461,7 +2473,7 @@ namespace Sekai
 			else
 			{
 				MasterGameCharacter masterGameCharacter = masterCharacter;
-				uIParts3DCharacterViewer.SetupCurrentEquipCostume(masterGameCharacter.id, selectUnitType, selectedCostumeBodyId, safeHairId, safeAccId);
+				uIParts3DCharacterViewer.SetupCurrentEquipCostume(masterGameCharacter.id, selectUnitType, selectedCostumeBodyId, safeHairId, safeAccId, workingHairSwap);
 			}
 		}
 

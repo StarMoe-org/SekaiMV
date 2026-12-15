@@ -1,415 +1,320 @@
 using System;
 using ReSekai;
 using UnityEngine;
+using UnityEngine.UI;
 using G = ReSekai.ReSekaiGui;
 
 namespace Sekai.MVPlayer
 {
 	/// <summary>
-	/// Floating "移植发型设置" panel on the Costume Preview screen (<c>LiveCostumeSelect</c>):
-	/// - Collapsed button sits cleanly at top-left next to the Back button (away from bottom-left 試着モード).
-	/// - Expanded scrollable panel docks on the right half so the 3D character on the left remains 100% visible.
-	/// - Combines dyeing / forehead shadow / skull fit / Acc stripping options (formerly Step 3 of HairPicker),
-	///   v4 auto-fit diagnostic metrics, 60fps geometric &amp; regional live tweaks (including TipProtect &amp; Bang Y/Z),
-	///   and collapsible advanced fit/color rebuild sliders.
+	/// The settings of a borrowed hairstyle, over the game's costume screen: a button beside the back button that opens a
+	/// panel on the right, where the character on the left stays in sight. What moves the hair shows at once; what needs
+	/// the model built again waits until the slider rests.
 	/// </summary>
 	public sealed class MVHairLiveTweakOverlay : MonoBehaviour
 	{
-		private static readonly string[] ForeheadModeLabels = { "重烘焙新刘海", "仅清旧额头影", "保留原面部" };
-		private static readonly string[] ForeheadModeValues =
+		/// <summary>The costume screen; the specs handed to it are its own to keep.</summary>
+		public interface IHost
 		{
-			MVHairSwapSpec.ForeheadRebake,
-			MVHairSwapSpec.ForeheadClean,
-			MVHairSwapSpec.ForeheadRaw
-		};
+			/// <summary>Any change, at once.</summary>
+			void OnHairTweaked(MVHairSwapSpec spec);
+
+			/// <summary>The model has to be built again.</summary>
+			void OnHairRebuild(MVHairSwapSpec spec);
+
+			/// <summary>Nothing has moved for a moment: the time to save.</summary>
+			void OnHairSettled(MVHairSwapSpec spec);
+		}
+
+		private static readonly string[] ForeheadLabels = { "新刘海", "不要阴影", "保持原样" };
+		private static readonly string[] ForeheadModes = { MVHairSwapSpec.ForeheadRebake, MVHairSwapSpec.ForeheadClean, MVHairSwapSpec.ForeheadRaw };
+
+		private const float SettleSeconds = 0.45f;
+		private const float RebuildSeconds = 0.25f;
 
 		private static MVHairLiveTweakOverlay instance;
 
-		private int slot = -1;
-		private bool expanded;
-		private bool showAdvanced;
+		private IHost host;
+		private MVHairSwapSpec spec;
+		private string wearer;
+		private bool open;
+		private bool more;
 		private Vector2 scroll;
-		private string targetCharacterName = "目标角色";
-		private MVHairSwapRuntime cachedRuntime;
-		private MVHairSwapSpec working;
-		private Action<MVHairSwapSpec, bool> onChangedCallback;
-		private bool dirtyToSave;
-		private float saveAtTime;
-		private bool dirtyRebuild;
-		private float rebuildAtTime;
+		private MVHairSwapRuntime shown;
+		private int shownVersion;
+		private float settleAt = -1f;
+		private float rebuildAt = -1f;
+		private RectTransform shield;
 
-		public static void Attach(int costumeSlot)
+		/// <summary>The hair on show; null hides the panel (the character has its own). The panel goes with its screen.</summary>
+		public static void Sync<T>(T screen, MVHairSwapSpec current, string wearerName) where T : MonoBehaviour, IHost
 		{
-			Detach();
-			if (costumeSlot < 0) return;
-			var go = new GameObject("MVHairLiveTweakOverlay");
-			DontDestroyOnLoad(go);
-			instance = go.AddComponent<MVHairLiveTweakOverlay>();
-			instance.slot = costumeSlot;
-			MVHairSwapSpec s = MVHairSwapStore.GetSlot(costumeSlot);
-			instance.working = s != null ? s.Clone() : null;
-		}
-
-		public static void Detach()
-		{
-			if (instance != null)
+			if (current == null || !current.IsActive)
 			{
-				instance.FlushSave();
-				Destroy(instance.gameObject);
-				instance = null;
+				Close();
+				return;
 			}
+			if (instance == null)
+			{
+				instance = new GameObject("MVHairLiveTweakOverlay").AddComponent<MVHairLiveTweakOverlay>();
+			}
+			else if (!current.SameHair(instance.spec))
+			{
+				instance.Settle();
+				instance.rebuildAt = -1f;
+			}
+			// The same hair again: what still has to be saved or built stays due.
+			instance.host = screen;
+			instance.spec = current.Clone();
+			instance.wearer = wearerName;
+			instance.shown = null;
 		}
 
-		/// <summary>
-		/// Synchronizes the overlay with <c>ScreenLayerLiveCostumeSelect</c>'s live working hair swap state.
-		/// Hides the overlay cleanly whenever a native hairstyle is selected.
-		/// </summary>
-		public static void SyncFromCostumeSelect(
-			MVHairSwapSpec currentWorking,
-			string targetName,
-			Action<MVHairSwapSpec, bool> onChanged)
+		public static void Close()
 		{
 			if (instance == null) return;
-			instance.onChangedCallback = onChanged;
-			if (!string.IsNullOrEmpty(targetName)) instance.targetCharacterName = targetName;
-			instance.dirtyRebuild = false;
-			if (currentWorking != null && currentWorking.IsActive)
-			{
-				instance.working = currentWorking.Clone();
-				instance.cachedRuntime = null;
-			}
-			else
-			{
-				instance.working = null;
-				instance.expanded = false;
-				instance.cachedRuntime = null;
-			}
+			instance.Settle();
+			Destroy(instance.gameObject);
+			instance = null;
+		}
+
+		/// <summary>The game's screen underneath takes the same touches: an invisible picture as large as what is drawn here catches them.</summary>
+		private void Awake()
+		{
+			Canvas canvas = new GameObject("Shield", typeof(Canvas), typeof(GraphicRaycaster)).GetComponent<Canvas>();
+			canvas.transform.SetParent(transform, false);
+			canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+			canvas.sortingOrder = 5000;
+			Image image = new GameObject("Area", typeof(Image)).GetComponent<Image>();
+			image.color = Color.clear;
+			shield = image.rectTransform;
+			shield.SetParent(canvas.transform, false);
+		}
+
+		private void Cover(Rect drawn)
+		{
+			if (Event.current.type != EventType.Repaint) return;
+			Rect full = G.Full;
+			shield.anchorMin = new Vector2(drawn.x / full.width, 1f - drawn.yMax / full.height);
+			shield.anchorMax = new Vector2(drawn.xMax / full.width, 1f - drawn.y / full.height);
+			shield.offsetMin = shield.offsetMax = Vector2.zero;
 		}
 
 		private void Update()
 		{
-			if (MVLaunch.ActiveCostumeSlot < 0 || MVLaunch.ActiveCostumeSlot != slot)
+			if (!(host is MonoBehaviour screen) || screen == null)
 			{
-				Detach();
+				Destroy(gameObject);
 				return;
 			}
-			if (dirtyRebuild && Time.unscaledTime >= rebuildAtTime)
+			// A model built meanwhile was built with the settings of when it was asked for.
+			MVHairSwapRuntime runtime = MVHairSwapRuntime.Latest;
+			if (runtime != null && (runtime != shown || runtime.Version != shownVersion))
 			{
-				dirtyRebuild = false;
-				if (working != null && working.IsActive)
-				{
-					onChangedCallback?.Invoke(working.Clone(), true);
-				}
+				shown = runtime;
+				shownVersion = runtime.Version;
+				runtime.ApplyTweaks(spec);
 			}
-			if (dirtyToSave && Time.unscaledTime >= saveAtTime)
+			if (rebuildAt >= 0f && Time.unscaledTime >= rebuildAt)
 			{
-				FlushSave();
+				rebuildAt = -1f;
+				host.OnHairRebuild(spec.Clone());
 			}
+			if (settleAt >= 0f && Time.unscaledTime >= settleAt) Settle();
 		}
 
-		private void OnDestroy()
+		private void Settle()
 		{
-			FlushSave();
-			if (instance == this) instance = null;
-		}
-
-		private void FlushSave()
-		{
-			if (!dirtyToSave || working == null || !working.IsActive || slot < 0) return;
-			dirtyToSave = false;
-			// Only auto-persist to store when this hair is already the slot's committed donor hair,
-			// so previewing an uncommitted hair in 换装 doesn't bypass the 決定 button.
-			MVHairSwapSpec committed = MVHairSwapStore.GetSlot(slot);
-			if (committed != null
-				&& committed.donorCharacterId == working.donorCharacterId
-				&& committed.donorHairCostume3dId == working.donorHairCostume3dId
-				&& committed.donorHeadCostume3dId == working.donorHeadCostume3dId
-				&& string.Equals(committed.donorAssetbundleName, working.donorAssetbundleName, StringComparison.Ordinal))
-			{
-				MVHairSwapStore.SetSlot(slot, working);
-				MVPresets.KeepSong();
-			}
-		}
-
-		private MVHairSwapRuntime FindRuntime()
-		{
-			if (cachedRuntime != null && cachedRuntime.CanLiveTweak) return cachedRuntime;
-			cachedRuntime = FindObjectOfType<MVHairSwapRuntime>();
-			if (cachedRuntime != null && cachedRuntime.CanLiveTweak)
-			{
-				if (working != null && working.IsActive)
-				{
-					cachedRuntime.ApplyTweaks(working);
-				}
-				return cachedRuntime;
-			}
-			return null;
+			if (settleAt < 0f) return;
+			settleAt = -1f;
+			host.OnHairSettled(spec.Clone());
 		}
 
 		private void OnGUI()
 		{
-			if (slot < 0 || MVLaunch.ActiveCostumeSlot != slot) return;
-			if (working == null || !working.IsActive) return;
-
-			MVHairSwapRuntime runtime = FindRuntime();
-
 			GUI.depth = -20;
 			G.Begin();
-			Rect area = G.Area;
-
-			// Top-left pill right next to the game's Back button (←), completely clear of bottom-left 試着モード.
-			if (!expanded)
-			{
-				string label = "移植发型设置";
-				float bw = G.ButtonWidth(label, ReSekaiIcon.Pencil, 13, 40f, null, ReSekaiIcon.None, null, true, 14f);
-				Rect pill = new Rect(area.x + 88f, area.y + 18f, bw, 40f);
-				if (G.Button(pill, label, ReSekaiIcon.Pencil, G.Look.Overlay, false, "染发、额头投影、3D 颅骨贴合与 60fps 实时微调", null, 13, ReSekaiIcon.None, null, true, 20f))
-				{
-					expanded = true;
-				}
-				G.End();
-				return;
-			}
-
-			// Expanded panel docks on the right half so the 3D character on the left stays completely unobstructed.
-			float w = Mathf.Clamp(area.width * 0.46f, 340f, 460f);
-			w = Mathf.Min(w, area.width - 28f);
-			float maxH = area.height - 28f;
-			float innerW = w - 32f;
-			float contentH = LayoutContent(innerW, false, runtime, out _, out _);
-			float h = Mathf.Min(maxH, 74f + contentH + 18f);
-			Rect box = new Rect(area.xMax - w - 14f, area.y + 14f, w, h);
-
-			G.FloatingPanel(box, 18f);
-
-			G.Line(new Rect(box.x + 16f, box.y + 12f, w - 64f, 24f), "移植发型设置", 16, G.TextColor, true);
-			string sub = MVHairSwapStore.Describe(working);
-			G.Line(new Rect(box.x + 16f, box.y + 36f, w - 64f, 18f), sub, 12, G.AccentColor);
-
-			if (G.Button(new Rect(box.xMax - 44f, box.y + 12f, 32f, 32f), null, ReSekaiIcon.Close, G.Look.Ghost, false, "收起", null, 0, ReSekaiIcon.None, null, null, 16f))
-			{
-				expanded = false;
-				FlushSave();
-				G.End();
-				return;
-			}
-
-			G.Fill(new Rect(box.x + 16f, box.y + 60f, w - 32f, 1f), G.Hairline);
-
-			Rect view = new Rect(box.x + 16f, box.y + 68f, w - 22f, h - 80f);
-			float scrollW = Mathf.Min(G.BeginScroll(36, view, ref scroll, contentH), innerW);
-			LayoutContent(scrollW, true, runtime, out bool liveChanged, out bool rebuildChanged);
-			G.EndScroll();
-
-			if (liveChanged || rebuildChanged)
-			{
-				if (runtime != null && runtime.CanLiveTweak)
-				{
-					runtime.ApplyTweaks(working);
-				}
-				onChangedCallback?.Invoke(working.Clone(), false);
-				dirtyToSave = true;
-				saveAtTime = Time.unscaledTime + 0.45f;
-				if (rebuildChanged)
-				{
-					dirtyRebuild = true;
-					rebuildAtTime = Time.unscaledTime + 0.25f;
-				}
-			}
-
+			if (open) DrawPanel(G.Area);
+			else DrawButton(G.Area);
 			G.End();
 		}
 
-		private float LayoutContent(float w, bool draw, MVHairSwapRuntime runtime, out bool liveChanged, out bool rebuildChanged)
+		private void DrawButton(Rect area)
 		{
-			liveChanged = false;
-			rebuildChanged = false;
-			float y = 2f;
-
-			// --- Diagnostics card (matching SekaiGachaCostume v4 metrics)
-			MVHairFitMetrics m = runtime != null ? runtime.Metrics : null;
-			if (m != null && m.VertexCount > 0)
-			{
-				var lines = new System.Collections.Generic.List<string>(5);
-				if (m.UsedSphericalFit)
-				{
-					lines.Add($"自动拟合 · 最大内嵌 {m.ClipBeforeMaxMm:F1} → {m.ClipAfterMaxMm:F1} mm · 头宽比 {m.WidthRatio:F2}×");
-					string earLine = $"耳际 {m.EarSeamSnapped} 点";
-					if (m.EarSeamMaxMm >= 0f) earLine += $" · 最大边距 {m.EarSeamMaxMm:F2} mm";
-					if (m.EarSeamProjected) earLine += " · 边线投影";
-					lines.Add(earLine);
-					int origCnt = Mathf.Max(0, m.ClipAfterCount - m.ClipExtraCount);
-					lines.Add($"内嵌 > 0.25mm：原有 {origCnt} 点 · 新增/加深 {m.ClipExtraCount} 点");
-				}
-				else
-				{
-					lines.Add($"基础拟合 · 头宽比 {m.WidthRatio:F2}× · 顶点 {m.VertexCount}");
-				}
-				if (!string.IsNullOrEmpty(m.ColorModeLabel)) lines.Add("发色：" + m.ColorModeLabel);
-				bool showTweakedNote = working.HasManualGeometryTweaks;
-				if (showTweakedNote)
-				{
-					lines.Add(working.EffectiveForeheadMode == MVHairSwapSpec.ForeheadRebake
-						? "已手动微调，以上数据和额头阴影未重算。"
-						: "已手动微调，以上数据未重算。");
-				}
-
-				float cardH = 14f + lines.Count * 17f;
-				if (draw)
-				{
-					Rect card = new Rect(0f, y, w, cardH);
-					G.Round(card, 10f, G.Raised);
-					float ly = y + 7f;
-					for (int i = 0; i < lines.Count; i++)
-					{
-						Color col = i == 0 ? G.AccentColor : (showTweakedNote && i == lines.Count - 1 ? G.WarnColor : G.TextDim);
-						G.Line(new Rect(10f, ly, w - 20f, 16f), lines[i], 11, col);
-						ly += 17f;
-					}
-				}
-				y += cardH + 10f;
-			}
-
-			// --- Section 1: Dyeing, forehead rebake, skull fit & Acc stripping (moved from HairPicker Step 3)
-			if (draw) G.Line(new Rect(0f, y, w, 20f), "染发、额头投影与 3D 贴合选项", 13, G.TextColor, true);
-			y += 24f;
-
-			if (draw)
-			{
-				rebuildChanged |= DrawToggleRow(new Rect(0f, y, w, 36f), $"染成 {targetCharacterName} 发色", ref working.matchTargetColor, 0x7E01, "空间感知 OKLab：自动适配单色、5 段渐变及左右拼色");
-			}
-			y += 40f;
-
-			if (draw)
-			{
-				rebuildChanged |= DrawToggleRow(new Rect(0f, y, w, 36f), "自动 3D 颅骨贴合", ref working.autoFitHead, 0x7E02, "72×36 球面颅骨拟合 + 眼位对齐 + 耳上封缝与边线投影");
-			}
-			y += 40f;
-
-			if (draw)
-			{
-				bool prevE = GUI.enabled;
-				GUI.enabled = prevE && !working.HasDedicatedHead;
-				bool stripVal = working.EffectiveStripBuiltInAccessory;
-				string stripLabel = working.HasDedicatedHead ? "保留专有头饰（已在头饰页选中整头）" : "去内置发饰并清压痕";
-				if (DrawToggleRow(new Rect(0f, y, w, 36f), stripLabel, ref stripVal, 0x7E03, "移除来源自带发圈/发带 Acc 并清理发面烘焙压痕阴影"))
-				{
-					working.stripBuiltInAccessory = stripVal;
-					rebuildChanged = true;
-				}
-				GUI.enabled = prevE;
-			}
-			y += 42f;
-
-			if (draw) G.Line(new Rect(0f, y, w, 18f), "额头刘海投影", 12, G.TextDim);
-			y += 22f;
-			if (draw)
-			{
-				int curFh = Array.IndexOf(ForeheadModeValues, working.EffectiveForeheadMode);
-				if (curFh < 0) curFh = 0;
-				int nextFh = G.Segmented(new Rect(0f, y, w, 36f), ForeheadModeLabels, curFh, 12);
-				if (nextFh >= 0 && nextFh != curFh)
-				{
-					working.foreheadMode = ForeheadModeValues[nextFh];
-					rebuildChanged = true;
-				}
-			}
-			y += 44f;
-
-			if (draw) G.Fill(new Rect(0f, y, w, 1f), G.Hairline);
-			y += 10f;
-
-			// --- Section 2: 60fps real-time geometric + regional adjustments (including v4 TipProtect & Bang Y/Z)
-			if (draw) G.Line(new Rect(0f, y, w, 20f), "3D 实时微调（60fps 即时生效）", 13, G.TextColor, true);
-			y += 24f;
-
-			bool showFitBlend = working.autoFitHead;
-			if (showFitBlend)
-			{
-				if (draw) liveChanged |= DrawLiveSlider(new Rect(0f, y, w, 28f), "贴合强度", ref working.fitBlend, 0f, 1.30f, $"{working.fitBlend:0.00}");
-				y += 30f;
-			}
-			if (draw) liveChanged |= DrawLiveSlider(new Rect(0f, y, w, 28f), "头宽 X", ref working.extraWidthScale, 0.85f, 1.20f, $"{working.extraWidthScale:0.00}×");
-			y += 30f;
-			if (draw) liveChanged |= DrawLiveSlider(new Rect(0f, y, w, 28f), "头高 Y", ref working.extraScaleY, 0.85f, 1.20f, $"{working.extraScaleY:0.00}×");
-			y += 30f;
-			if (draw) liveChanged |= DrawLiveSlider(new Rect(0f, y, w, 28f), "头深 Z", ref working.extraScaleZ, 0.85f, 1.20f, $"{working.extraScaleZ:0.00}×");
-			y += 30f;
-			if (draw) liveChanged |= DrawLiveSlider(new Rect(0f, y, w, 28f), "上下 Y", ref working.extraOffsetY, -0.020f, 0.020f, $"{working.extraOffsetY * 1000f:+0.0;-0.0;0.0}mm");
-			y += 30f;
-			if (draw) liveChanged |= DrawLiveSlider(new Rect(0f, y, w, 28f), "前后 Z", ref working.extraOffsetZ, -0.020f, 0.020f, $"{working.extraOffsetZ * 1000f:+0.0;-0.0;0.0}mm");
-			y += 30f;
-			if (draw) liveChanged |= DrawLiveSlider(new Rect(0f, y, w, 28f), "发梢保护", ref working.tipProtect, 0f, 1f, $"{Mathf.RoundToInt(Mathf.Clamp01(working.tipProtect) * 100f)}%");
-			y += 30f;
-			if (draw) liveChanged |= DrawLiveSlider(new Rect(0f, y, w, 28f), "刘海 Y", ref working.bangOffsetY, -0.010f, 0.010f, $"{working.bangOffsetY * 1000f:+0.0;-0.0;0.0}mm");
-			y += 30f;
-			if (draw) liveChanged |= DrawLiveSlider(new Rect(0f, y, w, 28f), "刘海 Z", ref working.bangOffsetZ, -0.008f, 0.008f, $"{working.bangOffsetZ * 1000f:+0.0;-0.0;0.0}mm");
-			y += 34f;
-
-			if (draw)
-			{
-				float rstW = G.ButtonWidth("重置微调", ReSekaiIcon.Undo, 12, 32f, null, ReSekaiIcon.None, null, false, 12f);
-				if (G.Button(new Rect(0f, y, rstW, 32f), "重置微调", ReSekaiIcon.Undo, G.Look.Panel, false, "恢复 3D 几何与区域微调到默认值", null, 12))
-				{
-					working.ResetLiveTweaks();
-					liveChanged = true;
-				}
-				string advText = showAdvanced ? "收起高级参数" : "高级拟合与发色参数";
-				float advW = Mathf.Min(w - rstW - 8f, G.ButtonWidth(advText, showAdvanced ? ReSekaiIcon.ChevronUp : ReSekaiIcon.ChevronDown, 12, 32f, null, ReSekaiIcon.None, null, false, 10f));
-				if (G.Button(new Rect(rstW + 8f, y, advW, 32f), advText, showAdvanced ? ReSekaiIcon.ChevronUp : ReSekaiIcon.ChevronDown, G.Look.Line, false, null, null, 12))
-				{
-					showAdvanced = !showAdvanced;
-				}
-			}
-			y += 40f;
-
-			// --- Section 3 (collapsible): Advanced fit & color parameters (triggers debounced rebuild)
-			if (showAdvanced)
-			{
-				const float advCardH = 260f;
-				if (draw)
-				{
-					Rect card = new Rect(0f, y, w, advCardH);
-					G.Round(card, 12f, G.Raised);
-					float sx = 10f, sw = w - 20f, sy = y + 10f;
-					rebuildChanged |= DrawLiveSlider(new Rect(sx, sy, sw, 28f), "防穿模余量", ref working.marginMm, 0f, 5.0f, $"{working.marginMm:0.0}mm"); sy += 30f;
-					rebuildChanged |= DrawLiveSlider(new Rect(sx, sy, sw, 28f), "眼位对齐", ref working.eyeAlignWeight, 0f, 1.25f, $"{working.eyeAlignWeight * 100f:0}%"); sy += 30f;
-					rebuildChanged |= DrawLiveSlider(new Rect(sx, sy, sw, 28f), "渐变权重", ref working.spatialWeight, 0f, 1.50f, $"{working.spatialWeight * 100f:0}%"); sy += 30f;
-					rebuildChanged |= DrawLiveSlider(new Rect(sx, sy, sw, 28f), "发色混合", ref working.colorBlend, 0f, 1f, $"{working.colorBlend * 100f:0}%"); sy += 30f;
-					rebuildChanged |= DrawLiveSlider(new Rect(sx, sy, sw, 28f), "色相微调", ref working.hueShift, -0.5f, 0.5f, $"{working.hueShift * 360f:+0;-0;0}°"); sy += 30f;
-					rebuildChanged |= DrawLiveSlider(new Rect(sx, sy, sw, 28f), "饱和度", ref working.satScale, 0.5f, 1.5f, $"{working.satScale:0.00}×"); sy += 30f;
-					rebuildChanged |= DrawLiveSlider(new Rect(sx, sy, sw, 28f), "明度偏移", ref working.valOffset, -0.25f, 0.25f, $"{working.valOffset:+0.00;-0.00;0.00}"); sy += 34f;
-					float rstAllW = G.ButtonWidth("重置全部参数", ReSekaiIcon.Undo, 12, 30f, null, ReSekaiIcon.None, null, false, 10f);
-					if (G.Button(new Rect(sx, sy - 4f, rstAllW, 30f), "重置全部参数", ReSekaiIcon.Undo, G.Look.Panel, false, null, null, 12))
-					{
-						working.ResetTweaks();
-						liveChanged = true;
-						rebuildChanged = true;
-					}
-				}
-				y += advCardH + 8f;
-			}
-
-			return y;
+			const string label = "移植发型设置";
+			float width = G.ButtonWidth(label, ReSekaiIcon.Pencil, 13, 40f, null, ReSekaiIcon.None, null, true, 14f);
+			Rect button = new Rect(area.x + 88f, area.y + 18f, width, 40f);
+			Cover(button);
+			open = G.Button(button, label, ReSekaiIcon.Pencil, G.Look.Overlay, false, "发色、额头阴影、贴合与位置", null, 13,
+				ReSekaiIcon.None, null, true, 20f);
 		}
 
-		private static bool DrawToggleRow(Rect r, string label, ref bool value, int hint, string tip)
+		private void DrawPanel(Rect area)
 		{
+			float w = Mathf.Min(Mathf.Clamp(area.width * 0.46f, 340f, 460f), area.width - 28f);
+			float inner = w - 32f;
+			bool moved = false, rebuild = false;
+			float content = Layout(inner, false, ref moved, ref rebuild);
+			float h = Mathf.Min(area.height - 28f, 92f + content);
+			Rect box = new Rect(area.xMax - w - 14f, area.y + 14f, w, h);
+			Cover(box);
+			G.FloatingPanel(box, 18f);
+			G.Line(new Rect(box.x + 16f, box.y + 12f, w - 76f, 24f), "移植发型设置", 16, G.TextColor, true);
+			G.Line(new Rect(box.x + 16f, box.y + 36f, w - 76f, 18f), MVHairCatalog.Describe(spec), 12, G.AccentColor);
+			if (G.Button(new Rect(box.xMax - 54f, box.y + 10f, 44f, 44f), null, ReSekaiIcon.Close, G.Look.Ghost, false, "收起", null, 0, ReSekaiIcon.None, null, null, 22f)) open = false;
+			G.Fill(new Rect(box.x + 16f, box.y + 60f, inner, 1f), G.Hairline);
+			Rect view = new Rect(box.x + 16f, box.y + 68f, w - 22f, h - 80f);
+			float width = Mathf.Min(G.BeginScroll(36, view, ref scroll, content), inner);
+			Layout(width, true, ref moved, ref rebuild);
+			G.EndScroll();
+			if (!moved && !rebuild) return;
+			if (shown != null) shown.ApplyTweaks(spec);
+			host.OnHairTweaked(spec.Clone());
+			settleAt = Time.unscaledTime + SettleSeconds;
+			if (rebuild) rebuildAt = Time.unscaledTime + RebuildSeconds;
+		}
+
+		/// <summary>Draws the settings, or only measures them; returns their height.</summary>
+		private float Layout(float w, bool draw, ref bool moved, ref bool rebuild)
+		{
+			float y = 2f;
+			y = LayoutReport(w, y, draw);
+
+			rebuild |= Toggle(w, ref y, draw, $"染成{wearer}的发色", ref spec.matchTargetColor, 0x7E01, "按原来头发的颜色重新上色，渐变和左右两色也会照着来");
+			rebuild |= Toggle(w, ref y, draw, "自动贴合头型", ref spec.autoFitHead, 0x7E02, "按两个角色头型的差别调整头发，并接好耳边的发际线");
+			bool enabled = GUI.enabled;
+			GUI.enabled = enabled && !spec.HasDedicatedHead;
+			bool strip = spec.EffectiveStripBuiltInAccessory;
+			if (Toggle(w, ref y, draw, spec.HasDedicatedHead ? "去掉自带发饰（正在使用专用头饰）" : "去掉自带发饰", ref strip, 0x7E03, "去掉发型里自带的发圈、发带和发夹"))
+			{
+				spec.stripBuiltInAccessory = strip;
+				rebuild = true;
+			}
+			GUI.enabled = enabled;
+
+			y += 4f;
+			Title(w, ref y, draw, "额头上的刘海阴影");
+			if (draw)
+			{
+				int mode = Array.IndexOf(ForeheadModes, spec.EffectiveForeheadMode);
+				int pick = G.Segmented(new Rect(0f, y, w, 40f), ForeheadLabels, mode, 12);
+				if (pick >= 0 && pick != mode)
+				{
+					spec.foreheadMode = ForeheadModes[pick];
+					rebuild = true;
+				}
+			}
+			y += 52f;
+
+			Title(w, ref y, draw, "手动调整");
+			GUI.enabled = enabled && spec.autoFitHead;
+			moved |= Slide(w, ref y, draw, "贴合强度", ref spec.fitBlend, 0f, 1.3f, Percent(spec.fitBlend));
+			GUI.enabled = enabled;
+			moved |= Slide(w, ref y, draw, "宽", ref spec.extraWidthScale, 0.85f, 1.2f, Percent(spec.extraWidthScale));
+			moved |= Slide(w, ref y, draw, "高", ref spec.extraScaleY, 0.85f, 1.2f, Percent(spec.extraScaleY));
+			moved |= Slide(w, ref y, draw, "厚", ref spec.extraScaleZ, 0.85f, 1.2f, Percent(spec.extraScaleZ));
+			moved |= Slide(w, ref y, draw, "上下", ref spec.extraOffsetY, -0.02f, 0.02f, Millimetres(spec.extraOffsetY));
+			moved |= Slide(w, ref y, draw, "前后", ref spec.extraOffsetZ, -0.02f, 0.02f, Millimetres(spec.extraOffsetZ));
+			moved |= Slide(w, ref y, draw, "刘海上下", ref spec.bangOffsetY, -0.01f, 0.01f, Millimetres(spec.bangOffsetY));
+			moved |= Slide(w, ref y, draw, "刘海前后", ref spec.bangOffsetZ, -0.008f, 0.008f, Millimetres(spec.bangOffsetZ));
+			moved |= Slide(w, ref y, draw, "固定发尾", ref spec.tipProtect, 0f, 1f, Percent(spec.tipProtect));
+			if (draw) G.Line(new Rect(0f, y, w, 18f), "手动调整不会重算上面的数据和额头阴影", 12, G.TextFaint);
+			y += 26f;
+
+			const float buttonHeight = 40f;
+			if (draw)
+			{
+				float resetWidth = G.ButtonWidth("恢复默认", ReSekaiIcon.Undo, 12, buttonHeight, null, ReSekaiIcon.None, null, false, 12f);
+				if (G.Button(new Rect(0f, y, resetWidth, buttonHeight), "恢复默认", ReSekaiIcon.Undo, G.Look.Panel, false, "手动调整全部归零", null, 12))
+				{
+					spec.ResetLiveTweaks();
+					moved = true;
+				}
+				string moreLabel = more ? "收起" : "更多参数";
+				ReSekaiIcon moreIcon = more ? ReSekaiIcon.ChevronUp : ReSekaiIcon.ChevronDown;
+				float moreWidth = G.ButtonWidth(moreLabel, moreIcon, 12, buttonHeight, null, ReSekaiIcon.None, null, false, 12f);
+				if (G.Button(new Rect(resetWidth + 8f, y, moreWidth, buttonHeight), moreLabel, moreIcon, G.Look.Line, false, null, null, 12)) more = !more;
+			}
+			y += buttonHeight + 12f;
+			if (!more) return y;
+
+			rebuild |= Slide(w, ref y, draw, "离头距离", ref spec.marginMm, 0f, 5f, $"{spec.marginMm:0.0} mm");
+			rebuild |= Slide(w, ref y, draw, "刘海对齐眼睛", ref spec.eyeAlignWeight, 0f, 1.25f, Percent(spec.eyeAlignWeight));
+			rebuild |= Slide(w, ref y, draw, "上色强度", ref spec.colorBlend, 0f, 1f, Percent(spec.colorBlend));
+			rebuild |= Slide(w, ref y, draw, "渐变强度", ref spec.spatialWeight, 0f, 1.5f, Percent(spec.spatialWeight));
+			rebuild |= Slide(w, ref y, draw, "色相", ref spec.hueShift, -0.5f, 0.5f, $"{spec.hueShift * 360f:+0;-0;0}°");
+			rebuild |= Slide(w, ref y, draw, "饱和度", ref spec.satScale, 0.5f, 1.5f, Percent(spec.satScale));
+			rebuild |= Slide(w, ref y, draw, "亮度", ref spec.valOffset, -0.25f, 0.25f, $"{spec.valOffset * 100f:+0;-0;0}%");
+			y += 6f;
+			if (draw)
+			{
+				float resetWidth = G.ButtonWidth("全部恢复默认", ReSekaiIcon.Undo, 12, buttonHeight, null, ReSekaiIcon.None, null, false, 12f);
+				if (G.Button(new Rect(0f, y, resetWidth, buttonHeight), "全部恢复默认", ReSekaiIcon.Undo, G.Look.Panel, false, "发色、贴合、发饰、额头阴影和所有参数都恢复默认", null, 12))
+				{
+					spec.ResetAll();
+					moved = rebuild = true;
+				}
+			}
+			return y + buttonHeight + 8f;
+		}
+
+		/// <summary>How the fit came out. Always three lines high: what lies below stays where it is, whatever there is to say.</summary>
+		private float LayoutReport(float w, float y, bool draw)
+		{
+			const float height = 14f + 3f * 18f;
+			if (draw)
+			{
+				G.Round(new Rect(0f, y, w, height), 10f, G.Raised);
+				MVHairFitMetrics m = shown != null ? shown.Metrics : null;
+				int line = 0;
+				if (MVHairSwapper.IsPreparing) ReportLine(w, y, line, "正在处理…");
+				else if (m != null)
+				{
+					ReportLine(w, y, line++, m.Fitted ? $"已贴合：陷进头里最深 {m.ClipBeforeMaxMm:0.0} → {m.ClipAfterMaxMm:0.0} mm，头宽比 {m.WidthRatio:0.00}" : "没有贴合头型");
+					if (m.Fitted && m.EarSeamMaxMm >= 0f) ReportLine(w, y, line++, $"耳边发际线最大偏差 {m.EarSeamMaxMm:0.0} mm");
+					ReportLine(w, y, line, "发色：" + (string.IsNullOrEmpty(m.ColorModeLabel) ? "没有改动" : m.ColorModeLabel));
+				}
+			}
+			return y + height + 10f;
+		}
+
+		private static void ReportLine(float w, float y, int index, string text)
+		{
+			G.Line(new Rect(12f, y + 7f + index * 18f, w - 24f, 18f), text, 12, G.TextDim);
+		}
+
+		private static string Percent(float value) => $"{value * 100f:0}%";
+
+		private static string Millimetres(float metres) => $"{metres * 1000f:+0.0;-0.0;0.0} mm";
+
+		private static void Title(float w, ref float y, bool draw, string text)
+		{
+			if (draw) G.Line(new Rect(0f, y, w, 20f), text, 13, G.TextColor, true);
+			y += 26f;
+		}
+
+		private static bool Toggle(float w, ref float y, bool draw, string label, ref bool value, int id, string tip)
+		{
+			Rect r = new Rect(0f, y, w, 40f);
+			y += 46f;
+			if (!draw) return false;
 			G.Round(r, 10f, G.Raised);
-			G.Line(new Rect(r.x + 12f, r.y, r.width - 68f, r.height), label, 12, G.TextColor);
-			bool next = G.Switch(new Rect(r.xMax - 54f, r.center.y - 12f, 44f, 24f), value, hint, tip);
+			G.Line(new Rect(r.x + 12f, r.y, r.width - 72f, r.height), label, 13, G.TextColor);
+			bool next = G.Switch(new Rect(r.xMax - 56f, r.center.y - 12f, 44f, 24f), value, id, tip);
 			if (next == value) return false;
 			value = next;
 			return true;
 		}
 
-		private static bool DrawLiveSlider(Rect r, string label, ref float value, float min, float max, string valueText)
+		private static bool Slide(float w, ref float y, bool draw, string label, ref float value, float min, float max, string shownValue)
 		{
-			const float labelW = 74f;
-			const float valW = 58f;
-			G.Line(new Rect(r.x, r.y, labelW, r.height), label, 12, G.TextDim);
-			G.Text(new Rect(r.xMax - valW, r.y, valW, r.height), valueText, 11, G.TextColor, false, TextAnchor.MiddleRight, false, ReSekaiFont.Mono);
-			float next = G.Slider(new Rect(r.x + labelW + 4f, r.y, r.width - labelW - valW - 10f, r.height), value, min, max);
+			const float labelWidth = 98f, valueWidth = 64f, height = 34f;
+			Rect r = new Rect(0f, y, w, height);
+			y += height;
+			if (!draw) return false;
+			G.Line(new Rect(r.x, r.y, labelWidth, height), label, 12, G.TextDim);
+			G.Text(new Rect(r.xMax - valueWidth, r.y, valueWidth, height), shownValue, 12, G.TextColor, false, TextAnchor.MiddleRight, false, ReSekaiFont.Mono);
+			float next = G.Slider(new Rect(r.x + labelWidth, r.y, w - labelWidth - valueWidth - 8f, height), value, min, max);
 			if (Mathf.Approximately(next, value)) return false;
 			value = next;
 			return true;
