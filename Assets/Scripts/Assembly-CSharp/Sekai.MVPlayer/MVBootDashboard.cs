@@ -163,7 +163,8 @@ namespace Sekai.MVPlayer
 			}
 			// A gamepad role waiting for its control on the settings page: Esc cancels that and goes no further back.
 			if (ReSekai.ReSekaiPlayerSettings.TakeBack()) return;
-			if ((pickSlot >= 0 || wardrobeOpen) && !launcher.Asking) ClosePicker();
+			if (hairSlot >= 0 && !launcher.Asking) CloseHairPicker();
+			else if ((pickSlot >= 0 || wardrobeOpen) && !launcher.Asking) ClosePicker();
 			else if (lineupsOpen && !launcher.Asking) lineupsOpen = false;
 			else if (filterOpen && !launcher.Asking && launcher.Page == 0) filterOpen = false;
 			else launcher.Back();
@@ -510,7 +511,7 @@ namespace Sekai.MVPlayer
 		public static string DescribeVocal(MasterMusicVocal v) => VocalName(v);
 
 		/// <summary>The panel's own steps: pick the MV, the version, the vocal and the members, then play. Null when it starts.</summary>
-		public string RemotePlay(int id, int? vocal, DefaultMusicType? type, bool? original, IList<(int character, UnitType? unit)> members)
+		public string RemotePlay(int id, int? vocal, DefaultMusicType? type, bool? original, IList<(int character, UnitType? unit)> members, IList<MVHairSwapSpec> hairSwaps = null)
 		{
 			if (!ready || launcher.Busy)
 			{
@@ -566,6 +567,10 @@ namespace Sekai.MVPlayer
 					{
 						return $"{CharacterName(character)}（{UnitName(unit)}）没有可用的卡";
 					}
+					if (hairSwaps != null && i < hairSwaps.Count)
+					{
+						MVHairSwapStore.SetSlot(i, hairSwaps[i]);
+					}
 				}
 				MVPresets.KeepSong();
 			}
@@ -573,17 +578,21 @@ namespace Sekai.MVPlayer
 			{
 				originalMember = original.Value;
 			}
+			else if (members != null)
+			{
+				UseSlots();
+			}
 			return Play();
 		}
 
-		private void OpenCostume(int slot)
+		private void OpenCostume(int slot, CostumePartType startPart = CostumePartType.body)
 		{
 			if (!ready || launcher.Busy)
 			{
 				return;
 			}
 			UseSlots();
-			Leave(() => MVLaunch.RequestCostume(slot));
+			Leave(() => MVLaunch.RequestCostume(slot, startPart));
 		}
 
 		/// <summary>
@@ -606,6 +615,8 @@ namespace Sekai.MVPlayer
 		/// <summary>The member page shows ライブ衣装 alone since its 編成 entry was removed (NAT-8): no 编队 here.</summary>
 		private const string MembersTip = "用游戏自己的界面给任一角色换装（初音未来等可选各团的版本）";
 		private const string WardrobeLabel = "角色服装";
+		private const string HairLabel = "换发型";
+		private const string ClearHairLabel = "清除移植的发型";
 		private const string WardrobeTip = "更改任一角色平时穿的服装（进入游戏的换装界面）";
 
 		/// <summary>The game's own MV list, MV confirm, deck and costume screens instead of this panel.</summary>
@@ -673,7 +684,7 @@ namespace Sekai.MVPlayer
 			return c == null ? "?" : (c.firstName ?? string.Empty) + (c.givenName ?? string.Empty);
 		}
 
-		private static string UnitName(UnitType unit)
+		internal static string UnitName(UnitType unit)
 		{
 			return UnitNames.TryGetValue(unit, out string name) ? name : unit.ToString();
 		}
@@ -719,8 +730,8 @@ namespace Sekai.MVPlayer
 				EventType type = Event.current.type;
 				if (type != EventType.Repaint && type != EventType.Layout) Event.current.Use();
 			}
-			bool picking = pickSlot >= 0 || wardrobeOpen, filtering = filterOpen && launcher.Page == 0;
-			Rect body = launcher.Begin(picking || lineupsOpen || filtering);
+			bool picking = pickSlot >= 0 || wardrobeOpen, hairPicking = hairSlot >= 0, filtering = filterOpen && launcher.Page == 0;
+			Rect body = launcher.Begin(picking || hairPicking || lineupsOpen || filtering);
 			if (launcher.Page != 0)
 			{
 				launcher.DrawPage(body);
@@ -742,6 +753,11 @@ namespace Sekai.MVPlayer
 			{
 				launcher.BeginModal();
 				DrawPicker();
+			}
+			else if (hairPicking)
+			{
+				launcher.BeginModal();
+				DrawHairPicker();
 			}
 			else if (lineupsOpen)
 			{
@@ -1077,15 +1093,18 @@ namespace Sekai.MVPlayer
 			// What concerns all the slots, above them, so it is seen without scrolling.
 			const string lineupLabel = "阵容预设", resetLabel = "填入原版成员";
 			const float toolHeight = 40f;
+			bool anyHairSwap = MVHairSwapStore.Any;
 			float[] widths =
 			{
 				G.ButtonWidth(lineupLabel, ReSekaiIcon.List, 13, toolHeight, null, ReSekaiIcon.None, null, false, 14f),
 				G.ButtonWidth(resetLabel, ReSekaiIcon.Undo, 13, toolHeight, null, ReSekaiIcon.None, null, false, 14f),
-				G.ButtonWidth(WardrobeLabel, ReSekaiIcon.Pencil, 13, toolHeight, null, ReSekaiIcon.None, null, false, 14f)
+				G.ButtonWidth(WardrobeLabel, ReSekaiIcon.Pencil, 13, toolHeight, null, ReSekaiIcon.None, null, false, 14f),
+				anyHairSwap ? G.ButtonWidth(ClearHairLabel, ReSekaiIcon.Trash, 13, toolHeight, null, ReSekaiIcon.None, null, false, 14f) : 0f
 			};
+			if (!anyHairSwap) System.Array.Resize(ref widths, 3);
 			Rect[] tools = Flow(ref col, widths, toolHeight, 8f);
 			col.Space(tight ? 6f : 10f);
-			if (G.Button(tools[0], lineupLabel, ReSekaiIcon.List, G.Look.Line, false, "把成员和服装存成预设，或套用到这首 MV", null, 13))
+			if (G.Button(tools[0], lineupLabel, ReSekaiIcon.List, G.Look.Line, false, "把成员、服装和移植的发型存成预设，或套用到这首 MV", null, 13))
 			{
 				lineupsOpen = true;
 				lineupName = null;
@@ -1101,6 +1120,12 @@ namespace Sekai.MVPlayer
 			{
 				OpenWardrobePicker();
 			}
+			if (anyHairSwap && G.Button(tools[3], ClearHairLabel, ReSekaiIcon.Trash, G.Look.Line, false, "所有位置都换回角色自己的发型", null, 13))
+			{
+				MVHairSwapStore.ClearAll();
+				MVPresets.KeepSong();
+				Notice("已清除所有移植的发型", ReSekaiToastKind.Success);
+			}
 
 			MVOnlyDeckCharacterLocalData[] slots = MVDeck.Slots;
 			MVOnlyDeckCostumeLocalData[] costumes = MVDeck.Costumes;
@@ -1109,8 +1134,9 @@ namespace Sekai.MVPlayer
 			const float buttonHeight = 40f;
 			float swapWidth = G.ButtonWidth("换角色", ReSekaiIcon.Refresh, 13, buttonHeight, null, ReSekaiIcon.None, null, false, 12f);
 			float dressWidth = G.ButtonWidth("换装", ReSekaiIcon.Pencil, 13, buttonHeight, null, ReSekaiIcon.None, null, false, 12f);
-			bool iconsOnly = col.W - 52f - 120f < swapWidth + dressWidth + 6f + buttonHeight + 6f + 8f;
-			if (iconsOnly) swapWidth = dressWidth = buttonHeight;
+			float hairWidth = G.ButtonWidth(HairLabel, ReSekaiIcon.Copy, 13, buttonHeight, null, ReSekaiIcon.None, null, false, 12f);
+			bool iconsOnly = col.W - 52f - 120f < swapWidth + dressWidth + hairWidth + 12f + buttonHeight + 6f + 8f;
+			if (iconsOnly) swapWidth = dressWidth = hairWidth = buttonHeight;
 			Color saved = GUI.color;
 			// With the MV's own members on, the slots are not what shows on stage.
 			if (originalMember) GUI.color = new Color(saved.r, saved.g, saved.b, saved.a * 0.55f);
@@ -1118,8 +1144,10 @@ namespace Sekai.MVPlayer
 			{
 				MVOnlyDeckCharacterLocalData slot = slots[i];
 				MasterGameCharacter c = slot.characterId != 0 ? Master.GetMasterGameCharacter(slot.characterId) : null;
+				MVHairSwapSpec hairSwapRaw = MVHairSwapStore.GetSlotRaw(i);
 				Rect row = col.Take(tight ? TightRowHeight : DetailRowHeight, tight ? 4f : 6f);
 				G.Round(row, 12f, G.Raised);
+				if (hairSwapRaw != null && hairSwapRaw.IsActive && !originalMember) G.RoundOutline(row, 12f, 1f, G.Accent(0.45f));
 				Rect tile = new Rect(row.x + 12f, row.center.y - 15f, 30f, 30f);
 				G.Round(tile, 8f, G.ButtonColor);
 				G.Text(tile, (i + 1).ToString(), 12, G.TextDim, false, TextAnchor.MiddleCenter, false, ReSekaiFont.Mono);
@@ -1129,6 +1157,9 @@ namespace Sekai.MVPlayer
 				GUI.enabled = e && c != null;
 				if (G.Button(buttons.FromRight(dressWidth, buttonHeight), iconsOnly ? null : "换装", ReSekaiIcon.Pencil, G.Look.Panel, false,
 					iconsOnly ? "换装（进入游戏的换装界面）" : "进入游戏的换装界面", null, 13)) OpenCostume(i);
+				string hairTip = hairSwapRaw != null ? "换发型：" + MVHairCatalog.Describe(hairSwapRaw) : "换发型：换上其他角色的发型";
+				if (G.Button(buttons.FromRight(hairWidth, buttonHeight), iconsOnly ? null : HairLabel, ReSekaiIcon.Copy,
+					hairSwapRaw != null ? G.Look.Tinted : G.Look.Panel, false, hairTip, null, 13)) OpenHairPicker(i);
 				GUI.enabled = e;
 				if (G.Button(buttons.FromRight(swapWidth, buttonHeight), iconsOnly ? null : "换角色", ReSekaiIcon.Refresh, G.Look.Panel, false,
 					iconsOnly ? "换角色" : null, null, 13))
@@ -1137,7 +1168,7 @@ namespace Sekai.MVPlayer
 					pickCharacter = null;
 					pickerScroll = Vector2.zero;
 				}
-				// Left of the two every row has, which so stay in line.
+				// Left of the buttons every row has, which so stay in line.
 				if (c != null && MVDeck.HasOwnCostume(i)
 					&& G.Button(buttons.FromRight(buttonHeight, buttonHeight), null, ReSekaiIcon.Undo, G.Look.Ghost, false, "恢复这个角色的默认服装", null, 0, ReSekaiIcon.None, null, null, 10f))
 				{
@@ -1148,11 +1179,19 @@ namespace Sekai.MVPlayer
 				}
 				if (Event.current.type != EventType.Repaint) continue;
 				string sub = string.Empty;
-				if (c != null && c.SupportUnitType == SupportUnitType.full) sub = UnitName(CP.TextUtility.StringToEnum(slot.unit, UnitType.none));
-				if (i < costumes.Length && costumes[i].bodyCostume3dId != 0)
+				if (hairSwapRaw != null)
 				{
-					MasterCostume3D body = Master.GetMasterCostume3D(costumes[i].bodyCostume3dId);
-					if (body != null) sub = sub.Length > 0 ? sub + " · " + body.name : body.name;
+					// The whole of it is the tip of 换发型.
+					sub = hairSwapRaw.IsActive ? MVHairCatalog.GetCharacterDisplayName(hairSwapRaw.donorCharacterId) + "的发型" : MVHairCatalog.Describe(hairSwapRaw);
+				}
+				else
+				{
+					if (c != null && c.SupportUnitType == SupportUnitType.full) sub = UnitName(CP.TextUtility.StringToEnum(slot.unit, UnitType.none));
+					if (i < costumes.Length && costumes[i].bodyCostume3dId != 0)
+					{
+						MasterCostume3D body = Master.GetMasterCostume3D(costumes[i].bodyCostume3dId);
+						if (body != null) sub = sub.Length > 0 ? sub + " · " + body.name : body.name;
+					}
 				}
 				float tx = row.x + 54f, tw = buttons.Right - tx - 4f;
 				if (sub.Length == 0)
@@ -1163,7 +1202,7 @@ namespace Sekai.MVPlayer
 				{
 					float top = RowTextTop(row);
 					G.Line(new Rect(tx, top, tw, 24f), c == null ? "空位" : CharacterName(c), 14, G.TextColor, true);
-					G.Line(new Rect(tx, top + 24f, tw, 22f), sub, 12, G.TextDim);
+					G.Line(new Rect(tx, top + 24f, tw, 22f), sub, 12, hairSwapRaw != null ? G.AccentColor : G.TextDim);
 				}
 			}
 			GUI.color = saved;

@@ -31,6 +31,15 @@ namespace Sekai
 			}
 		}
 
+		private int SafeMasterId(CostumeSelectCell.ViewData x)
+		{
+			if (x?.DefautCostumeStatus != null && _masterCostume3DMap != null && _masterCostume3DMap.TryGetValue(x.DefautCostumeStatus.costume3dId, out MasterCostume3D m))
+			{
+				return m.id;
+			}
+			return x?.DefautCostume != null ? x.DefautCostume.Id : 0;
+		}
+
 		private global::System.Collections.Generic.List<global::Sekai.CostumeSelectCell.ViewData> SortCostumeById(global::System.Collections.Generic.Dictionary<int, global::Sekai.CostumeSelectCell.ViewData> maps, CostumePartType partType, SortOrderBy sortOrder, int costume3dId, MasterCostume3DDataModel costume1, MasterCostume3DDataModel costume2)
 		{
 			global::System.Linq.IOrderedEnumerable<global::Sekai.CostumeSelectCell.ViewData> source;
@@ -40,7 +49,7 @@ namespace Sekai
 				source = maps.Values.OrderBy((CostumeSelectCell.ViewData x) =>
 				{
 					return this.GetTier(x, partType, costume3dId, costume1, costume2);
-				});
+				}).ThenBy((CostumeSelectCell.ViewData x) => x.IsDonorHair ? x.DonorOrder : 0);
 				break;
 			default:
 				global::CP.LogUtility.LogError($"無効なSortOrder : {sortOrder}");
@@ -49,12 +58,7 @@ namespace Sekai
 				source = maps.Values.OrderBy((CostumeSelectCell.ViewData x) =>
 				{
 					return this.GetTier(x, partType, costume3dId, costume1, costume2);
-				}).ThenByDescending((CostumeSelectCell.ViewData x) =>
-				{
-					CostumeSelectSortOrder costumeSelectSortOrder = this;
-					UserCostume3DStatus defautCostumeStatus = x.DefautCostumeStatus;
-					return costumeSelectSortOrder._masterCostume3DMap[defautCostumeStatus.costume3dId].id;
-				});
+				}).ThenByDescending((CostumeSelectCell.ViewData x) => this.SafeMasterId(x));
 				break;
 			}
 			return source.ToList();
@@ -78,12 +82,7 @@ namespace Sekai
 				source = maps.Values.OrderBy((CostumeSelectCell.ViewData x) =>
 				{
 					return this.GetTier(x, partType, costume3dId, costume1, costume2);
-				}).ThenByDescending((CostumeSelectCell.ViewData x) => x.DefautCostumeStatus.obtainedAt).ThenByDescending((CostumeSelectCell.ViewData x) =>
-				{
-					CostumeSelectSortOrder costumeSelectSortOrder = this;
-					UserCostume3DStatus defautCostumeStatus = x.DefautCostumeStatus;
-					return costumeSelectSortOrder._masterCostume3DMap[defautCostumeStatus.costume3dId].id;
-				});
+				}).ThenByDescending((CostumeSelectCell.ViewData x) => x.DefautCostumeStatus.obtainedAt).ThenByDescending((CostumeSelectCell.ViewData x) => this.SafeMasterId(x));
 				break;
 			}
 			return source.ToList();
@@ -107,12 +106,7 @@ namespace Sekai
 				source = maps.Values.OrderBy((CostumeSelectCell.ViewData x) =>
 				{
 					return this.GetTier(x, partType, costume3dId, costume1, costume2);
-				}).ThenByDescending((CostumeSelectCell.ViewData x) => x.DefautCostume.Costume3dRarity).ThenByDescending((CostumeSelectCell.ViewData x) =>
-				{
-					CostumeSelectSortOrder costumeSelectSortOrder = this;
-					UserCostume3DStatus defautCostumeStatus = x.DefautCostumeStatus;
-					return costumeSelectSortOrder._masterCostume3DMap[defautCostumeStatus.costume3dId].id;
-				});
+				}).ThenByDescending((CostumeSelectCell.ViewData x) => x.DefautCostume.Costume3dRarity).ThenByDescending((CostumeSelectCell.ViewData x) => this.SafeMasterId(x));
 				break;
 			}
 			return source.ToList();
@@ -121,11 +115,16 @@ namespace Sekai
 		/// <summary>
 		/// The game's tier (<see cref="GetSortValue"/>), with starred costumes (own feature, see
 		/// <see cref="global::Sekai.MVPlayer.CostumeFavorites"/>) moved up right after the worn one and its same-series parts;
-		/// among themselves they keep the game's tiers and then the chosen sort.
+		/// donor hairstyles are appended directly after the current character's own hairstyles unless currently worn (設定中).
 		/// </summary>
 		private int GetTier(CostumeSelectCell.ViewData viewData, CostumePartType partType, int costume3dId, MasterCostume3DDataModel costume1, MasterCostume3DDataModel costume2)
 		{
 			CostumeSelectCell.SortValue value = GetSortValue(viewData, partType, costume3dId, costume1, costume2);
+			if (partType == CostumePartType.hair && viewData.IsDonorHair && value != CostumeSelectCell.SortValue.Setting)
+			{
+				int donorGroup = value <= CostumeSelectCell.SortValue.BodySameSeriesIncompatible ? 3 : (global::Sekai.MVPlayer.CostumeFavorites.Has(viewData) ? 4 : 5);
+				return donorGroup * 100 + (int)value;
+			}
 			int group = value <= CostumeSelectCell.SortValue.BodySameSeriesIncompatible ? 0 : (global::Sekai.MVPlayer.CostumeFavorites.Has(viewData) ? 1 : 2);
 			return group * 100 + (int)value;
 		}

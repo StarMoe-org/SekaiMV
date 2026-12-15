@@ -97,6 +97,27 @@ namespace Sekai
 
 			public bool IsTryOn { get; set; }
 
+			// Cross-character hair transplant metadata (false/default for native costumes).
+			public bool IsDonorHair { get; set; }
+
+			public bool IsDonorDedicatedHead { get; set; }
+
+			public bool IsDonorEntry => IsDonorHair || IsDonorDedicatedHead;
+
+			public int DonorCharacterId { get; set; }
+
+			public UnitType DonorUnit { get; set; }
+
+			public string DonorAssetbundleName { get; set; }
+
+			public string DonorDisplayLabel { get; set; }
+
+			public int DonorLinkedHairCostume3dId { get; set; }
+
+			public int DonorOrder { get; set; }
+
+			public bool? SettingUpSortOverride { get; set; }
+
 			public bool IsEnabledCallback => !DefautCostume.IsUnset;
 
 			public global::System.Collections.Generic.List<global::Sekai.UI.CostumeSelectColorCell.ViewData> Colors { get; set; }
@@ -321,6 +342,10 @@ namespace Sekai
 
 			internal bool IsSettingCostume(int costume3DId)
 			{
+				if (SettingUpSortOverride.HasValue)
+				{
+					return SettingUpSortOverride.Value;
+				}
 				return Costumes.Any((MasterCostume3DDataModel x) => x.Id == costume3DId);
 			}
 
@@ -463,6 +488,14 @@ namespace Sekai
 			private bool IsSameGroup(MasterCostume3DDataModel costume)
 			{
 				MasterCostume3DDataModel masterCostume3DDataModel = DefautCostume;
+				if (masterCostume3DDataModel == null || costume == null)
+				{
+					return false;
+				}
+				if (IsDonorDedicatedHead && DonorLinkedHairCostume3dId > 0 && costume.Id == DonorLinkedHairCostume3dId)
+				{
+					return true;
+				}
 				if (masterCostume3DDataModel.GroupIdDigit == costume.GroupIdDigit)
 				{
 					return masterCostume3DDataModel.GroupId == costume.GroupId;
@@ -553,9 +586,8 @@ namespace Sekai
 		{
 			ViewData viewData = this.viewData;
 			viewData.UserResource = new UserResource(viewData.DefautCostume.Id, global::Sekai.Constants.ResourceType.costume_3d, 1, 1);
-			UnitType value = selectUnitType;
-			UnitType? unitType = null;
-			unitType = value;
+			UnitType value = viewData.IsDonorEntry ? viewData.DonorUnit : selectUnitType;
+			UnitType? unitType = viewData.IsDonorEntry && value == UnitType.none ? null : (UnitType?)value;
 			// ReSekai: the game destroys the cell's thumbnail and instantiates a new one every time the list brings the cell
 			// in. A flick over the list made 40-170 objects a frame that way (14-56 ms of a frame on a desktop, the list at
 			// 16-27 fps). The thumbnail's loader takes a new picture while it holds one, so the cell keeps its thumbnail and
@@ -690,7 +722,8 @@ namespace Sekai
 			{
 				LiveCostumeInfoDialog liveCostumeInfoDialog = instance.Show1ButtonDialog<LiveCostumeInfoDialog>(DialogType.LiveCostumeInfoDialog, null);
 				ViewData viewData3 = this.viewData;
-				liveCostumeInfoDialog.Setup(selectUnitType: selectUnitType, costume3D: viewData3.DefautCostume);
+				UnitType infoUnit = viewData3.IsDonorEntry ? viewData3.DonorUnit : selectUnitType;
+				liveCostumeInfoDialog.Setup(selectUnitType: infoUnit, costume3D: viewData3.DefautCostume);
 			}
 		}
 

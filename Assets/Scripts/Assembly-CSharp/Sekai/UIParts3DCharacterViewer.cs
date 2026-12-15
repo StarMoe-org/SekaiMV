@@ -13,6 +13,8 @@ namespace Sekai
 
 		private global::System.Collections.Generic.List<global::Sekai.LiveCharacterModelData> reserveModelBuildDatas;
 
+		private bool reloadPendingAfterCurrent;
+
 		public global::System.Action<global::Sekai.CharacterModelRenderStudio> OnChangeModel;
 
 		[global::UnityEngine.HideInInspector]
@@ -61,10 +63,11 @@ namespace Sekai
 			return true;
 		}
 
-		public void SetupCurrentEquipCostume(int characterId, UnitType unitType, int bodyLiveCostumeId, int hairLiveCostumeId, int accessoryLiveCostumeId)
+		public void SetupCurrentEquipCostume(int characterId, UnitType unitType, int bodyLiveCostumeId, int hairLiveCostumeId, int accessoryLiveCostumeId, global::Sekai.MVPlayer.MVHairSwapSpec hairSwap = null)
 		{
 			eventSystemGestureListener.Initialize();
 			modelBuildData = new LiveCharacterModelData(characterId, unitType, bodyLiveCostumeId, hairLiveCostumeId, accessoryLiveCostumeId, isSameHeight: true);
+			modelBuildData.HairSwap = hairSwap?.Clone();
 			if (reserveModelBuildDatas == null)
 			{
 				reserveModelBuildDatas = new global::System.Collections.Generic.List<global::Sekai.LiveCharacterModelData>();
@@ -83,7 +86,7 @@ namespace Sekai
 		protected override void OnSuccessDownload(AssetManager.BundleElement element)
 		{
 			global::System.Collections.Generic.List<global::Sekai.LiveCharacterModelData> list = reserveModelBuildDatas;
-			if (list.Count >= 1)
+			if (list != null && list.Count >= 1)
 			{
 				LiveCharacterModelData liveCharacterModelData = list[0];
 				reserveModelBuildDatas.RemoveAt(0);
@@ -93,6 +96,12 @@ namespace Sekai
 					StartDownload();
 					return;
 				}
+			}
+			if (reloadPendingAfterCurrent)
+			{
+				reloadPendingAfterCurrent = false;
+				StartDownload();
+				return;
 			}
 			bool flag = InitializeStudio();
 			status = Status.Loading;
@@ -259,33 +268,110 @@ namespace Sekai
 			}
 		}
 
-		private void CheckLoading()
+		/// <summary>SekaiMV: other hair, or the same with settings the model has to be built again for.</summary>
+		public void SetHairSwap(global::Sekai.MVPlayer.MVHairSwapSpec hairSwap, bool forceReload = false, bool playSe = true)
+		{
+			SetHairSwapAndParts(UnitType.none, hairSwap, null, null, null, forceReload, playSe);
+		}
+
+		/// <summary>SekaiMV: settings that the model on show already has; the next one is built with them.</summary>
+		public void KeepHairTweaks(global::Sekai.MVPlayer.MVHairSwapSpec hairSwap)
+		{
+			if (modelBuildData?.HairSwap != null)
+			{
+				modelBuildData.HairSwap = hairSwap.Clone();
+			}
+		}
+
+		public void SetHairSwapAndParts(
+			UnitType unitType,
+			global::Sekai.MVPlayer.MVHairSwapSpec hairSwap,
+			MasterCostume3DDataModel hairCostume,
+			MasterCostume3DDataModel bodyCostume,
+			MasterCostume3DDataModel accessoryCostume,
+			bool forceReload = false,
+			bool playSe = true)
+		{
+			if (modelBuildData == null)
+			{
+				return;
+			}
+			bool changed = forceReload;
+			global::Sekai.MVPlayer.MVHairSwapSpec worn = modelBuildData.HairSwap;
+			global::Sekai.MVPlayer.MVHairSwapSpec next = (hairSwap != null && hairSwap.IsActive) ? hairSwap.Clone() : null;
+			modelBuildData.HairSwap = next;
+			if (next == null ? worn != null : !next.SameHair(worn))
+			{
+				changed = true;
+			}
+			MasterDataManager master = global::CP.SingletonMonoBehaviour<global::Sekai.MasterDataManager>.Instance;
+			if (bodyCostume != null)
+			{
+				MasterCostume3DModel bodyModel = master.GetMasterCostume3DModel(bodyCostume.Id, unitType);
+				if (bodyModel != null && (modelBuildData.BodyCostumeModel == null || modelBuildData.BodyCostumeModel.id != bodyModel.id))
+				{
+					modelBuildData.BodyCostume = bodyCostume;
+					modelBuildData.BodyCostumeModel = bodyModel;
+					changed = true;
+				}
+			}
+			if (hairCostume != null)
+			{
+				MasterCostume3DModel hairModel = master.GetMasterCostume3DModel(hairCostume.Id, unitType);
+				if (hairModel != null && (modelBuildData.HairCostumeModel == null || modelBuildData.HairCostumeModel.id != hairModel.id))
+				{
+					modelBuildData.HairCostume = hairCostume;
+					modelBuildData.HairCostumeModel = hairModel;
+					changed = true;
+				}
+			}
+			if (accessoryCostume != null)
+			{
+				MasterCostume3DModel accModel = master.GetMasterCostume3DModel(accessoryCostume.Id, unitType);
+				if (accModel != null && (modelBuildData.AccessoryCostumeModel == null || modelBuildData.AccessoryCostumeModel.id != accModel.id))
+				{
+					modelBuildData.AccessoryCostume = accessoryCostume;
+					modelBuildData.AccessoryCostumeModel = accModel;
+					changed = true;
+				}
+			}
+			if (changed)
+			{
+				CheckLoading(playSe);
+			}
+		}
+
+		private void CheckLoading(bool playSe = true)
 		{
 			Status status = base.status;
 			if ((uint)(status + -5) >= 2u)
 			{
 				if (status == Status.Downloading || status == Status.Loading)
 				{
-					if (reserveModelBuildDatas.Contains(modelBuildData))
+					reloadPendingAfterCurrent = true;
+					if (playSe)
 					{
 						global::CP.SingletonMonoBehaviour<global::Sekai.SoundManager>.Instance.PlaySEOneShot("SE_CHANGE_COSTUME");
-						return;
 					}
-					reserveModelBuildDatas.Add(modelBuildData);
+					return;
 				}
 			}
 			else
 			{
+				reloadPendingAfterCurrent = false;
 				base.status = Status.Loading;
 				StartDownload();
 			}
-			global::CP.SingletonMonoBehaviour<global::Sekai.SoundManager>.Instance.PlaySEOneShot("SE_CHANGE_COSTUME");
+			if (playSe)
+			{
+				global::CP.SingletonMonoBehaviour<global::Sekai.SoundManager>.Instance.PlaySEOneShot("SE_CHANGE_COSTUME");
+			}
 		}
 
 		private void OnChangeModelFinished()
 		{
 			global::System.Collections.Generic.List<global::Sekai.LiveCharacterModelData> list = reserveModelBuildDatas;
-			if (list.Count >= 1)
+			if (list != null && list.Count >= 1)
 			{
 				LiveCharacterModelData liveCharacterModelData = list[0];
 				reserveModelBuildDatas.RemoveAt(0);
@@ -295,6 +381,12 @@ namespace Sekai
 					StartDownload();
 					return;
 				}
+			}
+			if (reloadPendingAfterCurrent)
+			{
+				reloadPendingAfterCurrent = false;
+				StartDownload();
+				return;
 			}
 			if (!(loadingObj == null))
 			{

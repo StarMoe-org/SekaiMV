@@ -15,6 +15,14 @@ namespace Sekai.UI
 			public int HairId;
 
 			public global::Sekai.UnitType SelectUnitType;
+
+			public bool HasAccessoryUnitOverride;
+
+			public global::Sekai.UnitType? AccessoryUnitOverride;
+
+			public bool HasHairUnitOverride;
+
+			public global::Sekai.UnitType? HairUnitOverride;
 		}
 
 		[global::UnityEngine.SerializeField]
@@ -30,18 +38,18 @@ namespace Sekai.UI
 		{
 			global::Sekai.UnitType selectUnitType = viewModel.SelectUnitType;
 			SetThumbnail(viewModel.BodyId, selectUnitType, bodyThumbnailRoot);
-			SetThumbnail(viewModel.AccessoryId, selectUnitType, accessoryThumbnailRoot);
-			SetThumbnail(viewModel.HairId, selectUnitType, hairThumbnailRoot);
+			global::Sekai.UnitType? accUnit = viewModel.HasAccessoryUnitOverride ? viewModel.AccessoryUnitOverride : (global::Sekai.UnitType?)selectUnitType;
+			global::Sekai.UnitType? hairUnit = viewModel.HasHairUnitOverride ? viewModel.HairUnitOverride : (global::Sekai.UnitType?)selectUnitType;
+			SetThumbnail(viewModel.AccessoryId, accUnit, accessoryThumbnailRoot);
+			SetThumbnail(viewModel.HairId, hairUnit, hairThumbnailRoot);
 		}
 
-		private void SetThumbnail(int id, global::Sekai.UnitType selectUnitType, global::UnityEngine.Transform root)
+		private void SetThumbnail(int id, global::Sekai.UnitType? selectUnitType, global::UnityEngine.Transform root)
 		{
 			global::Sekai.UserResource resource = new global::Sekai.UserResource(id, global::Sekai.Constants.ResourceType.costume_3d, 1, 1);
-			global::Sekai.UnitType? unitType = null;
-			unitType = selectUnitType;
 			global::Sekai.Utility.ResourceBoxUtility.CreateThumbnail(resource, root, global::Sekai.UIPartsThumbnail.Size.Manual, new global::Sekai.UserResourceFactory.ResourceSetting.Setting
 			{
-				CostumeModelUnit = unitType
+				CostumeModelUnit = selectUnitType
 			}).Stretch();
 		}
 	}

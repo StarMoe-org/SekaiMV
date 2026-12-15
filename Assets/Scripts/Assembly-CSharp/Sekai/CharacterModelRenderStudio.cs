@@ -51,6 +51,17 @@ namespace Sekai
 				yield break;
 			}
 			currentModelData = liveCharacterModelData;
+			// SekaiMV: this face may be given other hair later, while its bundle is open: that takes readable meshes.
+			global::System.Threading.Tasks.Task readable = global::Sekai.MVPlayer.MVHairSwapRequest.PrepareReadable(global::Sekai.MVPlayer.MVHairSwapRequest.FaceBundleOf(liveCharacterModelData));
+			while (!readable.IsCompleted)
+			{
+				yield return null;
+			}
+			if (liveCharacterModelData.HairSwap != null)
+			{
+				// The model on show stays until the borrowed hair is ready.
+				yield return global::Cysharp.Threading.Tasks.UniTaskExtensions.ToCoroutine(global::Sekai.MVPlayer.MVHairSwapper.PrepareAsync(new LiveCharacterModelData[1] { liveCharacterModelData }));
+			}
 			float num = modelData.Character.height;
 			float heightRate = ((num + -160f) * 0.5f + 160f) / num;
 			if (this.characterModel != null)
@@ -72,6 +83,7 @@ namespace Sekai
 				bool flag2 = immediateAssetBundle;
 				this.characterModel = global::Sekai.Live.ModelUtility.CreateCharacterModel(characterLightData: CharacterLightData, loadType: global::Sekai.Rendering.Setup3DUtility.SetupType.Setup3DType.OutGame, characterModelData: characterModelData, characterInfo: default, parent: parent2, position: global::UnityEngine.Vector3.zero, heightRate: heightRate3, immediateAssetBundle: flag2);
 			}
+			global::Sekai.MVPlayer.MVHairSwapper.ReleasePrepared();
 			this.characterModel.SetupFormation(0);
 			this.characterModel.SetupHairShadow(useHairShadow: true);
 			model = this.characterModel.gameObject;

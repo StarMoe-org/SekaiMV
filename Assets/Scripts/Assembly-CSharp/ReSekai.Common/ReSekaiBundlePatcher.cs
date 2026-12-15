@@ -34,11 +34,9 @@ namespace ReSekai
 
 		public static Stream OpenBundleStream(string storagePath)
 		{
-#if UNITY_ANDROID || UNITY_IOS || UNITY_EDITOR
-			return OpenAsStored(storagePath);
-#else
-			int runtimeTargetPlatform = GetRuntimeTargetPlatform();
-			if (runtimeTargetPlatform < 0)
+			bool readable = KeepsMeshesReadable(storagePath);
+			int runtimeTargetPlatform = ConversionPlatform;
+			if (runtimeTargetPlatform < 0 && !readable)
 			{
 				return OpenAsStored(storagePath);
 			}
@@ -47,13 +45,13 @@ namespace ReSekai
 			// The patched copy goes to a session file: the page's files keep their bytes in browser memory, outside the
 			// wasm heap (which never shrinks, and WebGL drawing breaks past 2 GB). A MemoryStream would hold the whole
 			// bundle in the managed heap for as long as the bundle is open.
-			string cachePath = GetPatchedPath(storagePath);
+			string cachePath = GetPatchedPath(storagePath, readable);
 			Stream cached = TryOpenPatched(cachePath);
 			if (cached != null) return cached;
 			byte[] plain = ReadDecrypted(storagePath);
 			try
 			{
-				byte[] patched = PatchUnityFsBundle(plain, runtimeTargetPlatform);
+				byte[] patched = PatchUnityFsBundle(plain, runtimeTargetPlatform, readable);
 				return StorePatched(cachePath, patched) ?? new MemoryStream(patched, writable: false);
 			}
 			catch (Exception ex)
@@ -63,7 +61,7 @@ namespace ReSekai
 				return new MemoryStream(plain, writable: false);
 			}
 #else
-			string cachePath = GetPatchedPath(storagePath);
+			string cachePath = GetPatchedPath(storagePath, readable);
 			Stream cached = TryOpenPatched(cachePath);
 			if (cached != null) return cached;
 
@@ -85,7 +83,7 @@ namespace ReSekai
 			}
 			try
 			{
-				byte[] patched = PatchUnityFsBundle(decrypted, runtimeTargetPlatform);
+				byte[] patched = PatchUnityFsBundle(decrypted, runtimeTargetPlatform, readable);
 				return StorePatched(cachePath, patched) ?? new MemoryStream(patched, writable: false);
 			}
 			catch (Exception ex)
@@ -95,7 +93,37 @@ namespace ReSekai
 				return new MemoryStream(decrypted, writable: false);
 			}
 #endif
+		}
+
+		/// <summary>The platform number converted copies get; below 0 where the game's bundles load as they are.</summary>
+		private static int ConversionPlatform =>
+#if UNITY_ANDROID || UNITY_IOS || UNITY_EDITOR
+			-1;
+#else
+			GetRuntimeTargetPlatform();
 #endif
+
+		// =========================================================================
+		// Meshes scripts have to read
+		// =========================================================================
+
+		/// <summary>Files registered by <see cref="KeepMeshesReadable"/>, by their path on disk.</summary>
+		private static readonly HashSet<string> readablePaths = new HashSet<string>();
+
+		/// <summary>
+		/// The game's meshes are not readable from scripts. From the next time this file is opened on, its meshes are
+		/// (Mesh.isReadable), in a converted copy on every platform; other files open as before. A bundle that is open
+		/// already keeps the meshes it has.
+		/// </summary>
+		public static void KeepMeshesReadable(string storagePath)
+		{
+			if (string.IsNullOrEmpty(storagePath)) return;
+			lock (readablePaths) readablePaths.Add(storagePath);
+		}
+
+		private static bool KeepsMeshesReadable(string storagePath)
+		{
+			lock (readablePaths) return readablePaths.Contains(storagePath);
 		}
 
 		/// <summary>
@@ -134,10 +162,11 @@ namespace ReSekai
 		/// <summary>Main thread only; the worker threads of <see cref="PrepareAsync"/> read the cached value.</summary>
 		public static string PatchedDirectory => patchedDirectory ?? (patchedDirectory = ReSekaiPaths.Patched);
 
-		private static string GetPatchedPath(string storagePath)
+		private static string GetPatchedPath(string storagePath, bool readable)
 		{
 			var info = new FileInfo(storagePath);
-			return Path.Combine(PatchedDirectory, $"{PatchedPrefix(storagePath)}_{(info.Exists ? info.Length : 0L):x}_{(info.Exists ? info.LastWriteTimeUtc.Ticks : 0L):x}_v{PatchVersion}.ab");
+			string suffix = readable ? "_r" : string.Empty;
+			return Path.Combine(PatchedDirectory, $"{PatchedPrefix(storagePath)}_{(info.Exists ? info.Length : 0L):x}_{(info.Exists ? info.LastWriteTimeUtc.Ticks : 0L):x}_v{PatchVersion}{suffix}.ab");
 		}
 
 		/// <summary>Start of the converted copy's file name: a hash of the downloaded file's path.</summary>
@@ -194,7 +223,7 @@ namespace ReSekai
 			var todo = new List<string>();
 			foreach (string path in storagePaths)
 			{
-				if (File.Exists(path) && !File.Exists(GetPatchedPath(path))) todo.Add(path);
+				if (File.Exists(path) && !File.Exists(GetPatchedPath(path, KeepsMeshesReadable(path)))) todo.Add(path);
 			}
 			if (todo.Count == 0) return;
 			int done = 0, next = -1;
@@ -208,7 +237,8 @@ namespace ReSekai
 					{
 						try
 						{
-							WritePatched(GetPatchedPath(todo[i]), PatchUnityFsBundle(ReadDecrypted(todo[i]), platform));
+							bool readable = KeepsMeshesReadable(todo[i]);
+							WritePatched(GetPatchedPath(todo[i], readable), PatchUnityFsBundle(ReadDecrypted(todo[i]), platform, readable));
 						}
 						catch (Exception ex)
 						{
@@ -241,13 +271,14 @@ namespace ReSekai
 		/// </summary>
 		public static System.Threading.Tasks.Task PrepareInBackground(string storagePath)
 		{
-#if UNITY_STANDALONE && !UNITY_EDITOR
-			int platform = GetRuntimeTargetPlatform();
-			if (platform < 0 || IsPatchFailure(storagePath) || !File.Exists(storagePath))
+#if !UNITY_WEBGL
+			int platform = ConversionPlatform;
+			bool readable = KeepsMeshesReadable(storagePath);
+			if ((platform < 0 && !readable) || IsPatchFailure(storagePath) || !File.Exists(storagePath))
 			{
 				return System.Threading.Tasks.Task.CompletedTask;
 			}
-			string cachePath = GetPatchedPath(storagePath);
+			string cachePath = GetPatchedPath(storagePath, readable);
 			if (File.Exists(cachePath))
 			{
 				return System.Threading.Tasks.Task.CompletedTask;
@@ -262,7 +293,7 @@ namespace ReSekai
 				{
 					try
 					{
-						WritePatched(cachePath, PatchUnityFsBundle(ReadDecrypted(storagePath), platform));
+						WritePatched(cachePath, PatchUnityFsBundle(ReadDecrypted(storagePath), platform, readable));
 					}
 					catch (Exception ex)
 					{
@@ -386,7 +417,7 @@ namespace ReSekai
 			public string Path;
 		}
 
-		public static byte[] PatchUnityFsBundle(byte[] src, int targetPlatform)
+		public static byte[] PatchUnityFsBundle(byte[] src, int targetPlatform, bool readableMeshes = false)
 		{
 			int pos = 0;
 			string sig = ReadCString(src, ref pos);
@@ -415,6 +446,11 @@ namespace ReSekai
 				return src;
 			}
 
+			if (fmtVer >= 7u)
+			{
+				headerEnd = (headerEnd + 15) & ~15;
+			}
+
 			int binfoOffset;
 			int dataStart;
 			if (blocksInfoAtEnd)
@@ -424,13 +460,8 @@ namespace ReSekai
 			}
 			else
 			{
-				int p = headerEnd;
-				if (fmtVer >= 7u)
-				{
-					p = (p + 15) & ~15;
-				}
-				binfoOffset = p;
-				dataStart = p + (int)compInfoSize;
+				binfoOffset = headerEnd;
+				dataStart = headerEnd + (int)compInfoSize;
 			}
 
 			if (needPaddingAtStart)
@@ -546,27 +577,31 @@ namespace ReSekai
 				byte[] probeBuf = new byte[(int)probeLen];
 				CopyFromBlocks(blocks, blkStarts, pFirst, pLast, node.Offset, probeBuf, 0, probeBuf.Length);
 
-				// Quick check: does this SerializedFile contain shaders or textures?
+				// Quick check: does this SerializedFile contain shaders, textures or meshes that need a change?
 #if UNITY_WEBGL
-				// Meshes whose vertices sit in the .resS (see InlineMeshVertices).
+				// Meshes whose vertices sit in the .resS (see PatchMeshObject).
 				bool needsObjectPatch = SerializedFileContainsClassId(probeBuf, 43);
 #else
-				bool needsObjectPatch = SerializedFileContainsClassId(probeBuf, 48);
+				bool needsObjectPatch = (targetPlatform >= 0 && SerializedFileContainsClassId(probeBuf, 48))
+					|| (readableMeshes && SerializedFileContainsClassId(probeBuf, 43));
 #endif
 #if RESEKAI_CONVERT_TEXTURES
-				needsObjectPatch |= SerializedFileContainsClassId(probeBuf, 28) || SerializedFileContainsClassId(probeBuf, 89) || SerializedFileContainsClassId(probeBuf, 187);
+				if (targetPlatform >= 0)
+				{
+					needsObjectPatch |= SerializedFileContainsClassId(probeBuf, 28) || SerializedFileContainsClassId(probeBuf, 89) || SerializedFileContainsClassId(probeBuf, 187);
+				}
 #endif
 
 				if (needsObjectPatch)
 				{
-					// Full CAB decompression & Shader GLES3x -> OpenGLCore + targetPlatform patch
+					// The whole CAB decompressed, its objects changed one by one
 					if (FindOverlappingBlocks(blocks, blkStarts, node.Offset, node.Offset + node.Size, out int cFirst, out int cLast)
 						&& EnsureBlocksDecompressedOrRepack(src, blocks, cFirst, cLast, pFirst, pLast, out var unpacked))
 					{
 						byte[] cab = new byte[(int)node.Size];
 						CopyFromBlocks(blocks, blkStarts, cFirst, cLast, node.Offset, cab, 0, cab.Length);
 
-						byte[] newCab = PatchSerializedFileObjects(cab, targetPlatform, path => ReadNode(src, blocks, nodes, path), out bool cabChanged, out var newNodes);
+						byte[] newCab = PatchSerializedFileObjects(cab, targetPlatform, readableMeshes, path => ReadNode(src, blocks, nodes, path), out bool cabChanged, out var newNodes);
 						if (cabChanged && newCab != null)
 						{
 							ReplaceNodeBytesInBlocks(blocks, blkStarts, nodes, ni, cFirst, cLast, newCab);
@@ -582,7 +617,7 @@ namespace ReSekai
 				}
 
 				// Fast path (no shaders or shader patch unnecessary): only patch 4-byte targetPlatform in header block
-				if (TryPatchSerializedFileHeader(probeBuf, targetPlatform, out int patchOffset, out byte[] patchBytes))
+				if (targetPlatform >= 0 && TryPatchSerializedFileHeader(probeBuf, targetPlatform, out int patchOffset, out byte[] patchBytes))
 				{
 					WriteToBlocks(blocks, blkStarts, pFirst, pLast, node.Offset + patchOffset, patchBytes, 0, 4);
 					anyPatched = true;
@@ -771,7 +806,7 @@ namespace ReSekai
 			ReplaceNodeBytesInBlocks(blocks, starts, nodes, index, first, last, bytes);
 		}
 
-		private static byte[] PatchSerializedFileObjects(byte[] cab, int targetPlatform, Func<string, byte[]> readNode, out bool changed, out Dictionary<string, byte[]> newNodes)
+		private static byte[] PatchSerializedFileObjects(byte[] cab, int targetPlatform, bool readableMeshes, Func<string, byte[]> readNode, out bool changed, out Dictionary<string, byte[]> newNodes)
 		{
 			changed = false;
 			newNodes = new Dictionary<string, byte[]>();
@@ -865,17 +900,15 @@ namespace ReSekai
 			var untouchedTextures = new List<int>();
 #endif
 
-			// Patch every Shader (48) and Texture2D / Cubemap / Texture2DArray (28 / 89 / 187) object
+			// Patch every Shader (48), Mesh (43) and Texture2D / Cubemap / Texture2DArray (28 / 89 / 187) object
 			var objData = new byte[objCount][];
 			bool anyShaderPatched = false;
-#if UNITY_WEBGL
-			var meshStreams = new Dictionary<string, byte[]>();
-#endif
+			Dictionary<string, byte[]> meshStreams = null;
 			for (int oi = 0; oi < objCount; oi++)
 			{
 				int srcOff = (int)((long)dataOffset + objects[oi].ByteStart);
 				int srcLen = (int)objects[oi].ByteSize;
-				if (objects[oi].ClassId == 48)
+				if (targetPlatform >= 0 && objects[oi].ClassId == 48)
 				{
 					byte[] patchedShader = PatchShaderObjectForOpenGLCore(cab, srcOff, srcLen, shaderTree, out bool sPatched);
 					if (sPatched)
@@ -888,18 +921,18 @@ namespace ReSekai
 				byte[] copy = new byte[srcLen];
 				Buffer.BlockCopy(cab, srcOff, copy, 0, srcLen);
 #if UNITY_WEBGL
-				if (objects[oi].ClassId == 43)
-				{
-					byte[] inlined = InlineMeshVertices(copy, typeTrees[objects[oi].TypeIndex], readNode, meshStreams);
-					if (inlined != null)
-					{
-						copy = inlined;
-						anyShaderPatched = true;
-					}
-				}
+				const bool patchMeshes = true;
+#else
+				bool patchMeshes = readableMeshes;
 #endif
+				if (patchMeshes && objects[oi].ClassId == 43)
+				{
+					if (meshStreams == null) meshStreams = new Dictionary<string, byte[]>();
+					copy = PatchMeshObject(copy, typeTrees[objects[oi].TypeIndex], readNode, meshStreams, readableMeshes, out bool meshChanged);
+					anyShaderPatched |= meshChanged;
+				}
 #if RESEKAI_CONVERT_TEXTURES
-				if (IsTextureClass(objects[oi].ClassId))
+				if (targetPlatform >= 0 && IsTextureClass(objects[oi].ClassId))
 				{
 					byte[] converted = textures.Convert(copy, typeTrees[objects[oi].TypeIndex]);
 					if (converted != null)
@@ -916,7 +949,7 @@ namespace ReSekai
 				objData[oi] = copy;
 			}
 #if RESEKAI_CONVERT_TEXTURES
-			if (textures.Streams.Count > 0)
+			if (targetPlatform >= 0 && textures.Streams.Count > 0)
 			{
 				foreach (int oi in untouchedTextures)
 				{
@@ -930,10 +963,10 @@ namespace ReSekai
 #endif
 
 #if UNITY_WEBGL
-			// No streamed mesh: the caller patches the platform in the header only.
+			// No mesh changed: the caller patches the platform in the header only.
 			if (!anyShaderPatched) return cab;
 #endif
-			bool tpNeedsPatch = curPlatform != targetPlatform && curPlatform >= -2 && curPlatform <= 64;
+			bool tpNeedsPatch = targetPlatform >= 0 && curPlatform != targetPlatform && curPlatform >= -2 && curPlatform <= 64;
 			if (!anyShaderPatched && !tpNeedsPatch)
 			{
 				return cab;
@@ -988,37 +1021,64 @@ namespace ReSekai
 			}
 		}
 
-#if UNITY_WEBGL
 		/// <summary>
-		/// ReSekai web: an Android bundle keeps the vertices of big static meshes in its .resS (Mesh.m_StreamData). The
-		/// WebGL player never uploads those: it draws the mesh with whatever vertex buffer the previous draw left bound
-		/// (spikes and wedges across the screen, walls in one flat colour). This moves the vertices back into
-		/// m_VertexData, where a WebGL build keeps them. Null when the mesh has nothing streamed or looks unexpected.
+		/// An Android bundle keeps the vertices of big static meshes in its .resS (Mesh.m_StreamData). The WebGL player
+		/// never uploads those: it draws the mesh with whatever vertex buffer the previous draw left bound (spikes and
+		/// wedges across the screen, walls in one flat colour). This moves the vertices back into m_VertexData, where a
+		/// WebGL build keeps them and a readable mesh needs them. With <paramref name="readable"/> the mesh also keeps its
+		/// data for scripts (Mesh.isReadable). Returns the object as it was when the layout looks unexpected.
 		/// </summary>
-		private static byte[] InlineMeshVertices(byte[] obj, TtNode[] tree, Func<string, byte[]> readNode, Dictionary<string, byte[]> streams)
+		private static byte[] PatchMeshObject(
+			byte[] obj,
+			TtNode[] tree,
+			Func<string, byte[]> readNode,
+			Dictionary<string, byte[]> streams,
+			bool readable,
+			out bool changed)
 		{
+			changed = false;
 			var at = new MeshFields();
 			try
 			{
 				// The walk must end exactly at the end of the object, or the layout was misread.
 				int pos = 0;
 				WalkMesh(tree, 0, obj, ref pos, at);
-				if (pos != obj.Length) return null;
+				if (pos != obj.Length) return obj;
 			}
 			catch (Exception)
 			{
-				return null;
+				return obj;
 			}
-			if (at.DataLength < 0 || at.StreamOffset < 0 || !at.DataAligned || at.DataEnd > at.StreamOffset) return null;
+
+			if (readable)
+			{
+				if (at.IsReadableOffset >= 0 && obj[at.IsReadableOffset] == 0)
+				{
+					obj[at.IsReadableOffset] = 1;
+					changed = true;
+				}
+				if (at.KeepVerticesOffset >= 0 && obj[at.KeepVerticesOffset] == 0)
+				{
+					obj[at.KeepVerticesOffset] = 1;
+					changed = true;
+				}
+				if (at.KeepIndicesOffset >= 0 && obj[at.KeepIndicesOffset] == 0)
+				{
+					obj[at.KeepIndicesOffset] = 1;
+					changed = true;
+				}
+			}
+
+			if (at.DataLength < 0 || at.StreamOffset < 0 || !at.DataAligned || at.DataEnd > at.StreamOffset) return obj;
 			uint size = BitConverter.ToUInt32(obj, at.StreamSize);
-			if (size == 0u || BitConverter.ToInt32(obj, at.DataLength) != 0) return null;
+			if (size == 0u || BitConverter.ToInt32(obj, at.DataLength) != 0) return obj;
 			string node = at.StreamPath.Substring(at.StreamPath.LastIndexOf('/') + 1);
 			if (!streams.TryGetValue(node, out byte[] source))
 			{
 				streams[node] = source = readNode(node);
 			}
 			long offset = at.StreamOffsetBytes == 8 ? BitConverter.ToInt64(obj, at.StreamOffset) : BitConverter.ToUInt32(obj, at.StreamOffset);
-			if (source == null || offset < 0L || offset + size > source.Length) return null;
+			if (source == null || offset < 0L || offset + size > source.Length) return obj;
 
 			using (var ms = new MemoryStream(obj.Length + (int)size + 8))
 			{
@@ -1029,12 +1089,16 @@ namespace ReSekai
 				ms.Write(obj, at.DataEnd, at.StreamOffset - at.DataEnd);
 				ms.Write(new byte[at.StreamOffsetBytes + 4 + 4], 0, at.StreamOffsetBytes + 4 + 4); // offset 0, size 0, path ""
 				ms.Write(obj, at.StreamEnd, obj.Length - at.StreamEnd);
+				changed = true;
 				return ms.ToArray();
 			}
 		}
 
 		private sealed class MeshFields
 		{
+			public int IsReadableOffset = -1;
+			public int KeepVerticesOffset = -1;
+			public int KeepIndicesOffset = -1;
 			public int DataLength = -1;   // m_VertexData.m_DataSize: int32 length, then the bytes
 			public int DataEnd = -1;
 			public bool DataAligned;
@@ -1091,6 +1155,12 @@ namespace ReSekai
 			}
 			if (node.Children.Count == 0)
 			{
+				if (node.Level == 1 && node.ByteSize == 1)
+				{
+					if (node.Name == "m_IsReadable") at.IsReadableOffset = pos;
+					else if (node.Name == "m_KeepVertices") at.KeepVerticesOffset = pos;
+					else if (node.Name == "m_KeepIndices") at.KeepIndicesOffset = pos;
+				}
 				pos += Math.Max(0, node.ByteSize);
 			}
 			else
@@ -1099,7 +1169,6 @@ namespace ReSekai
 			}
 			if (aligned) pos = (pos + 3) & ~3;
 		}
-#endif
 
 		private static TtNode[] ParseTypeTree(byte[] buf, int nodesStart, int nodeCnt, int strStart, int strBytes)
 		{

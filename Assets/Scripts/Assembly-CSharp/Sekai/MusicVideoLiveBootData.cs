@@ -129,7 +129,13 @@ namespace Sekai
 					}
 					else
 					{
-						list2.Add(new LiveCharacterModelData(unitType: mVOnlyDeckCacheData.GetMVOnlyDeckFixCostumeUnitType(global::CP.SingletonMonoBehaviour<global::Sekai.MasterDataManager>.Instance.GetMasterGameCharacter(mVOnlyDeckCharacterLocalData.characterId), global::CP.SingletonMonoBehaviour<global::Sekai.MasterDataManager>.Instance.GetMasterCard(mVOnlyDeckCharacterLocalData.cardId)), hairCostume3DId: mVOnlyDeckCostumeLocalData.hairCostume3dId, bodyCostume3DId: mVOnlyDeckCostumeLocalData.bodyCostume3dId, accessoryCostume3DId: mVOnlyDeckCostumeLocalData.headCostume3dId, characterId: mVOnlyDeckCharacterLocalData.characterId, isSameHeight: false, cardId: mVOnlyDeckCharacterLocalData.cardId));
+						LiveCharacterModelData slotModelData = new LiveCharacterModelData(unitType: mVOnlyDeckCacheData.GetMVOnlyDeckFixCostumeUnitType(global::CP.SingletonMonoBehaviour<global::Sekai.MasterDataManager>.Instance.GetMasterGameCharacter(mVOnlyDeckCharacterLocalData.characterId), global::CP.SingletonMonoBehaviour<global::Sekai.MasterDataManager>.Instance.GetMasterCard(mVOnlyDeckCharacterLocalData.cardId)), hairCostume3DId: mVOnlyDeckCostumeLocalData.hairCostume3dId, bodyCostume3DId: mVOnlyDeckCostumeLocalData.bodyCostume3dId, accessoryCostume3DId: mVOnlyDeckCostumeLocalData.headCostume3dId, characterId: mVOnlyDeckCharacterLocalData.characterId, isSameHeight: false, cardId: mVOnlyDeckCharacterLocalData.cardId);
+						global::Sekai.MVPlayer.MVHairSwapSpec hairSwap = global::Sekai.MVPlayer.MVHairSwapStore.GetSlot(num + -4);
+						if (hairSwap != null && hairSwap.IsActive)
+						{
+							slotModelData.HairSwap = hairSwap.Clone();
+						}
+						list2.Add(slotModelData);
 						liveModelData = new LiveModelData(list2.ToArray());
 					}
 					LiveModelData = liveModelData;

@@ -103,8 +103,14 @@ details 时：`vocals [{id, name}]` 是演唱版本（セカイ版、原曲版�
 从列表页播放或退出 MV，调用后立刻返回，用 status 查看进度。
 - `vocal`：演唱版本编号，不给就用列表页上选着的（换歌时为游戏的默认版本）。
 - `version`：`sekai` 或 `original`，只对有两套成员的 MV 有效（游戏的「楽曲の初期設定」）。换版本会把位置重置成那一版的原版成员。
-- `original_members`：true 时用 MV 自带的角色和服装，不用位置上的。
+- `original_members`：true 时用 MV 自带的角色和服装，不用位置上的。给了 `members` 又没给它时，用 members 里的角色。
 - `members`：按位置顺序给每个位置的角色，个数要等于位置数，例如 `[{"character":1},{"character":21,"unit":"light_sound"},{"character":22}]`。character 是角色编号（1 一歌 … 21 初音未来 … 26 KAITO）；初音未来可以给 unit（piapro、light_sound、idol、street、theme_park、school_refusal），其余角色不用给（和游戏的 MV 编队一样，只有初音未来跟着卡的团体换模型）。服装用这个角色当前的服装，换服装只能在界面里做。
+- 借用其他角色的发型（可选，写在 members 的每一项里；不给就是自己的发型），例如 `{"character":1,"hair_character":5}`：
+  - `hair_character`：来源角色编号。
+  - `hair_costume_id`：发型的 costume3d 编号，不给就用默认发型。来源是虚拟歌手时可以再给 `hair_unit`（团体）。
+  - `hair_head_id`：这个发型专用头饰的 costume3d 编号。
+  - `match_color`（默认 true）：染成本人的发色。`strip_acc`（默认 true）：去掉发型自带的发饰。`auto_fit`（默认 true）：贴合头型。
+  - `forehead_mode`：额头上的刘海阴影，rebake 换成新刘海的（默认）、clean 不要阴影、raw 保持原样。
 
 ### playback `{action, time?, value?}`
 action 可选：

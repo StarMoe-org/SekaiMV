@@ -32,6 +32,8 @@ namespace Sekai.MVPlayer
 
 		public static int CostumeSlot { get; private set; }
 
+		public static CostumePartType CostumeStartPart { get; private set; } = CostumePartType.body;
+
 		private static MasterDataManager M => CP.SingletonMonoBehaviour<MasterDataManager>.Instance;
 
 		private static UserDataManager Users => CP.SingletonMonoBehaviour<UserDataManager>.Instance;
@@ -46,11 +48,12 @@ namespace Sekai.MVPlayer
 			CP.SingletonMonoBehaviour<SceneManager>.Instance.RequestScene(SceneManager.Scene.OutGame);
 		}
 
-		public static void RequestCostume(int slot)
+		public static void RequestCostume(int slot, CostumePartType startPart = CostumePartType.body)
 		{
 			ReturnToNative = false;
 			Pending = Kind.Costume;
 			CostumeSlot = slot;
+			CostumeStartPart = startPart;
 			CP.SingletonMonoBehaviour<SceneManager>.Instance.RequestScene(SceneManager.Scene.OutGame);
 		}
 
@@ -271,7 +274,7 @@ namespace Sekai.MVPlayer
 			{
 				CharacterId = character.id,
 				UnitType = deck.GetMVOnlyDeckFixCostumeUnitType(character, card),
-				CostumePartType = CostumePartType.body,
+				CostumePartType = CostumeStartPart,
 				IsMVOnlyDeckEdit = true,
 				MVOnlyDeckMemberIndex = slot
 			};

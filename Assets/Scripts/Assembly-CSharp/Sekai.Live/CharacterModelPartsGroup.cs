@@ -10,6 +10,9 @@ namespace Sekai.Live
 
 		public CharacterModelParts Accessory { get; set; }
 
+		/// <summary>SekaiMV: another character's hair to wear; null for the own.</summary>
+		public global::Sekai.MVPlayer.MVHairSwapRequest HairSwap { get; set; }
+
 		public global::System.Collections.Generic.List<string> AssetBundleNames { get; set; }
 	}
 }
