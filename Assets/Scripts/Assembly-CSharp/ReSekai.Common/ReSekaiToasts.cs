@@ -182,17 +182,21 @@ namespace ReSekai
 				float alpha = Mathf.Clamp01((now - item.Since) / FadeIn) * Mathf.Clamp01((until - now) / FadeOut);
 				Color saved = GUI.color;
 				GUI.color = new Color(saved.r, saved.g, saved.b, saved.a * alpha);
-				Color tint = TintOf(item.Kind);
-				float radius = Mathf.Min(23f, h / 2f);
-				G.Shadow(r, 0.5f);
-				G.Round(r, radius, G.Raised);
-				G.RoundOutline(r, radius, 1f, item.Kind == ReSekaiToastKind.Info ? G.HairlineStrong : G.Alpha(tint, 0.55f));
-				Rect icon = new Rect(r.x + 14f, r.y, 22f, h);
-				if (item.Kind == ReSekaiToastKind.Info) G.Dot(icon.center.x, r.center.y, 4f, tint);
-				else ReSekaiIcons.Draw(icon, item.Kind == ReSekaiToastKind.Success ? ReSekaiIcon.Check : ReSekaiIcon.Warning, tint, 18f);
-				Rect text = new Rect(r.x + 44f, r.y + (h - textH) / 2f, textW + 4f, textH);
-				if (textH <= lineH + 1f) G.Text(text, item.Text, TextSize, G.TextColor);
-				else G.Paragraph(text, item.Text, TextSize, G.TextColor);
+				// A message is slate with white text wherever it shows: over a page as over the stage picture.
+				using (G.Slate())
+				{
+					Color tint = TintOf(item.Kind);
+					float radius = Mathf.Min(23f, h / 2f);
+					G.Drop(r, radius, 3f, new Color(0f, 0f, 0f, 0.18f));
+					G.Round(r, radius, new Color(G.SlateDeep.r, G.SlateDeep.g, G.SlateDeep.b, 0.97f));
+					G.RoundOutline(r, radius, 1.5f, item.Kind == ReSekaiToastKind.Info || item.Kind == ReSekaiToastKind.Success ? G.OverlayEdge : G.Alpha(tint, 0.8f));
+					Rect icon = new Rect(r.x + 14f, r.y, 22f, h);
+					if (item.Kind == ReSekaiToastKind.Info) G.Dot(icon.center.x, r.center.y, 4f, tint);
+					else ReSekaiIcons.Draw(icon, item.Kind == ReSekaiToastKind.Success ? ReSekaiIcon.Check : ReSekaiIcon.Warning, tint, 18f);
+					Rect text = new Rect(r.x + 44f, r.y + (h - textH) / 2f, textW + 4f, textH);
+					if (textH <= lineH + 1f) G.Text(text, item.Text, TextSize, G.TextColor);
+					else G.Paragraph(text, item.Text, TextSize, G.TextColor);
+				}
 				GUI.color = saved;
 			}
 			if (dismissed != null) items.Remove(dismissed);
@@ -207,7 +211,7 @@ namespace ReSekai
 			{
 				case ReSekaiToastKind.Error: return G.CutColor;
 				case ReSekaiToastKind.Warn: return G.WarnColor;
-				default: return G.AccentColor;
+				default: return G.OnSlate ? Color.Lerp(G.AccentColor, Color.white, 0.35f) : G.AccentColor;
 			}
 		}
 	}

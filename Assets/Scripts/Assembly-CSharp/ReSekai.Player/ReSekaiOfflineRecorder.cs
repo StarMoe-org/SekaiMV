@@ -217,13 +217,17 @@ namespace ReSekai
 				if (ReSekaiRenderQuality.HdrLabels.Length < 4) return "杜比视界视频只能在 macOS 上输出";
 				return ReSekaiFfmpegSink.FindHdrEncoder() != null ? null : "这个程序里没有杜比视界编码组件（resekai-hdrenc）";
 			}
+			string argsProblem = ReSekaiEncoderArgs.Problem(q.encoderArgs);
+			if (argsProblem != null) return argsProblem;
 			if (q.hdr > 0) return ReSekaiRenderQuality.CanUseH265 ? null : "这个 ffmpeg 没有 libx265，不能输出 HDR 视频";
 			if (q.codec == 1 && !ReSekaiRenderQuality.CanUseH265) return "这个 ffmpeg 没有 libx265，不能输出 H.265";
 			if (q.codec == 2)
 			{
 				bool? gpu = ReSekaiRenderQuality.CanUseGpuEncoder;
-				if (gpu == null) return "正在检测显卡编码器，稍等一两秒";
-				if (gpu == false) return "这台电脑不能用显卡编码（需要 NVIDIA 显卡和带 hevc_nvenc 的 ffmpeg）";
+				bool apple = ReSekaiRenderQuality.AppleEncoder;
+				if (gpu == null) return apple ? "正在检测硬件编码器，稍等一两秒" : "正在检测显卡编码器，稍等一两秒";
+				if (gpu == false) return apple ? "这台 Mac 不能用硬件编码（需要带 hevc_videotoolbox 的 ffmpeg）" : "这台电脑不能用显卡编码（需要 NVIDIA 显卡和带 hevc_nvenc 的 ffmpeg）";
+				if (apple && q.chroma444) return "Mac 的硬件编码不支持 4:4:4，请关掉「4:4:4 全色度」或改用 H.265";
 			}
 #endif
 			return null;

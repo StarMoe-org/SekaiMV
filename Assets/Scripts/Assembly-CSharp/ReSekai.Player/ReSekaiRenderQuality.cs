@@ -17,7 +17,16 @@ namespace ReSekai
 		public float superSample = 1f;
 		/// <summary>The game's own SMAA pass.</summary>
 		public bool smaa;
-		/// <summary>1 = off, 2, 4, 8.</summary>
+		/// <summary>
+		/// Temporal anti-aliasing (experimental, SekaiMV): the render pipeline's own TAA on the stage camera instead of SMAA
+		/// and MSAA (it needs a target without MSAA). The game's character shaders write no motion vectors, so only the
+		/// camera's movement is known to it.
+		/// </summary>
+		public bool taa;
+		/// <summary>
+		/// No longer used: MSAA was taken out on 12-15 (user, after comparing pictures: 「我觉得可以直接删掉msaa了 没啥区别」; 4x
+		/// cost 8 ms a frame on a 5K window and SMAA alone looked the same). Kept so saved settings still load; always 1.
+		/// </summary>
 		public int msaa = 1;
 		/// <summary>0 = off (the game), else 2 - 16.</summary>
 		public int aniso;
@@ -39,7 +48,7 @@ namespace ReSekai
 		public bool hdrDisplay;
 
 		// Only used when rendering.
-		/// <summary>0 H.264, 1 H.265, 2 H.265 on the NVIDIA encoder chip.</summary>
+		/// <summary>0 H.264, 1 H.265, 2 H.265 on the encoder chip (NVIDIA; on macOS the Mac's own).</summary>
 		public int codec;
 		public int crf = 18;
 		public bool tenBit;
@@ -47,6 +56,8 @@ namespace ReSekai
 		/// <summary>Index into <see cref="ReSekaiRenderQuality.EncoderPresets"/>.</summary>
 		public int encoderPreset;
 		public bool png16;
+		/// <summary>The player's own encoder options (<see cref="ReSekaiEncoderArgs"/>).</summary>
+		public string encoderArgs = string.Empty;
 		/// <summary>
 		/// MP4 only. 0 SDR; 1 HDR10 (PQ); 2 HLG; 3 Dolby Vision 8.4 (HLG with Dolby's metadata, macOS only). The game's
 		/// picture is SDR: the HDR ones are that picture with its highlights expanded (capture.shader, pass 3).
@@ -70,6 +81,7 @@ namespace ReSekai
 		{
 			superSample = other.superSample;
 			smaa = other.smaa;
+			taa = other.taa;
 			msaa = other.msaa;
 			aniso = other.aniso;
 			lodBias = other.lodBias;
@@ -83,8 +95,8 @@ namespace ReSekai
 		{
 			var parts = new System.Collections.Generic.List<string>();
 			if (superSample > 1.01f) parts.Add($"超采样 {superSample:0.#}×");
-			if (smaa) parts.Add("SMAA");
-			if (msaa > 1) parts.Add($"MSAA {msaa}×");
+			if (taa) parts.Add("TAA");
+			else if (smaa) parts.Add("SMAA");
 			if (aniso > 0) parts.Add($"各向异性 {aniso}×");
 			if (Mathf.Abs(lodBias - GameLodBias) > 0.01f) parts.Add($"模型细节 {lodBias:0.#}");
 			if (Mathf.Abs(bloom - 1f) > 0.01f) parts.Add($"泛光 {bloom:0.##}×");
@@ -92,6 +104,7 @@ namespace ReSekai
 			if (hdr > 0) parts.Add($"{ReSekaiRenderQuality.HdrNames[Mathf.Clamp(hdr, 0, 3)]} {ReSekaiRenderQuality.HdrPeakOf(this)} 尼特");
 			if ((hdr > 0 || hdrDisplay) && Mathf.Abs(hdrBloom - 1f) > 0.01f) parts.Add($"HDR 泛光 {hdrBloom:0.##}×");
 			if (frameRate > 0) parts.Add($"{frameRate} 帧");
+			if (!string.IsNullOrEmpty(encoderArgs)) parts.Add("附加编码参数");
 			parts.Add("大屏 " + ReSekaiRenderQuality.MonitorLabels[Mathf.Clamp(monitor, 0, 3)]);
 			return string.Join("，", parts);
 		}
@@ -102,7 +115,14 @@ namespace ReSekai
 		public static readonly string[] PresetLabels = { "原版", "高", "最佳", "极限" };
 		public static string[] MonitorLabels => ReSekaiPlayerApp.MonitorLabels;
 		public static readonly string[] EncoderPresets = { "fast", "medium", "slow", "veryslow" };
-		/// <summary>The NVIDIA encoder's presets for the same four steps.</summary>
+		/// <summary>The encoder chip is Apple's (hevc_videotoolbox), not NVIDIA's (hevc_nvenc).</summary>
+#if UNITY_STANDALONE_OSX
+		public static readonly bool AppleEncoder = true;
+#else
+		public static readonly bool AppleEncoder = false;
+#endif
+		public static string GpuEncoderName => AppleEncoder ? "hevc_videotoolbox" : "hevc_nvenc";
+		/// <summary>The NVIDIA encoder's presets for the same four steps. Apple's has none.</summary>
 		public static readonly string[] GpuEncoderPresets = { "p4", "p5", "p6", "p7" };
 		public static readonly float[] SuperSampleSteps = { 1f, 1.5f, 2f, 3f, 4f };
 
@@ -133,6 +153,8 @@ namespace ReSekai
 				try
 				{
 					var loaded = JsonUtility.FromJson<ReSekaiQualityProfile>(json);
+					// Saved before MSAA was taken out: read as off, so the profile still matches its preset.
+					if (loaded != null) loaded.msaa = 1;
 					if (loaded != null) return loaded;
 				}
 				catch (ArgumentException) { }
@@ -202,11 +224,8 @@ namespace ReSekai
 		/// </summary>
 		public static int EffectiveMsaa(ReSekaiQualityProfile q, int width, int height)
 		{
-			int msaa = q.msaa >= 8 ? 8 : q.msaa >= 4 ? 4 : q.msaa >= 2 ? 2 : 1;
-			msaa = Mathf.Min(msaa, MaxMsaa);
-			double pixels = Math.Max(1.0, (double)width * height);
-			while (msaa > 1 && pixels * BytesPerPixel(msaa) > BudgetFor(q)) msaa /= 2;
-			return msaa;
+			// MSAA is gone (see ReSekaiQualityProfile.msaa): every target renders without it.
+			return 1;
 		}
 
 		/// <summary>
@@ -364,10 +383,14 @@ namespace ReSekai
 		}
 
 		private static volatile int gpuEncoderState; // 0 not asked, 1 checking, 2 yes, 3 no
+		private static volatile bool gpuEncoderNeedsBitrate;
+
+		/// <summary>Apple's encoder has a constant quality on Apple's own chips only; Intel Macs want a bitrate.</summary>
+		public static bool GpuEncoderNeedsBitrate => gpuEncoderNeedsBitrate;
 
 		/// <summary>
-		/// Whether ffmpeg can encode 10-bit H.265 on this machine's NVIDIA card; null while that is being checked.
-		/// ffmpeg lists hevc_nvenc whatever the hardware, so the first call starts a one-frame test encode in the
+		/// Whether ffmpeg can encode 10-bit H.265 on this machine's encoder chip; null while that is being checked.
+		/// ffmpeg lists the encoder whatever the hardware, so the first call starts a one-frame test encode in the
 		/// background.
 		/// </summary>
 		public static bool? CanUseGpuEncoder
@@ -379,14 +402,22 @@ namespace ReSekai
 				{
 					gpuEncoderState = 1;
 					string exe = ReSekaiFfmpegSink.FindExecutable();
-					if (exe == null || !ReSekaiFfmpegSink.HasEncoder("hevc_nvenc"))
+					if (exe == null || !ReSekaiFfmpegSink.HasEncoder(GpuEncoderName))
 					{
 						gpuEncoderState = 3;
 					}
 					else
 					{
 						var thread = new System.Threading.Thread(() =>
-							gpuEncoderState = ReSekaiFfmpegSink.TestEncode(exe, ReSekaiFfmpegSink.GpuEncoderTestArgs) ? 2 : 3)
+						{
+							bool works = ReSekaiFfmpegSink.TestEncode(exe, ReSekaiFfmpegSink.GpuEncoderTestArgs(AppleEncoder ? "-q:v 60" : string.Empty));
+							if (!works && AppleEncoder)
+							{
+								works = ReSekaiFfmpegSink.TestEncode(exe, ReSekaiFfmpegSink.GpuEncoderTestArgs("-b:v 20M"));
+								gpuEncoderNeedsBitrate = works;
+							}
+							gpuEncoderState = works ? 2 : 3;
+						})
 						{ IsBackground = true, Name = "ReSekaiGpuEncoderTest" };
 						thread.Start();
 					}
@@ -430,8 +461,9 @@ namespace ReSekai
 				QualitySettings.anisotropicFiltering = savedAniso;
 			}
 			QualitySettings.lodBias = Mathf.Clamp(q.lodBias, 0.1f, 16f);
-			int msaa = Mathf.Min(q.msaa >= 8 ? 8 : q.msaa >= 4 ? 4 : q.msaa >= 2 ? 2 : 1, MaxMsaa);
-			if (asset != null) asset.msaaSampleCount = msaa > 1 ? msaa : savedMsaa;
+			// MSAA is gone (see ReSekaiQualityProfile.msaa): the pipeline asset keeps the game's own sample count, 1 with TAA.
+			int msaa = 1;
+			if (asset != null) asset.msaaSampleCount = q.taa ? 1 : savedMsaa;
 			return msaa;
 		}
 

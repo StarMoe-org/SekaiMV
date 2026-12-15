@@ -79,7 +79,7 @@ namespace ReSekai
 					GUILayout.Space(8f);
 					G.Fill(Take(1f, 16f), G.Hairline);
 				}
-				G.Text(Take(24f, 12f), title, 15, G.TextColor, true);
+				G.Title(Take(24f, 12f), title, 15);
 			}
 
 			public void EndCard()
@@ -146,7 +146,7 @@ namespace ReSekai
 				if (clicked) on = !on;
 				if (Event.current.type != EventType.Repaint) return on;
 				bool focused = G.LastControlFocused;
-				G.Round(r, 14f, down ? G.Hex(0x151922) : hover ? G.Hex(0x1D222D) : G.Raised);
+				G.Round(r, 14f, down ? G.SelectedColor : hover ? Color.Lerp(G.Raised, G.SelectedColor, 0.5f) : G.Raised);
 				float textW = r.width - 14f - 68f;
 				bool cut = G.Measure(label, 14) > textW || (note != null && G.Measure(note, 12) > textW);
 				if (cut)
@@ -378,12 +378,12 @@ namespace ReSekai
 		// ------------------------------------------------------------------ 画质与帧率
 
 		private static readonly string[] SuperSampleLabels = { "关", "1.5×", "2×", "3×", "4×" };
-		private static readonly string[] MsaaLabels = { "关", "2×", "4×", "8×" };
-		private static readonly int[] MsaaValues = { 1, 2, 4, 8 };
 		private static readonly string[] AnisoLabels = { "关", "2×", "4×", "8×", "16×" };
 		private static readonly int[] AnisoValues = { 0, 2, 4, 8, 16 };
 		private static readonly string[] HdrPeakLabels = { "400", "600", "1000" };
-		private static readonly string[] CodecLabels = { "H.264", "H.265", "H.265 显卡" };
+		private static readonly string[] CodecLabels = { "H.264", "H.265", ReSekaiRenderQuality.AppleEncoder ? "H.265 硬件" : "H.265 显卡" };
+		/// <summary>The text field on 录制 › 画质.</summary>
+		public const string EncoderArgsField = "rs-encoder-args";
 		private static readonly string[] EncoderPresetLabels = { "快", "中", "慢", "最慢" };
 
 		private static void DrawQualityCard(Form f)
@@ -421,7 +421,7 @@ namespace ReSekai
 			if (JsonUtility.ToJson(q) != before) QualityChanged(f, forRecording);
 		}
 
-		/// <summary>Supersampling, MSAA, anisotropic filtering, SMAA, dithering, model detail, bloom, the stage screens.</summary>
+		/// <summary>Supersampling, anisotropic filtering, SMAA, dithering, model detail, bloom, the stage screens.</summary>
 		private static void DrawAdvanced(Form f, ReSekaiQualityProfile q, bool forRecording)
 		{
 			IReSekaiPlayer p = f.Player;
@@ -429,7 +429,6 @@ namespace ReSekai
 			bool sized = target.x >= 16 && target.y >= 16;
 			// Decided before the controls, so a change does not add or drop a line within this event.
 			bool fitWarn = sized && ReSekaiRenderQuality.EffectiveScale(q, target.x, target.y) + 0.01f < q.superSample;
-			bool msaaNote = q.msaa > ReSekaiRenderQuality.MaxMsaa || (sized && ReSekaiRenderQuality.EffectiveMsaa(q, target.x, target.y) < q.msaa);
 
 			f.Label("超采样（按几倍分辨率渲染再缩小）");
 			int pick = f.Choice(SuperSampleLabels, Array.FindIndex(ReSekaiRenderQuality.SuperSampleSteps, v => Mathf.Abs(v - q.superSample) < 0.01f));
@@ -450,22 +449,15 @@ namespace ReSekai
 				f.Note(text, G.WarnColor);
 			}
 
-			Rect pair = f.Take(68f, 10f);
-			float half = (pair.width - 10f) / 2f;
-			G.Line(new Rect(pair.x, pair.y, half, 18f), "MSAA（模型轮廓）", 12, G.TextDim);
-			G.Line(new Rect(pair.x + half + 10f, pair.y, half, 18f), "各向异性过滤", 12, G.TextDim);
-			pick = G.Segmented(new Rect(pair.x, pair.y + 24f, half, 44f), MsaaLabels, Array.IndexOf(MsaaValues, q.msaa), 12, -1, null, true);
-			if (pick >= 0) q.msaa = MsaaValues[pick];
-			pick = G.Segmented(new Rect(pair.x + half + 10f, pair.y + 24f, half, 44f), AnisoLabels, Array.IndexOf(AnisoValues, q.aniso), 12, -1, null, true);
+			f.Label("各向异性过滤");
+			pick = f.Choice(AnisoLabels, Array.IndexOf(AnisoValues, q.aniso));
 			if (pick >= 0) q.aniso = AnisoValues[pick];
-			if (msaaNote)
-			{
-				string why = sized ? MsaaLowered(q, target.x, target.y, forRecording ? "录制降到" : "观看降到") : null;
-				if (why == null) why = $"这块显卡最高支持 MSAA {ReSekaiRenderQuality.MaxMsaa}×";
-				f.Note(why + "。", G.WarnColor);
-			}
 
 			q.smaa = f.Switch("SMAA 边缘抗锯齿", q.smaa, "游戏自带，几乎不费性能");
+			if (ReSekaiPlayerApp.OffersTaa)
+			{
+				q.taa = f.Switch("TAA 时间抗锯齿（实验）", q.taa, "代替 SMAA；快速运动处可能有拖影");
+			}
 			q.dither = f.Switch("去色带抖动", q.dither, "渐变处加少量噪点，避免色带");
 			q.lodBias = Mathf.Round(f.Slider("模型细节（原版 0.3）", q.lodBias.ToString("0.0"), q.lodBias, 0.3f, 8f) * 10f) / 10f;
 			q.bloom = Mathf.Round(f.Slider("泛光强度", q.bloom.ToString("0.00") + "×", q.bloom, 0f, 3f) * 20f) / 20f;
@@ -479,11 +471,14 @@ namespace ReSekai
 		{
 			IReSekaiPlayer p = f.Player;
 			Vector2Int target = new Vector2Int(p.Recorder.Width, p.Recorder.Height);
+			string argsProblem = ReSekaiEncoderArgs.Problem(q.encoderArgs);
 			string encoderProblem = ReSekaiOfflineRecorder.EncoderUnavailableReason(q);
+			if (encoderProblem == argsProblem) encoderProblem = null; // said under its own field
 			string[] hdrLabels = ReSekaiRenderQuality.HdrLabels;
 			bool hdrVideo = q.hdr > 0 && hdrLabels.Length > 1;
 			string encoderNote = encoderProblem
-				?? (q.codec == 2 ? "使用显卡的编码芯片：8K 每帧零点几秒（x265 要十几秒）；CRF 相同时文件稍大。"
+				?? (q.codec == 2 ? ReSekaiRenderQuality.AppleEncoder ? "使用 Mac 的编码芯片，比 x265 快得多；编码速度不起作用，CRF 按近似画质换算。"
+					: "使用显卡的编码芯片：8K 每帧零点几秒（x265 要十几秒）；CRF 相同时文件稍大。"
 				: q.codec == 1 && target.y >= 2160 && q.encoderPreset >= 2 ? "x265 慢档编码 4K/8K 很慢，每帧可能要几秒到二十秒。" : null);
 
 			f.BeginCard("rs-player-encoder", "视频编码（MP4）");
@@ -497,6 +492,10 @@ namespace ReSekai
 			q.tenBit = f.Switch("10 位色深", q.tenBit, "渐变更细腻，旧剪辑软件可能打不开");
 			q.chroma444 = f.Switch("4:4:4 全色度", q.chroma444, "彩色细节更锐，兼容性最差");
 			q.png16 = f.Switch("PNG 序列存 16 位", q.png16, "文件大一倍，供后期调色");
+			f.Take(4f, 0f);
+			f.Label("附加编码参数（ffmpeg 写法，可不填）");
+			q.encoderArgs = G.TextField(f.Take(40f, 6f), EncoderArgsField, q.encoderArgs ?? string.Empty, ReSekaiEncoderArgs.MaxLength, "例如 -maxrate 40M -bufsize 80M", ReSekaiIcon.None, ReSekaiFont.Mono, true, TextAnchor.MiddleLeft, 12);
+			f.Note(argsProblem ?? "接在上面的设置之后，同一项以这里为准。只接受调整编码器的选项，不能改输入、输出和滤镜。", argsProblem != null ? G.WarnColor : G.TextFaint);
 
 			if (hdrLabels.Length > 1)
 			{
@@ -507,7 +506,7 @@ namespace ReSekai
 			if (hdrVideo)
 			{
 				f.Note(q.hdr >= 3
-					? "由系统编码器输出 H.265 10 位（HLG 加杜比视界 8.4 元数据），不支持杜比视界的设备按 HLG 播放；上面的编码器、速度与色度选项不起作用，CRF 按近似画质换算。"
+					? "由系统编码器输出 H.265 10 位（HLG 加杜比视界 8.4 元数据），不支持杜比视界的设备按 HLG 播放；上面的编码器、速度、色度选项和附加参数不起作用，CRF 按近似画质换算。"
 					: "固定用 x265 输出 H.265 10 位 4:2:0，上面的编码器与色度选项不起作用。");
 				f.Label("高光峰值（尼特）");
 				pick = f.Choice(HdrPeakLabels, Array.IndexOf(ReSekaiRenderQuality.HdrPeakValues, ReSekaiRenderQuality.HdrPeakOf(q)));
@@ -539,9 +538,8 @@ namespace ReSekai
 			}
 			Vector2Int size = p.CurrentOutputSize;
 			Vector2Int render = p.RenderSize;
-			int msaa = ReSekaiRenderQuality.EffectiveMsaa(q, size.x, size.y);
 			string state = p.IsRecorderBusy ? "录制中，改动在录制结束后生效" : "改动立即生效";
-			return $"当前按 {render.x}×{render.y} 渲染（超采样 {render.x / (float)Mathf.Max(1, size.x):0.##}×，MSAA {(msaa > 1 ? msaa + "×" : "关")}），输出 {size.x}×{size.y}。{state}。";
+			return $"当前按 {render.x}×{render.y} 渲染（超采样 {render.x / (float)Mathf.Max(1, size.x):0.##}×），输出 {size.x}×{size.y}。{state}。";
 		}
 
 		private static string presetJson;
@@ -583,6 +581,7 @@ namespace ReSekai
 			into.hdr = from.hdr;
 			into.hdrPeak = from.hdrPeak;
 			into.hdrBloom = from.hdrBloom;
+			into.encoderArgs = from.encoderArgs;
 		}
 
 		private static double ratesHz = -1.0;
@@ -592,13 +591,22 @@ namespace ReSekai
 		/// <summary>ReSekaiClock.FrameRateChoices with labels, built again only when the display's rate changes.</summary>
 		private static List<int> FrameRates()
 		{
-			double hz = Screen.currentResolution.refreshRateRatio.value;
+			double hz = ReSekaiClock.DisplayHz;
 			if (rates != null && Math.Abs(hz - ratesHz) < 0.01) return rates;
 			ratesHz = hz;
 			rates = ReSekaiClock.FrameRateChoices();
 			rateLabels = new string[rates.Count];
 			for (int i = 0; i < rates.Count; i++) rateLabels[i] = rates[i] == 0 ? "60 原版" : rates[i].ToString();
 			return rates;
+		}
+
+		/// <summary>"；改选 160 或 80 可与显示器同步" for the rates this display shows evenly, or nothing when it has none above 30.</summary>
+		private static string EvenRatesText()
+		{
+			List<int> even = ReSekaiClock.EvenRates();
+			even.RemoveAll(r => r <= 30);
+			if (even.Count == 0) return string.Empty;
+			return "；改选 " + string.Join(" 或 ", even) + " 可与显示器同步";
 		}
 
 		/// <summary>Frame rate while watching: 30, the game's 60, then 120, 144, 165 up to the display's rate.</summary>
@@ -608,20 +616,28 @@ namespace ReSekai
 			List<int> choices = FrameRates();
 			if (choices.Count <= 1) return;
 			string before = JsonUtility.ToJson(q);
-			int selected = choices.IndexOf(q.frameRate);
-			int shown = selected >= 0 ? q.frameRate : 0;
+			// A saved rate above the display's (165 saved, the display at 160 Hz) shows and runs as the display's own.
+			int effective = ReSekaiClock.EffectiveRate(q.frameRate);
+			int selected = choices.IndexOf(effective);
+			int shown = selected >= 0 ? effective : 0;
 			bool warn = f.RateWarning;
 			f.Label("帧率");
 			int pick = f.Choice(rateLabels, selected >= 0 ? selected : choices.IndexOf(0));
 			if (pick >= 0) q.frameRate = choices[pick];
-			if (shown == 0) f.Explain("游戏原本的帧率。", "显示器刷新率不是 60 的整数倍时，画面间隔不完全均匀。");
-			else if (ReSekaiClock.SyncDivisor(shown) > 0) f.Explain("与显示器刷新同步出帧。", "头发和衣摆按实际帧间隔模拟。");
-			else f.Explain("与显示器刷新不同步，画面间隔不完全均匀。", "显示器刷新率不是它的整数倍。头发和衣摆按实际帧间隔模拟。");
+			string display = $"{ReSekaiClock.DisplayHz:0.#} Hz";
+			string even = EvenRatesText();
+			if (shown == 0)
+			{
+				if (ReSekaiClock.SyncDivisor(ReSekaiClock.SimulationFps) > 0) f.Explain("游戏原本的帧率，与显示器刷新同步出帧。", $"显示器刷新率为 {display}。");
+				else f.Explain($"游戏原本的帧率。显示器刷新率为 {display}，不是 60 的整数倍，画面间隔不均匀{even}。", "头发和衣摆仍按每帧 1/60 秒模拟。");
+			}
+			else if (ReSekaiClock.SyncDivisor(shown) > 0) f.Explain("与显示器刷新同步出帧，画面间隔均匀。", $"显示器刷新率为 {display}。头发和衣摆按实际帧间隔模拟。");
+			else f.Explain($"显示器刷新率为 {display}，不是 {shown} 的整数倍，画面间隔不均匀{even}。", "头发和衣摆按实际帧间隔模拟。");
 			if (warn)
 			{
 				f.Note(shown > 0
 					? $"当前画质下只有约 {f.MeasuredRate:0} 帧，达不到 {ReSekaiClock.LiveRate:0.#}，画面会时快时慢；建议改选低一档，或降低画质。"
-					: $"当前画质下只有约 {f.MeasuredRate:0} 帧，达不到 60，画面会卡顿，声音与画面会错开；建议降低画质（MSAA 影响最大）。", G.WarnColor);
+					: $"当前画质下只有约 {f.MeasuredRate:0} 帧，达不到 60，画面会卡顿，声音与画面会错开；建议降低画质（超采样影响最大），或把窗口缩小一些。", G.WarnColor);
 			}
 			if (JsonUtility.ToJson(q) != before) QualityChanged(f, false);
 		}
@@ -697,7 +713,8 @@ namespace ReSekai
 		/// </summary>
 		internal static string MsaaLowered(ReSekaiQualityProfile q, int width, int height, string lowered)
 		{
-			int wanted = q.msaa >= 8 ? 8 : q.msaa >= 4 ? 4 : q.msaa >= 2 ? 2 : 1;
+			// MSAA is gone (ReSekaiQualityProfile.msaa): nothing is ever lowered, whatever an old profile still holds.
+			int wanted = 1;
 			int msaa = ReSekaiRenderQuality.EffectiveMsaa(q, width, height);
 			if (msaa >= wanted) return null;
 			string to = msaa > 1 ? msaa + "×" : "关";
@@ -808,7 +825,7 @@ namespace ReSekai
 					G.Line(text, RoleBase[i], 14, G.TextColor);
 				}
 				Rect tag = new Rect(row.xMax - 10f - tagWidth, row.center.y - 13f, tagWidth, 26f);
-				G.Tag(tag, key, picked ? G.OnAccent : G.TextColor, picked ? G.AccentColor : G.Alpha(G.TextColor, 0.08f), 13);
+				G.Tag(tag, key, picked ? G.OnAccent : G.TextColor, picked ? G.AccentFill : G.Alpha(G.TextColor, 0.08f), 13);
 			}
 			f.Take(0f, 6f);
 			bool invert = f.Switch("视角上下反转", ReSekaiGamepad.InvertLookY, "右摇杆向上推时镜头朝下看");

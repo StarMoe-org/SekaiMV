@@ -52,6 +52,49 @@ namespace ReSekai
 			return pixelsPerPoint;
 		}
 
+		private static double refreshHz;
+		private static float refreshAt = -10f;
+		private static bool refreshLogged;
+
+		/// <summary>
+		/// The refresh rate of the display the window is on, in Hz; asked again every few seconds (the window can move, the
+		/// mode can change). On a Mac it comes from the window's screen (NSScreen.maximumFramesPerSecond): Unity's
+		/// Screen.currentResolution reported 165 Hz for a display running at 160 Hz (it offers both modes), so a rate "in
+		/// step with the display" was picked against the wrong number (12-15, user: 「有点jitter我感觉」). Elsewhere
+		/// Unity's own value; 60 when nothing is known.
+		/// </summary>
+		public static double RefreshRate()
+		{
+			double unity = Screen.currentResolution.refreshRateRatio.value;
+			if (!(unity > 1.0)) unity = 60.0;
+			if (!Active) return unity;
+			if (refreshHz > 1.0 && Time.unscaledTime - refreshAt < 3f) return refreshHz;
+			refreshAt = Time.unscaledTime;
+			double hz = unity;
+			try
+			{
+				IntPtr app = Send(objc_getClass("NSApplication"), Sel("sharedApplication"));
+				IntPtr window = app != IntPtr.Zero ? Send(app, Sel("mainWindow")) : IntPtr.Zero;
+				IntPtr screen = window != IntPtr.Zero ? Send(window, Sel("screen")) : IntPtr.Zero;
+				if (screen == IntPtr.Zero) screen = Send(objc_getClass("NSScreen"), Sel("mainScreen"));
+				if (screen != IntPtr.Zero)
+				{
+					long fps = SendLong(screen, Sel("maximumFramesPerSecond"));
+					if (fps >= 24 && fps <= 1000) hz = fps;
+				}
+			}
+			catch (Exception e)
+			{
+				Debug.LogWarning("[ReSekaiMac] refresh rate: " + e.Message);
+			}
+			if (!refreshLogged || Math.Abs(hz - refreshHz) > 0.5)
+			{
+				refreshLogged = true;
+				Debug.Log($"[ReSekaiMac] display refresh {hz:0.##} Hz (Unity reports {unity:0.##})");
+			}
+			return refreshHz = hz;
+		}
+
 		/// <summary>
 		/// The interface's smallest scale on a Mac: 0.8 pixels of the display's scale per unit, so the text of the start
 		/// screen (13 to 15 units) stays near a Mac's 12 to 13 points however small the window is made. Windows count

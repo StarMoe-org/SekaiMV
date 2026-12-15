@@ -6,12 +6,26 @@ namespace ReSekai
 	/// <summary>Which typeface a text uses.</summary>
 	public enum ReSekaiFont
 	{
-		/// <summary>The system's CJK font: all running text.</summary>
+		/// <summary>
+		/// Running text. The face is chosen for the whole string, never per character: the game's Rodin for a string of
+		/// Latin letters, digits and signs or one with kana in it (as long as Rodin has every character of it), Source Han
+		/// Sans for everything else (all Chinese).
+		/// </summary>
 		Ui,
-		/// <summary>Space Grotesk Bold: the wordmark and big numbers.</summary>
+		/// <summary>The wordmark and big numbers: Rodin's heavy face.</summary>
 		Display,
-		/// <summary>JetBrains Mono: numbers that line up, time codes, paths.</summary>
-		Mono
+		/// <summary>JetBrains Mono: paths, addresses, tokens, numbers in columns.</summary>
+		Mono,
+		/// <summary>
+		/// Text from the game's data (a song title, a character's or an artist's name): Rodin whenever it has every
+		/// character, so 星乃一歌 looks like 初音ミク beside it; Source Han Sans otherwise.
+		/// </summary>
+		Game,
+		/// <summary>
+		/// Always Source Han Sans: a label that stands in a group with Chinese ones ("30 | 60 原版 | 80", the page tabs), so
+		/// the group is one design.
+		/// </summary>
+		Han
 	}
 
 	/// <summary>
@@ -24,41 +38,164 @@ namespace ReSekai
 		private const float ReferenceHeight = 810f;
 		private const float MinVirtualHeight = 360f;
 
-		// Surfaces, from the back to the front.
-		public static readonly Color Ground = Hex(0x0B0D12);
-		public static readonly Color PanelColor = Hex(0x11141B);
-		public static readonly Color Raised = Hex(0x181C25);
-		public static readonly Color ButtonColor = Hex(0x212633);
-		public static readonly Color SelectedColor = Hex(0x262C3A);
-		public static readonly Color SwitchOff = Hex(0x2B3140);
-		public static readonly Color Hairline = new Color(1f, 1f, 1f, 0.07f);
-		public static readonly Color HairlineStrong = new Color(1f, 1f, 1f, 0.12f);
-		/// <summary>A panel floating on the stage picture.</summary>
-		public static readonly Color PanelFill = new Color(0.067f, 0.078f, 0.106f, 0.97f);
-		/// <summary>A control floating on the stage picture: dark and see-through.</summary>
-		public static readonly Color OverlayFill = new Color(0.043f, 0.051f, 0.071f, 0.86f);
+		/// <summary>
+		/// One set of colours. Two exist: <see cref="LightPalette"/> for the apps' own pages, panels, drawers and dialogs
+		/// (lavender-white ground, white panels, navy-violet text, as the game's own menus), and <see cref="SlatePalette"/>
+		/// for what lies on the stage picture or on a slate header band (translucent slate, white text). The colour names
+		/// below (TextColor, Raised, Hairline…) read the palette in force, so the same drawing code serves both; code that
+		/// draws on slate wraps itself in <c>using (G.Slate())</c>, and a white panel inside such a stretch in
+		/// <c>using (G.Light())</c>.
+		/// </summary>
+		public sealed class Palette
+		{
+			public bool Dark;
+			public Color Ground, GroundLow, Panel, Raised, Button, Selected, SwitchOff, Hairline, HairlineStrong, PanelFill;
+			public Color Text, TextDim, TextFaint, Key, Warn, Cut, DangerText;
+			/// <summary>The edge of a white button or card, the trough of a segmented choice or a bar, a hovered and a pressed plain surface.</summary>
+			public Color Edge, Trough, Hover, Press;
+			/// <summary>The low hard shadow under a button or panel.</summary>
+			public Color Drop;
+			/// <summary>A filled notice: warning and danger grounds.</summary>
+			public Color WarnFill, DangerFill;
+		}
 
-		public static readonly Color TextColor = Hex(0xE9EDF4);
-		public static readonly Color TextDim = Hex(0xBAC2CE);
-		public static readonly Color TextFaint = Hex(0xA0A8B6);
-		public static readonly Color OnAccent = Hex(0x071A1F);
-		public static readonly Color KeyColor = Hex(0xFFD24A);
-		public static readonly Color WarnColor = Hex(0xF5C451);
+		public static readonly Palette LightPalette = new Palette
+		{
+			Ground = Hex(0xF3F2FA), GroundLow = Hex(0xE7E5F3), Panel = Hex(0xFFFFFF), Raised = Hex(0xF6F5FB), Button = Hex(0xFFFFFF), Selected = Hex(0xECEAF6),
+			SwitchOff = Hex(0xCFCDE4), Hairline = new Color(0.47f, 0.455f, 0.667f, 0.17f), HairlineStrong = new Color(0.47f, 0.455f, 0.667f, 0.3f),
+			PanelFill = new Color(1f, 1f, 1f, 0.985f),
+			Text = Hex(0x444466), TextDim = Hex(0x6C6A8E), TextFaint = Hex(0x8684A6), Key = Hex(0xD99200), Warn = Hex(0xB36B00), Cut = Hex(0xF2506A), DangerText = Hex(0xD63A55),
+			Edge = Hex(0xCFCDE4), Trough = Hex(0xF1F0F8), Hover = new Color(0.31f, 0.3f, 0.43f, 0.07f), Press = new Color(0.31f, 0.3f, 0.43f, 0.13f),
+			Drop = new Color(0.47f, 0.455f, 0.667f, 0.2f), WarnFill = Hex(0xFFF6E0), DangerFill = Hex(0xFFECEF)
+		};
+
+		public static readonly Palette SlatePalette = new Palette
+		{
+			Dark = true,
+			Ground = Hex(0x2A2940), GroundLow = Hex(0x232238), Panel = new Color(0.282f, 0.275f, 0.408f, 0.94f), Raised = new Color(1f, 1f, 1f, 0.1f), Button = new Color(1f, 1f, 1f, 0.16f),
+			Selected = new Color(1f, 1f, 1f, 0.22f), SwitchOff = new Color(1f, 1f, 1f, 0.3f), Hairline = new Color(1f, 1f, 1f, 0.16f), HairlineStrong = new Color(1f, 1f, 1f, 0.28f),
+			PanelFill = new Color(0.282f, 0.275f, 0.408f, 0.94f),
+			Text = Hex(0xFFFFFF), TextDim = Hex(0xE2E1EE), TextFaint = Hex(0xC2C0D8), Key = Hex(0xFFD24A), Warn = Hex(0xF5C451), Cut = Hex(0xFF5E6C), DangerText = Hex(0xFFA3AC),
+			Edge = new Color(1f, 1f, 1f, 0.5f), Trough = new Color(0f, 0f, 0f, 0.22f), Hover = new Color(1f, 1f, 1f, 0.1f), Press = new Color(1f, 1f, 1f, 0.05f),
+			Drop = new Color(0f, 0f, 0f, 0.2f), WarnFill = new Color(0.96f, 0.77f, 0.32f, 0.2f), DangerFill = new Color(1f, 0.37f, 0.42f, 0.22f)
+		};
+
+		/// <summary>
+		/// The dark palette of the interface before 12-15, kept for what is made as a picture of its own with its own dark
+		/// design (SekaiSL's result card): <c>using (G.Dark())</c>.
+		/// </summary>
+		public static readonly Palette DarkPalette = new Palette
+		{
+			Dark = true,
+			Ground = Hex(0x0B0D12), GroundLow = Hex(0x0B0D12), Panel = Hex(0x11141B), Raised = Hex(0x181C25), Button = Hex(0x212633), Selected = Hex(0x262C3A), SwitchOff = Hex(0x2B3140),
+			Hairline = new Color(1f, 1f, 1f, 0.07f), HairlineStrong = new Color(1f, 1f, 1f, 0.12f), PanelFill = new Color(0.067f, 0.078f, 0.106f, 0.97f),
+			Text = Hex(0xE9EDF4), TextDim = Hex(0xBAC2CE), TextFaint = Hex(0xA0A8B6), Key = Hex(0xFFD24A), Warn = Hex(0xF5C451), Cut = Hex(0xFF5E6C), DangerText = Hex(0xFF9AA3),
+			Edge = new Color(1f, 1f, 1f, 0.3f), Trough = new Color(0.035f, 0.04f, 0.055f, 0.72f), Hover = new Color(1f, 1f, 1f, 0.07f), Press = new Color(1f, 1f, 1f, 0.03f),
+			Drop = new Color(0f, 0f, 0f, 0.3f), WarnFill = new Color(0.96f, 0.77f, 0.32f, 0.16f), DangerFill = new Color(1f, 0.37f, 0.42f, 0.16f)
+		};
+
+		/// <summary>The slate of header bands, selected tabs and what floats on the stage; and the lighter slice across a band.</summary>
+		public static readonly Color SlateColor = Hex(0x55537A);
+		public static readonly Color SlateLight = Hex(0x66638C);
+		public static readonly Color SlateDeep = Hex(0x4F4D6E);
+
+		private static Palette palette = LightPalette;
+
+		/// <summary>The palette in force.</summary>
+		public static Palette Colors => palette;
+
+		/// <summary>True while the slate palette is in force (white text on slate).</summary>
+		public static bool OnSlate => palette.Dark;
+
+		/// <summary>Puts a palette in force until disposed: <c>using (G.Slate()) { … }</c>.</summary>
+		public readonly struct PaletteScope : System.IDisposable
+		{
+			private readonly Palette before;
+
+			internal PaletteScope(Palette next)
+			{
+				before = palette;
+				palette = next;
+			}
+
+			public void Dispose() => palette = before;
+		}
+
+		/// <summary>White text on slate: the play bar, the title plate, a header band, a message, a tip.</summary>
+		public static PaletteScope Slate() => new PaletteScope(SlatePalette);
+
+		/// <summary>The light palette: a white panel drawn from inside a slate stretch.</summary>
+		public static PaletteScope Light() => new PaletteScope(LightPalette);
+
+		/// <summary>The dark palette of before 12-15 (see <see cref="DarkPalette"/>).</summary>
+		public static PaletteScope Dark() => new PaletteScope(DarkPalette);
+
+		/// <summary>
+		/// A colour of the app's own (a difficulty, a unit, a mark) made strong enough to read: as text on white at
+		/// <paramref name="ratio"/> : 1 (4.5 for small text, 3 for large or bold), or as a ground for white text at 3 : 1.
+		/// Its hue is kept. On slate the colour is returned as it is.
+		/// </summary>
+		public static Color Readable(Color c, float ratio = 4.5f)
+		{
+			if (palette.Dark) return c;
+			Color deep = Deepen(new Color(c.r, c.g, c.b, 1f), ratio, 0.85f, 0.45f);
+			deep.a = c.a;
+			return deep;
+		}
+
+		// Surfaces, from the back to the front.
+		public static Color Ground => palette.Ground;
+		public static Color PanelColor => palette.Panel;
+		public static Color Raised => palette.Raised;
+		public static Color ButtonColor => palette.Button;
+		public static Color SelectedColor => palette.Selected;
+		public static Color SwitchOff => palette.SwitchOff;
+		public static Color Hairline => palette.Hairline;
+		public static Color HairlineStrong => palette.HairlineStrong;
+		/// <summary>A panel floating on the stage picture: white, a drawer.</summary>
+		public static Color PanelFill => palette.PanelFill;
+		/// <summary>A control floating on the stage picture: translucent slate, whatever the palette.</summary>
+		public static readonly Color OverlayFill = new Color(0.282f, 0.275f, 0.408f, 0.9f);
+		/// <summary>What dims a page under a question or a dialog.</summary>
+		public static readonly Color ModalScrim = new Color(0.165f, 0.16f, 0.25f, 0.5f);
+		/// <summary>The thin light edge of something slate on the picture.</summary>
+		public static readonly Color OverlayEdge = new Color(1f, 1f, 1f, 0.28f);
+
+		public static Color TextColor => palette.Text;
+		public static Color TextDim => palette.TextDim;
+		public static Color TextFaint => palette.TextFaint;
+		/// <summary>Text on the accent colour.</summary>
+		public static readonly Color OnAccent = Hex(0xFFFFFF);
+		public static Color KeyColor => palette.Key;
+		public static Color WarnColor => palette.Warn;
 		/// <summary>Danger, and a cut in the camera path.</summary>
-		public static readonly Color CutColor = Hex(0xFF5E6C);
-		public static readonly Color DangerText = Hex(0xFF9AA3);
+		public static Color CutColor => palette.Cut;
+		public static Color DangerText => palette.DangerText;
 
 		/// <summary>The running app's colour (ReSekaiApp.Info.Accent).</summary>
 		public static Color AccentColor { get; private set; } = Hex(0x39C5BB);
 		private static Color AccentHover = Hex(0x55D5CB);
 		private static Color AccentPressed = Hex(0x2CA69D);
-		/// <summary>Text on a dark surface that belongs to the accent: a light tint of it.</summary>
-		public static Color OutlineText { get; private set; } = Hex(0xCFF3EF);
+		/// <summary>The light end of a filled accent surface (its left; the right is <see cref="AccentFill"/>).</summary>
+		public static Color AccentLight { get; private set; } = Hex(0x6FD8D0);
+		/// <summary>The accent as a ground for white text: the accent itself, deepened where white would not read on it (green, teal).</summary>
+		public static Color AccentFill { get; private set; } = Hex(0x39C5BB);
+		private static Color accentInkLight = Hex(0x1F8F87), accentInkSlate = Hex(0xCFF3EF);
+		/// <summary>The accent as a text colour: deepened on white, a light tint of it on slate.</summary>
+		public static Color OutlineText => palette.Dark ? accentInkSlate : accentInkLight;
+		/// <summary>The same under its clearer name.</summary>
+		public static Color AccentInk => OutlineText;
 
 		private static GUISkin skin;
-		/// <summary>The three typefaces of <see cref="ReSekaiFont"/>, then the real bold face of the UI font (null: none found).</summary>
-		private static readonly Font[] fonts = new Font[4];
-		private const int UiBoldSlot = 3;
+		// The faces text is drawn with. A string is drawn in one face from end to end (see ReSekaiFont).
+		private const int FaceHan = 0, FaceHanBold = 1, FaceRodin = 2, FaceRodinBold = 3, FaceMono = 4, FaceLatin = 5, FaceCount = 6;
+		private static readonly Font[] faces = new Font[FaceCount];
+		/// <summary>The app's own Source Han Sans subsets are loaded (not on the Web page, which brings its font as a bundle).</summary>
+		private static bool ownHan;
+		/// <summary>The game's Rodin (both weights) and the list of its characters are loaded.</summary>
+		private static bool ownRodin;
+		/// <summary>One bit per character of the basic plane: Rodin has it (Resources/resekai/rodin-coverage, made from the font's cmap).</summary>
+		private static byte[] rodinHas;
 		private static readonly Dictionary<int, Vector2> scrollVelocity = new Dictionary<int, Vector2>();
 
 		public static float Scale { get; private set; } = 1f;
@@ -71,6 +208,32 @@ namespace ReSekai
 		private static Matrix4x4 savedMatrix;
 		private static GUISkin savedSkin;
 
+		/// <summary>Relative luminance (WCAG) of an opaque colour given in sRGB.</summary>
+		private static float Luminance(Color c)
+		{
+			float L(float v) => v <= 0.03928f ? v / 12.92f : Mathf.Pow((v + 0.055f) / 1.055f, 2.4f);
+			return 0.2126f * L(c.r) + 0.7152f * L(c.g) + 0.0722f * L(c.b);
+		}
+
+		/// <summary>
+		/// The colour made stronger, keeping its hue, until white text stands <paramref name="ratio"/> : 1 against it: first
+		/// more saturated (it stays bright: the pastel pink becomes the game's vivid pink), then darker, down to
+		/// <paramref name="floor"/> of its brightness (a green or teal would otherwise turn muddy before it gets there).
+		/// </summary>
+		private static Color Deepen(Color c, float ratio, float saturation = 0.7f, float floor = 0.74f)
+		{
+			Color.RGBToHSV(c, out float h, out float sat, out float v);
+			float least = v * floor;
+			for (int i = 0; i < 60 && 1.05f / (Luminance(c) + 0.05f) < ratio; i++)
+			{
+				if (sat < saturation) sat = Mathf.Min(saturation, sat + 0.02f);
+				else if (v > least) v = Mathf.Max(least, v - 0.01f);
+				else break;
+				c = Color.HSVToRGB(h, sat, v);
+			}
+			return c;
+		}
+
 		public static Color Hex(uint rgb) => new Color32((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, 0xFF);
 
 		/// <summary>The colour at another opacity.</summary>
@@ -81,6 +244,8 @@ namespace ReSekai
 
 		public static void Begin()
 		{
+			// Every pass starts light: a slate stretch cut short (an exception, GUIUtility.ExitGUI) cannot leak into the next.
+			palette = LightPalette;
 			NavBeginPass();
 			CheckIme();
 			EnsureSkin();
@@ -158,32 +323,70 @@ namespace ReSekai
 
 		private static void EnsureSkin()
 		{
-			if (skin != null && fonts[0] != null) return;
+			if (skin != null && faces[FaceHan] != null) return;
 			skin = Object.Instantiate(GUI.skin);
 			skin.hideFlags = HideFlags.HideAndDontSave;
-			fonts[(int)ReSekaiFont.Display] = LoadFont("resekai/SpaceGrotesk-Bold");
-			if (!fontsLooked)
-			{
-				// Looked up once: the system's font list does not change while the app runs.
-				fontsLooked = true;
-				if (!ReSekaiWeb.Active) LookUpFonts();
-			}
-			// The page has no system fonts: its CJK font arrives as a bundle, until then the Latin one stands in.
-			fonts[(int)ReSekaiFont.Ui] = ReSekaiWeb.Active ? ReSekaiWeb.UiFont ?? fonts[(int)ReSekaiFont.Display] : Font.CreateDynamicFontFromOSFont(uiNames, 15);
-			fonts[UiBoldSlot] = boldFont;
-			if (ReSekaiWeb.Active && ReSekaiWeb.UiFont == null) ReSekaiWeb.FontLoaded += ResetSkin;
-			fonts[(int)ReSekaiFont.Mono] = LoadFont("resekai/JetBrainsMono-Medium");
-			skin.font = fonts[0];
+			LoadFaces();
+			skin.font = faces[FaceHan];
 
 			AccentColor = ReSekaiApp.Current.Accent;
-			AccentHover = Color.Lerp(AccentColor, Color.white, 0.18f);
-			AccentPressed = Color.Lerp(AccentColor, Color.black, 0.16f);
-			OutlineText = Color.Lerp(AccentColor, Color.white, 0.76f);
+			// White text must read on a filled accent surface: the fill is the accent deepened until white stands 3 : 1
+			// against it (large bold text), and accent-coloured text on white the accent deepened to 4.5 : 1.
+			AccentFill = Deepen(AccentColor, 3f);
+			AccentLight = Color.Lerp(AccentFill, Color.white, 0.3f);
+			AccentHover = Color.Lerp(AccentFill, Color.white, 0.14f);
+			AccentPressed = Color.Lerp(AccentFill, Color.black, 0.12f);
+			accentInkLight = Deepen(AccentColor, 4.5f, 0.85f, 0.5f);
+			accentInkSlate = Color.Lerp(AccentColor, Color.white, 0.76f);
 
 			var label = new GUIStyle(skin.label) { fontSize = TypeSize(14), wordWrap = false, richText = false, alignment = TextAnchor.MiddleLeft };
-			label.normal.textColor = TextColor;
+			label.normal.textColor = LightPalette.Text;
 			skin.label = label;
 			EnsureKit();
+		}
+
+		/// <summary>
+		/// The fonts, all carried by the app (the same faces on every system, and their line metrics are known):
+		/// Source Han Sans SC Medium and Bold as subsets (Resources/resekai/ReSekaiCJK-*, OFL) for Chinese, the game's own
+		/// Rodin DB and EB (Resources/font, in every ReSekai project) for Latin, digits and Japanese, JetBrains Mono. Bold is
+		/// always a real heavy face. System fonts are not used: Unity's macOS player only reads /System/Library/Fonts and
+		/// /Library/Fonts (no PingFang), and Hiragino Sans GB through a dynamic font sat low in every control and lost
+		/// strokes in its heavy face (12-14, 「字不完整 而且UI怎么普遍感觉不居中」). Only if the app's own fonts are missing
+		/// does text fall back to the system's, by name, with Unity's synthesised bold.
+		/// </summary>
+		private static void LoadFaces()
+		{
+			faces[FaceLatin] = LoadFont("resekai/SpaceGrotesk-Bold");
+			faces[FaceMono] = LoadFont("resekai/JetBrainsMono-Medium");
+			bool web = ReSekaiWeb.Active;
+			Font han = web ? null : Resources.Load<Font>("resekai/ReSekaiCJK-Medium");
+			Font hanBold = web ? null : Resources.Load<Font>("resekai/ReSekaiCJK-Bold");
+			ownHan = han != null && hanBold != null;
+			if (ownHan)
+			{
+				faces[FaceHan] = han;
+				faces[FaceHanBold] = hanBold;
+			}
+			else
+			{
+				// The page has no system fonts: its CJK font arrives as a bundle, until then the Latin one stands in.
+				faces[FaceHan] = web ? ReSekaiWeb.UiFont ?? faces[FaceLatin] : Font.CreateDynamicFontFromOSFont(SystemFamilies, 15);
+				faces[FaceHanBold] = faces[FaceHan];
+				if (web && ReSekaiWeb.UiFont == null) ReSekaiWeb.FontLoaded += ResetSkin;
+				if (!web) Debug.LogWarning("[ReSekaiGui] the app's own CJK fonts are missing: system fonts, synthesised bold");
+			}
+			Font rodin = ownHan ? Resources.Load<Font>("font/fot-rodinntlgpro-db") : null;
+			Font rodinBold = ownHan ? Resources.Load<Font>("font/fot-rodinntlgpro-eb") : null;
+			TextAsset cover = ownHan ? Resources.Load<TextAsset>("resekai/rodin-coverage") : null;
+			rodinHas = cover != null ? cover.bytes : null;
+			ownRodin = rodin != null && rodinBold != null && rodinHas != null && rodinHas.Length >= 8192;
+			faces[FaceRodin] = ownRodin ? rodin : faces[FaceHan];
+			faces[FaceRodinBold] = ownRodin ? rodinBold : faces[FaceHanBold];
+			if (!fontsLogged)
+			{
+				fontsLogged = true;
+				Debug.Log($"[ReSekaiGui] fonts: Chinese {(ownHan ? "ReSekai CJK Medium/Bold (own)" : web ? "page font" : "system")}, Latin and Japanese {(ownRodin ? "Rodin DB/EB (the game's)" : "as Chinese")}");
+			}
 		}
 
 		/// <summary>Builds the skin and the cached styles again (the page's font has arrived).</summary>
@@ -192,215 +395,116 @@ namespace ReSekai
 			ReSekaiWeb.FontLoaded -= ResetSkin;
 			if (skin != null) Object.Destroy(skin);
 			skin = null;
-			fonts[0] = null;
+			faces[FaceHan] = null;
 			ResetKitStyles();
 		}
 
-		private static bool fontsLooked;
-		private static Font boldFont;
+		private static bool fontsLogged;
 
-		/// <summary>
-		/// The UI families, first found first, each with the other spellings a system may list it under (localized family
-		/// names, PostScript-like names); the first spelling is the one asked for when none is listed. All but the last two
-		/// have Chinese. On a Mac none of these is listed (macOS keeps PingFang with its downloaded fonts, outside the folders
-		/// Unity reads), so the interface stays on Arial with Unity's own fallback for Chinese and a synthesised bold, as
-		/// before 12-14. Hiragino Sans GB / Heiti SC were tried as stand-ins on 12-14 and taken out the same night: through
-		/// Unity's dynamic font their line metrics put text visibly low in every control, and the W6 face lost the bottom
-		/// strokes of some glyphs (星, 近) in the atlas (user: 「字不完整 而且UI怎么普遍感觉不居中」).
-		/// </summary>
-		private static readonly string[][] UiFamilies =
+		/// <summary>The system's families asked for by name when the app's own fonts are missing (they never should be).</summary>
+		private static readonly string[] SystemFamilies =
 		{
-			new[] { "Microsoft YaHei UI" },
-			new[] { "Microsoft YaHei", "微软雅黑" },
-			new[] { "Noto Sans CJK SC" },
-			new[] { "Noto Sans SC" },
-			new[] { "Source Han Sans SC", "思源黑体", "思源黑體" },
-			new[] { "PingFang SC", "苹方-简", "苹方-簡", "蘋方-簡" },
-			new[] { "Droid Sans Fallback" },
-			new[] { "sans-serif" },
-			new[] { "Arial" },
+			"Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans SC", "PingFang SC", "Droid Sans Fallback", "sans-serif", "Arial"
 		};
 
-		private const int LatinOnlyFamilies = 2;
+		/// <summary>Bold is a face of its own (not Unity's smeared copy of the regular one).</summary>
+		public static bool HasBoldFace => ownHan;
 
-		/// <summary>The regular UI font's names as asked for: the system's own spelling where it lists the family.</summary>
-		private static string[] uiNames = DefaultUiNames();
+		private static bool RodinHas(char c) => c < ' ' || (rodinHas[c >> 3] & (1 << (c & 7))) != 0;
 
-		private static string[] DefaultUiNames()
+		/// <summary>Kana and the marks only Japanese writes (々 〆 ヶ): what tells a Japanese string from a Chinese one. Not ・ and ー, which Chinese text borrows.</summary>
+		private static bool IsJapaneseMark(char c) => (c >= 0x3041 && c <= 0x30FA) || (c >= 0x30FD && c <= 0x30FF) || c == 0x3005 || c == 0x3006;
+
+		private static bool IsIdeograph(char c) => (c >= 0x3400 && c <= 0x9FFF) || (c >= 0xF900 && c <= 0xFAFF);
+
+		/// <summary>Per string: bit 0 Rodin has every character, bit 1 Rodin as running text (<see cref="ReSekaiFont.Ui"/>).</summary>
+		private static readonly Dictionary<string, byte> rodinFor = new Dictionary<string, byte>();
+
+		private static byte RodinUse(string text)
 		{
-			var names = new string[UiFamilies.Length];
-			for (int i = 0; i < names.Length; i++) names[i] = UiFamilies[i][0];
-			return names;
-		}
-
-		/// <summary>What may follow a family's name for its regular face (best first); spaces, hyphens and case do not count.</summary>
-		private static readonly string[] RegularSuffixes = { "", "regular", "normal", "book", "w3", "w4", "light" };
-
-		/// <summary>The words that make a face of the family a heavy one, and how good a bold each is (lower is better).</summary>
-		private static readonly (string word, int rank)[] BoldWords =
-		{
-			("semibold", 0), ("demibold", 0), ("bold", 0), ("w6", 0), ("中粗体", 0), ("中粗體", 0), ("粗体", 0), ("粗體", 0),
-			("medium", 1), ("w5", 2)
-		};
-
-		/// <summary>Lower case, without spaces, hyphens and underscores: "PingFangSC-Semibold" and "PingFang SC Semibold" agree.</summary>
-		private static string FontKey(string name)
-		{
-			var b = new System.Text.StringBuilder(name.Length);
-			foreach (char c in name)
+			if (rodinFor.TryGetValue(text, out byte use)) return use;
+			bool all = true, japanese = false, ideographs = false;
+			for (int i = 0; i < text.Length && all; i++)
 			{
-				if (c == ' ' || c == '-' || c == '_' || c == '　') continue;
-				b.Append(char.ToLowerInvariant(c));
+				char c = text[i];
+				all = RodinHas(c);
+				japanese |= IsJapaneseMark(c);
+				ideographs |= IsIdeograph(c);
 			}
-			return b.ToString();
+			use = (byte)(!all ? 0 : japanese || !ideographs ? 3 : 1);
+			if (rodinFor.Count > 4000) rodinFor.Clear();
+			rodinFor[text] = use;
+			return use;
 		}
 
 		/// <summary>
-		/// How well <paramref name="key"/> (a FontKey) names a heavy face of the family spelt <paramref name="family"/>: the
-		/// family, then weight words only ("Semibold", "W6 Bold", "中粗体"). -1 when it does not.
+		/// The face a text is drawn in, decided from the whole string (a word never mixes two designs): see
+		/// <see cref="ReSekaiFont"/>. A string cut short by <see cref="Fit"/> keeps the face of the full one.
 		/// </summary>
-		private static int BoldRank(string key, string family)
+		private static int FaceFor(string text, ReSekaiFont font, bool bold)
 		{
-			if (!key.StartsWith(family, System.StringComparison.Ordinal) || key.Length == family.Length) return -1;
-			string rest = key.Substring(family.Length);
-			int best = int.MaxValue;
-			while (rest.Length > 0)
+			if (font == ReSekaiFont.Mono) return FaceMono;
+			// Without Rodin (the Web page, or the fonts are missing) the wordmark and big numbers stay Space Grotesk, as before.
+			if (font == ReSekaiFont.Display && !ownRodin) return FaceLatin;
+			bool rodin = false;
+			if (ownRodin && font != ReSekaiFont.Han && !string.IsNullOrEmpty(text))
 			{
-				int found = -1;
-				for (int i = 0; i < BoldWords.Length; i++)
-				{
-					if (rest.StartsWith(BoldWords[i].word, System.StringComparison.Ordinal))
-					{
-						found = i;
-						break;
-					}
-				}
-				if (found < 0) return -1;
-				best = Mathf.Min(best, BoldWords[found].rank);
-				rest = rest.Substring(BoldWords[found].word.Length);
+				byte use = RodinUse(text);
+				rodin = font == ReSekaiFont.Ui ? (use & 2) != 0 : (use & 1) != 0;
 			}
-			return best;
+			if (font == ReSekaiFont.Display) bold = true;
+			return rodin ? (bold ? FaceRodinBold : FaceRodin) : (bold ? FaceHanBold : FaceHan);
 		}
 
-		/// <summary>How well <paramref name="key"/> names the regular face of the family spelt <paramref name="family"/>; -1 when it does not.</summary>
-		private static int RegularRank(string key, string family)
-		{
-			if (!key.StartsWith(family, System.StringComparison.Ordinal)) return -1;
-			string rest = key.Substring(family.Length);
-			for (int i = 0; i < RegularSuffixes.Length; i++)
-			{
-				if (rest == RegularSuffixes[i]) return i;
-			}
-			return -1;
-		}
-
-		/// <summary>The listed name that best matches one of the family's spellings, or null.</summary>
-		private static string FindListed(string[] installed, string[] keys, string[] spellings, bool bold, out int rank)
-		{
-			string found = null;
-			rank = int.MaxValue;
-			foreach (string spelling in spellings)
-			{
-				string family = FontKey(spelling);
-				for (int i = 0; i < installed.Length; i++)
-				{
-					int r = bold ? BoldRank(keys[i], family) : RegularRank(keys[i], family);
-					if (r < 0 || r >= rank) continue;
-					rank = r;
-					found = installed[i];
-				}
-			}
-			return found;
-		}
-
-		/// <summary>Words that mark a CJK family in the system's list, for the log (in FontKey form: "SourceHanSansSC-Bold" counts).</summary>
-		private static readonly string[] CjkWords =
-		{
-			"pingfang", "苹方", "蘋方", "yahei", "雅黑", "hiragino", "冬青", "ヒラギノ", "sourcehan", "思源", "notosanscjk", "notosanssc",
-			"heiti", "黑体", "黑體", "droidsans", "arialunicode"
-		};
-
+		/// <summary>A piece of a longer text (cut by Fit, a line of a paragraph) is drawn in the face of the whole.</summary>
 		/// <summary>
-		/// The regular UI font's names and a real bold face, from the system's font list (Font.GetOSInstalledFontNames),
-		/// matched with case, spaces and hyphens ignored and under localized or PostScript-like spellings. Each family is asked
-		/// for under the name the system lists it by. Bold Chinese then comes from the heavy face of the regular font's family
-		/// (or of the first CJK family that has one listed), not Unity's synthesised (smeared) bold; only listed faces count,
-		/// since a name Unity does not find falls through silently to the next one. When nothing is listed or the list cannot
-		/// be read, the names stay as they were asked for before and bold stays synthesised. The bold font's later names are
-		/// the regular ones, so glyphs its face lacks still come from the regular font. Logged once, with the CJK names Unity
-		/// lists, so a run's Player.log shows what the system offers.
+		/// The font for the labels of one group (a segmented choice, a row of tabs): the usual choice when every label would
+		/// be Rodin, else Source Han Sans for all of them.
 		/// </summary>
-		private static void LookUpFonts()
+		public static ReSekaiFont GroupFont(string[] labels)
 		{
-			string[] installed;
-			try
+			if (!ownRodin) return ReSekaiFont.Ui;
+			foreach (string label in labels)
 			{
-				installed = Font.GetOSInstalledFontNames();
+				if (!string.IsNullOrEmpty(label) && (RodinUse(label) & 2) == 0) return ReSekaiFont.Han;
 			}
-			catch (System.Exception ex)
-			{
-				Debug.Log("[ReSekaiGui] fonts: system font list unavailable (" + ex.Message + "); regular names as asked, synthesised bold");
-				return;
-			}
-			if (installed == null || installed.Length == 0)
-			{
-				Debug.Log("[ReSekaiGui] fonts: no system font list; regular names as asked, synthesised bold");
-				return;
-			}
-
-			var keys = new string[installed.Length];
-			var cjk = new List<string>();
-			for (int i = 0; i < installed.Length; i++)
-			{
-				keys[i] = string.IsNullOrEmpty(installed[i]) ? string.Empty : FontKey(installed[i]);
-				foreach (string word in CjkWords)
-				{
-					if (keys[i].Contains(word))
-					{
-						cjk.Add(installed[i]);
-						break;
-					}
-				}
-			}
-			Debug.Log($"[ReSekaiGui] system fonts listed: {installed.Length}, CJK-looking {cjk.Count}: "
-				+ (cjk.Count == 0 ? "none" : string.Join(" | ", cjk.GetRange(0, Mathf.Min(30, cjk.Count)))));
-
-			int first = -1;
-			for (int f = 0; f < UiFamilies.Length; f++)
-			{
-				string listed = FindListed(installed, keys, UiFamilies[f], false, out _);
-				if (listed == null) continue;
-				uiNames[f] = listed;
-				if (first < 0) first = f;
-			}
-			bool cjkFirst = first >= 0 && first < UiFamilies.Length - LatinOnlyFamilies;
-			if (first < 0) Debug.Log("[ReSekaiGui] UI font: no family of the list is listed; asked by name as before");
-			else if (cjkFirst) Debug.Log($"[ReSekaiGui] UI font: {uiNames[first]} (Latin and Chinese)");
-			else Debug.Log($"[ReSekaiGui] UI font: {uiNames[first]}; no CJK family of the list is listed, so Chinese comes from Unity's built-in fallback fonts");
-
-			// The heavy face of the regular font's family first, then of the other CJK families in order.
-			string face = null;
-			int faceFamily = -1;
-			if (cjkFirst) face = FindListed(installed, keys, UiFamilies[first], true, out _);
-			if (face != null) faceFamily = first;
-			for (int f = 0; face == null && f < UiFamilies.Length - LatinOnlyFamilies; f++)
-			{
-				face = FindListed(installed, keys, UiFamilies[f], true, out _);
-				if (face != null) faceFamily = f;
-			}
-			if (face == null)
-			{
-				Debug.Log("[ReSekaiGui] bold face: none listed for a CJK family, synthesised bold");
-				return;
-			}
-			var names = new List<string> { face };
-			names.AddRange(uiNames);
-			boldFont = Font.CreateDynamicFontFromOSFont(names.ToArray(), 15);
-			Debug.Log($"[ReSekaiGui] bold face: {face} ({UiFamilies[faceFamily][0]}{(faceFamily == first ? ", the UI font's own" : ", another family than the UI font")})");
+			return ReSekaiFont.Ui;
 		}
 
-		/// <summary>The real bold face of the UI font, or null (bold is then synthesised, as before).</summary>
-		public static bool HasBoldFace => fonts[UiBoldSlot] != null;
+		private static void SameFace(string piece, string whole)
+		{
+			if (!ownRodin || string.IsNullOrEmpty(piece) || string.IsNullOrEmpty(whole) || ReferenceEquals(piece, whole)) return;
+			rodinFor[piece] = RodinUse(whole);
+		}
+
+		// Where a face's glyphs sit in the line box Unity lays out, in em (font units / 1000), from the fonts' own tables
+		// and from what Unity reports (probe "fontlog", 12-15): Source Han Sans has ascender 1160 and descender 288, so a
+		// line is 1.448 em tall with the baseline 1.16 em down; its ideographs fill the em box from 880 above the baseline
+		// to 120 below and its capitals are 733 tall. Rodin has ascender 880, descender 120 and a line gap of 1000: one line
+		// is laid out 1 em tall (CalcSize), the gap only counts between lines (GUIStyle.lineHeight is 2 em, which is why
+		// wrapped text is never Rodin). A label centred by Unity centres the line box, not the glyphs, so each face is
+		// moved by the difference (GUIStyle.contentOffset, a fraction of the type size, so it holds at every interface
+		// scale), and Rodin's upper and lower anchors are moved to where Source Han's baseline would be. Checked by
+		// picture at 1600x900 and 5120x2576 (run/ui2-card-*); tune with probe "sset" + "call …ResetKitStyles".
+		/// <summary>Source Han: how far below the middle of its line box the middle of its glyphs is.</summary>
+		private static float hanMiddle = 0.056f;
+		/// <summary>Rodin, middle anchors: the same (its 1 em line box is the em box: next to nothing).</summary>
+		private static float rodinMiddle = -0.005f;
+		/// <summary>Rodin, upper anchors: how far its baseline is above where Source Han's would be.</summary>
+		private static float rodinUpper = 0.28f;
+		/// <summary>Rodin, lower anchors: the same from the bottom of the line box (negative: Rodin's is lower).</summary>
+		private static float rodinLower = -0.168f;
+
+		/// <summary>The move (GUI units, down positive) that puts a face's glyphs where the anchor means them to be.</summary>
+		private static Vector2 FaceShift(int face, int pixelSize, TextAnchor anchor)
+		{
+			int row = (int)anchor / 3;   // 0 upper, 1 middle, 2 lower
+			float em;
+			if (face == FaceRodin || face == FaceRodinBold) em = !ownRodin ? (row == 1 && ownHan ? -hanMiddle : 0f) : row == 0 ? rodinUpper : row == 1 ? -rodinMiddle : rodinLower;
+			else if (face == FaceHan || face == FaceHanBold) em = ownHan && row == 1 ? -hanMiddle : 0f;
+			else em = 0f;
+			return new Vector2(0f, em * pixelSize);
+		}
 
 		/// <summary>
 		/// The type ramp: the size a text asked for, as drawn. Small sizes grow most so the tiers stay apart and nothing is
@@ -419,7 +523,7 @@ namespace ReSekai
 			Font font = Resources.Load<Font>(resource);
 			if (font != null) return font;
 			Debug.LogWarning("[ReSekaiGui] font missing: " + resource);
-			return fonts[0];
+			return faces[FaceHan];
 		}
 
 		/// <summary>Finger movement (GUI units) before a touch counts as scrolling or as sliding sideways.</summary>

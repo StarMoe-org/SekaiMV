@@ -191,7 +191,7 @@ namespace ReSekai
 				previous = t;
 				n++;
 			}
-			return $"last 5 s: {n} frames, longest wait {longest * 1000f:0} ms, target {Application.targetFrameRate} fps, vsync {QualitySettings.vSyncCount}, display {Screen.currentResolution.refreshRateRatio.value:0.#} Hz";
+			return $"last 5 s: {n} frames, longest wait {longest * 1000f:0} ms, target {Application.targetFrameRate} fps, vsync {QualitySettings.vSyncCount}, display {ReSekaiMac.RefreshRate():0.#} Hz";
 		}
 
 		private static Type Find(string name)

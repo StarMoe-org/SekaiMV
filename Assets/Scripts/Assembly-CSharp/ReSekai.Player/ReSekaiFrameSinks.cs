@@ -163,7 +163,7 @@ namespace ReSekai
 #if UNITY_STANDALONE || UNITY_EDITOR
 	public struct ReSekaiVideoOptions
 	{
-		/// <summary>0 H.264 (libx264), 1 H.265 (libx265), 2 H.265 on the NVIDIA encoder (hevc_nvenc).</summary>
+		/// <summary>0 H.264 (libx264), 1 H.265 (libx265), 2 H.265 on the encoder chip (<see cref="ReSekaiRenderQuality.GpuEncoderName"/>).</summary>
 		public int Codec;
 		public int Crf;
 		/// <summary>Index into <see cref="ReSekaiRenderQuality.EncoderPresets"/>.</summary>
@@ -174,6 +174,8 @@ namespace ReSekai
 		public int Hdr;
 		/// <summary>Nits of a full white in an HDR video.</summary>
 		public int HdrPeak;
+		/// <summary>Checked options of the player's own (<see cref="ReSekaiEncoderArgs"/>).</summary>
+		public string ExtraArgs;
 		/// <summary>Stored in the file's comment tag.</summary>
 		public string Comment;
 
@@ -188,7 +190,8 @@ namespace ReSekai
 				Chroma444 = q.chroma444,
 				Hdr = Mathf.Clamp(q.hdr, 0, 3),
 				HdrPeak = ReSekaiRenderQuality.HdrPeakOf(q),
-				Comment = ReSekai.ReSekaiApp.Product + ": " + q.Summary()
+				ExtraArgs = q.encoderArgs,
+				Comment = ReSekai.ReSekaiApp.Product + ": " + q.Summary() + (string.IsNullOrEmpty(q.encoderArgs) ? string.Empty : " " + q.encoderArgs)
 			};
 		}
 
@@ -232,30 +235,47 @@ namespace ReSekai
 				? options.Chroma444 ? (options.TenBit ? "yuv444p16le" : "yuv444p") : (options.TenBit ? "p010le" : "nv12")
 				: (options.Chroma444 ? "yuv444p" : "yuv420p") + (options.TenBit ? "10le" : string.Empty);
 			string convert = format == ReSekaiFrameFormat.Nv12 ? string.Empty
-				: $"-vf scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int+full_chroma_inp,format={pixFmt} ";
+				: $"-vf scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int+full_chroma_inp,format={pixFmt},{FrameTags("bt709", "bt709", "bt709")} ";
 			string preset = ReSekaiRenderQuality.EncoderPresets[options.Preset];
 			string encoder;
-			if (gpu)
+			if (gpu && ReSekaiRenderQuality.AppleEncoder)
+			{
+				encoder = $"-c:v hevc_videotoolbox -profile:v {(options.TenBit ? "main10" : "main")} " + AppleQuality(options.Crf, (double)width * height * fps) +
+					"-tag:v hvc1 " + ReSekaiEncoderArgs.Build(options.ExtraArgs);
+			}
+			else if (gpu)
 			{
 				// Constant quality like CRF (0 would mean "automatic" here, so at least 1); B-frames, lookahead and
 				// adaptive quantisation as in the slower software presets.
 				string profile = options.Chroma444 ? "rext" : options.TenBit ? "main10" : "main";
 				encoder = $"-c:v hevc_nvenc -preset {ReSekaiRenderQuality.GpuEncoderPresets[options.Preset]} -tune hq -profile:v {profile} " +
-					$"-rc vbr -cq {Mathf.Max(1, options.Crf)} -b:v 0 -bf 3 -rc-lookahead 32 -spatial-aq 1 -temporal-aq 1 -tag:v hvc1 ";
+					$"-rc vbr -cq {Mathf.Max(1, options.Crf)} -b:v 0 -bf 3 -rc-lookahead 32 -spatial-aq 1 -temporal-aq 1 -tag:v hvc1 " + ReSekaiEncoderArgs.Build(options.ExtraArgs);
 			}
 			else if (options.Codec == 1)
 			{
-				encoder = $"-c:v libx265 -preset {preset} -crf {options.Crf} -tag:v hvc1 -x265-params log-level=error ";
+				encoder = $"-c:v libx265 -preset {preset} -crf {options.Crf} -tag:v hvc1 " + ReSekaiEncoderArgs.Build(options.ExtraArgs, "log-level=error");
 			}
 			else
 			{
-				encoder = $"-c:v libx264 -preset {preset} -crf {options.Crf} ";
+				encoder = $"-c:v libx264 -preset {preset} -crf {options.Crf} " + ReSekaiEncoderArgs.Build(options.ExtraArgs);
 			}
 			string comment = string.IsNullOrEmpty(options.Comment) ? string.Empty : $"-metadata comment=\"{options.Comment.Replace("\"", "'")}\" ";
 			process = ReSekaiChildProcess.Start(ffmpeg, "-y -hide_banner -loglevel warning " + input + audioIn + audioOut + convert + encoder +
 				$"-pix_fmt {pixFmt} " + tags + comment + "-movflags +faststart " + $"\"{path}\"", true, false, true);
 			new Thread(ReadLog) { IsBackground = true, Name = "ReSekaiFfmpegLog" }.Start();
 			StartWorkers(1, "ReSekaiFfmpegWriter", Loop);
+		}
+
+		/// <summary>The colour description on the converted frames: newer versions of ffmpeg take it from there, not from the output options.</summary>
+		private static string FrameTags(string primaries, string transfer, string matrix) =>
+			$"setparams=range=tv:color_primaries={primaries}:color_trc={transfer}:colorspace={matrix}";
+
+		/// <summary>CRF on the scale of Apple's encoder (as <see cref="StartHdr"/> does for Dolby Vision), or about the bitrate x265 would end up with.</summary>
+		private static string AppleQuality(int crf, double pixelsPerSecond)
+		{
+			if (!ReSekaiRenderQuality.GpuEncoderNeedsBitrate) return $"-q:v {Mathf.Clamp(Mathf.RoundToInt(100f - crf / 0.45f), 25, 100)} ";
+			double bits = pixelsPerSecond * 0.1 * Math.Pow(2.0, (18 - crf) / 6.0);
+			return $"-b:v {(long)Math.Min(400e6, Math.Max(2e6, bits)) / 1000}k ";
 		}
 
 		/// <summary>
@@ -293,8 +313,8 @@ namespace ReSekai
 				: string.Empty);
 			string preset = ReSekaiRenderQuality.EncoderPresets[options.Preset];
 			string comment = string.IsNullOrEmpty(options.Comment) ? string.Empty : $"-metadata comment=\"{options.Comment.Replace("\"", "'")}\" ";
-			return ReSekaiChildProcess.Start(ffmpeg, "-y -hide_banner -loglevel warning " + input + audioIn + audioOut + $"-vf {scale},format=yuv420p10le " +
-				$"-c:v libx265 -preset {preset} -crf {options.Crf} -tag:v hvc1 -x265-params {x265} " +
+			return ReSekaiChildProcess.Start(ffmpeg, "-y -hide_banner -loglevel warning " + input + audioIn + audioOut + $"-vf {scale},format=yuv420p10le,{FrameTags("bt2020", transfer, "bt2020nc")} " +
+				$"-c:v libx265 -preset {preset} -crf {options.Crf} -tag:v hvc1 " + ReSekaiEncoderArgs.Build(options.ExtraArgs, x265) +
 				"-pix_fmt yuv420p10le " + tags + comment + "-movflags +faststart " + $"\"{path}\"", true, false, true);
 		}
 
@@ -380,9 +400,9 @@ namespace ReSekai
 			process.Dispose();
 		}
 
-		/// <summary>One black 10-bit frame through the NVIDIA encoder, at a size that needs a recent chip.</summary>
-		public const string GpuEncoderTestArgs =
-			"-hide_banner -loglevel error -f lavfi -i color=black:s=4096x2304:r=1 -frames:v 1 -pix_fmt p010le -c:v hevc_nvenc -profile:v main10 -f null -";
+		/// <summary>One black 10-bit frame through the encoder chip, at a size that needs a recent one.</summary>
+		public static string GpuEncoderTestArgs(string quality) =>
+			$"-hide_banner -loglevel error -f lavfi -i color=black:s=4096x2304:r=1 -frames:v 1 -pix_fmt p010le -c:v {ReSekaiRenderQuality.GpuEncoderName} -profile:v main10 {quality} -f null -";
 
 		/// <summary>Runs ffmpeg with these arguments and says whether it succeeded within 20 s. Call off the main thread.</summary>
 		public static bool TestEncode(string exe, string arguments)

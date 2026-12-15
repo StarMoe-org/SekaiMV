@@ -63,7 +63,7 @@ namespace Sekai.MVPlayer
 			float titleWidth = close.x - box.x - 24f - 12f;
 			G.Line(new Rect(box.x + 24f, box.y + 20f, titleWidth, 26f), $"给{CharacterName(wearer)}换上谁的发型？", 17, G.TextColor, true);
 			G.Line(new Rect(box.x + 24f, box.y + 46f, titleWidth, 20f), spec == null ? "先选角色，再到换装界面按图挑发型" : "现在：" + MVHairCatalog.Describe(spec), 12,
-				spec == null ? G.TextDim : G.AccentColor);
+				spec == null ? G.TextDim : G.AccentInk);
 
 			Rect view = new Rect(box.x + 24f, box.y + 82f, w - 36f, h - 82f - footer);
 			float width = Mathf.Min(G.BeginScroll(35, view, ref hairScroll, content), inner);
@@ -105,14 +105,14 @@ namespace Sekai.MVPlayer
 
 			bool wide = width >= 620f;
 			float unitWidth = 0f;
-			foreach (string unitName in UnitNames.Values) unitWidth = Mathf.Max(unitWidth, G.Measure(unitName, 12) + 4f);
+			foreach (string unitName in UnitNames.Values) unitWidth = Mathf.Max(unitWidth, G.Measure(unitName, 13) + 4f);
 			float gridX = wide ? unitWidth + 14f : 0f;
 			int perRow = wide ? 6 : Mathf.Max(2, (int)(width / 112f));
 			float cell = (width - gridX - 6f * (perRow - 1)) / perRow;
 			foreach (IGrouping<UnitType, MasterGameCharacter> unit in Master.GetMasterGameCharacterList().OrderBy(c => c.id)
 				.Where(c => !hairSameBuild || MVHairCatalog.IsSameFigureGroup(wearer, c)).GroupBy(c => c.UnitType))
 			{
-				if (draw) G.Line(new Rect(0f, y, wide ? unitWidth : width, wide ? 40f : 20f), UnitName(unit.Key), 12, G.TextDim);
+				if (draw) G.Line(new Rect(0f, y, wide ? unitWidth : width, wide ? 40f : 20f), UnitName(unit.Key), 13, G.TextDim);
 				if (!wide) y += 22f;
 				int i = 0;
 				foreach (MasterGameCharacter donor in unit)
@@ -128,8 +128,9 @@ namespace Sekai.MVPlayer
 						MVPresets.KeepSong();
 					}
 					if (Event.current.type != EventType.Repaint) continue;
-					G.Round(r, 10f, chosen ? G.AccentColor : hover && !down ? G.ButtonColor : G.Raised);
-					G.Line(new Rect(r.x + 6f, r.y, r.width - 12f, r.height), CharacterName(donor), 12, chosen ? G.OnAccent : G.TextColor, chosen, TextAnchor.MiddleCenter);
+					G.Round(r, 10f, chosen ? Color.Lerp(G.PanelColor, G.AccentColor, 0.12f) : hover && !down ? G.SelectedColor : G.Raised);
+					if (chosen) G.RoundOutline(r, 10f, 2f, G.AccentLight);
+					G.Line(new Rect(r.x + 6f, r.y, r.width - 12f, r.height), CharacterName(donor), 12, G.TextColor, chosen, TextAnchor.MiddleCenter, ReSekaiFont.Game);
 				}
 				y += (i + perRow - 1) / perRow * 46f + 4f;
 			}

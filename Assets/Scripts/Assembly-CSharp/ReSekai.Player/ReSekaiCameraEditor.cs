@@ -301,8 +301,10 @@ namespace ReSekai
 		private void DrawCameraEditor(Rect panel)
 		{
 			Claim(panel);
-			G.Round(panel, 20f, G.PanelFill);
-			G.RoundOutline(panel, 20f, 1f, G.Hairline);
+			// The editor lies on the picture like the play bar: slate, everything in it in the slate palette.
+			using var onSlate = G.Slate();
+			G.Round(panel, 24f, G.OverlayFill);
+			G.RoundOutline(panel, 24f, 1.5f, G.OverlayEdge);
 			if (Event.current.type == EventType.Layout) offPathShown = player.IsCameraOffPath;
 			if (selectedKey != null && !Timeline.Keyframes.Contains(selectedKey)) selectedKey = null;
 
@@ -460,7 +462,7 @@ namespace ReSekai
 				if (headShown)
 				{
 					G.Fill(new Rect(hx - 1f, ruler.y + 8f, 2f, track.yMax - ruler.y - 8f), G.AccentColor);
-					G.Round(tagRect, 6f, G.AccentColor);
+					G.Round(tagRect, 6f, G.AccentFill);
 					G.Text(tagRect, tag, 11, G.OnAccent, false, TextAnchor.MiddleCenter, false, ReSekaiFont.Mono);
 				}
 				if (timelineDrag == TimelineDrag.Key && keyMoved && selectedKey != null)
@@ -468,8 +470,8 @@ namespace ReSekai
 					string text = FormatEditTime(selectedKey.timeMs);
 					float w = G.Measure(text, 13) + 24f;
 					Rect tip = new Rect(Mathf.Clamp(X(selectedKey.timeMs) - w / 2f, r.x, r.xMax - w), track.y - 34f, w, 28f);
-					G.Round(tip, 8f, new Color(0.02f, 0.024f, 0.04f, 0.96f));
-					G.RoundOutline(tip, 8f, 1f, G.HairlineStrong);
+					G.Round(tip, 8f, G.SlateDeep);
+					G.RoundOutline(tip, 8f, 1.5f, G.OverlayEdge);
 					G.Text(tip, text, 13, G.TextColor, false, TextAnchor.MiddleCenter);
 				}
 			}
@@ -783,7 +785,7 @@ namespace ReSekai
 				bool cut = i > 0 && k.ease == KeyEase.Cut;
 				bool selected = k == selectedKey;
 				if (G.ListRow(r, selected, 0x4B00 + i, r.width - 42f, 10f)) GoToKeyframe(k);
-				ReSekaiIcons.Draw(new Rect(r.x + 10f, r.y, 12f, r.height), ReSekaiIcon.Diamond, selected ? Color.white : cut ? G.CutColor : G.KeyColor, 10f);
+				ReSekaiIcons.Draw(new Rect(r.x + 10f, r.y, 12f, r.height), ReSekaiIcon.Diamond, selected ? (G.OnSlate ? Color.white : G.AccentInk) : cut ? G.CutColor : G.KeyColor, 10f);
 				G.Text(new Rect(r.x + 32f, r.y, 76f, r.height), ReSekaiClock.FormatTimeMs(k.timeMs - player.Clock.StartMs), 13, G.TextColor, false, TextAnchor.MiddleLeft, false, ReSekaiFont.Mono);
 				G.Text(new Rect(r.x + 112f, r.y, 80f, r.height), $"视角 {k.fov:F0}°", 12, G.TextDim);
 				if (i > 0) G.Text(new Rect(r.xMax - 104f, r.y, 58f, r.height), EaseLabel(k.ease), 12, EaseInk(k.ease), false, TextAnchor.MiddleRight);

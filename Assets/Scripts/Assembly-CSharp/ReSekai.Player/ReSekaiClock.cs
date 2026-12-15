@@ -89,18 +89,13 @@ namespace ReSekai
 
 		private static readonly int[] OfferedRates = { 30, 120, 144, 165 };
 
-		private static double DisplayHz
-		{
-			get
-			{
-				double hz = Screen.currentResolution.refreshRateRatio.value;
-				return hz > 1.0 ? hz : 60.0;
-			}
-		}
+		/// <summary>The display's real refresh rate (ReSekaiMac.RefreshRate: Unity's own number can be another mode's).</summary>
+		public static double DisplayHz => ReSekaiMac.RefreshRate();
 
 		/// <summary>
 		/// The rates a viewer can pick (<see cref="ReSekaiQualityProfile.frameRate"/>), in order: 30, the game's 60 (0),
-		/// then 120, 144, 165 up to the display's refresh rate, and the display's own rate when it is none of these.
+		/// half the display's refresh rate where that is above 60 (80 on a 160 Hz display: in step with it), then 120, 144,
+		/// 165 up to the display's refresh rate, and the display's own rate when it is none of these.
 		/// </summary>
 		public static List<int> FrameRateChoices()
 		{
@@ -113,9 +108,36 @@ namespace ReSekai
 			}
 			int own = (int)Math.Round(hz);
 			if (own > 60 && !choices.Contains(own)) choices.Add(own);
+			int half = (int)Math.Round(hz / 2.0);
+			if (half > 61 && !choices.Contains(half)) choices.Add(half);
 			choices.Sort();
 			choices.Insert(choices.FindIndex(r => r > 60) is int at && at >= 0 ? at : choices.Count, 0);
 			return choices;
+		}
+
+		/// <summary>The rates of <see cref="FrameRateChoices"/> the display shows evenly (a whole fraction of its refresh rate), highest first.</summary>
+		public static List<int> EvenRates()
+		{
+			var even = new List<int>();
+			foreach (int rate in FrameRateChoices())
+			{
+				if (rate > 0 && SyncDivisor(rate) > 0) even.Add(rate);
+			}
+			even.Reverse();
+			return even;
+		}
+
+		/// <summary>
+		/// A saved rate as it applies on this display: one above the display's refresh rate (165 saved, the display now at
+		/// 160 Hz) becomes the display's own rate instead of falling back to the game's 60.
+		/// </summary>
+		public static int EffectiveRate(int saved)
+		{
+			if (saved <= 0) return 0;
+			List<int> choices = FrameRateChoices();
+			if (choices.Contains(saved)) return saved;
+			int own = (int)Math.Round(DisplayHz);
+			return saved > own && choices.Contains(own) ? own : 0;
 		}
 
 		/// <summary>
@@ -146,8 +168,8 @@ namespace ReSekai
 		public void ApplyLivePace()
 		{
 			if (IsFixedStep) return;
-			int rate = ReSekaiRenderQuality.Preview.frameRate;
-			if (rate > 0 && FrameRateChoices().Contains(rate))
+			int rate = EffectiveRate(ReSekaiRenderQuality.Preview.frameRate);
+			if (rate > 0)
 			{
 				int divisor = SyncDivisor(rate);
 				QualitySettings.vSyncCount = divisor;
@@ -157,8 +179,11 @@ namespace ReSekai
 			}
 			else
 			{
-				QualitySettings.vSyncCount = 0;
-				Application.targetFrameRate = SimulationFps;
+				// The game's 60: in step with the display where a whole fraction of its refresh rate is 60 (60, 120, 240 Hz),
+				// by the engine's timer elsewhere, as the game does.
+				int divisor = SyncDivisor(SimulationFps);
+				QualitySettings.vSyncCount = divisor;
+				Application.targetFrameRate = divisor > 0 ? -1 : SimulationFps;
 				UTJ.SpringManager.FollowFrameTime = false;
 				LiveRate = SimulationFps;
 			}
@@ -219,6 +244,50 @@ namespace ReSekai
 			stepFrames = 0;
 		}
 
+		// Frame spacing while playing, for the log: how even the frames really are on this machine.
+		private int paceFrames, paceLate;
+		private double paceSum, paceSumSq;
+		private float paceMin = float.MaxValue, paceMax, paceSince = -1f;
+		private const float PaceLogEvery = 10f;
+
+		/// <summary>
+		/// Every ten seconds of live playback one line: frames, their mean spacing, the spread (standard deviation, shortest
+		/// and longest), how many came later than one and a half times the mean, and what paces them. A run's Player.log
+		/// then shows whether frames are uneven and why (12-15, user: 「有点jitter我感觉」).
+		/// </summary>
+		private void NotePace()
+		{
+			if (IsFixedStep || IsPaused || settleActive || stepActive)
+			{
+				paceSince = -1f;
+				return;
+			}
+			float now = Time.realtimeSinceStartup, dt = Time.unscaledDeltaTime;
+			if (paceSince < 0f)
+			{
+				paceSince = now;
+				paceFrames = paceLate = 0;
+				paceSum = paceSumSq = 0.0;
+				paceMin = float.MaxValue;
+				paceMax = 0f;
+				return;
+			}
+			paceFrames++;
+			paceSum += dt;
+			paceSumSq += (double)dt * dt;
+			paceMin = Mathf.Min(paceMin, dt);
+			paceMax = Mathf.Max(paceMax, dt);
+			double meanSoFar = paceSum / paceFrames;
+			if (paceFrames > 10 && dt > 1.5 * meanSoFar) paceLate++;
+			if (now - paceSince < PaceLogEvery) return;
+			double mean = paceSum / paceFrames;
+			double sd = Math.Sqrt(Math.Max(0.0, paceSumSq / paceFrames - mean * mean));
+			string pacedBy = QualitySettings.vSyncCount > 0 ? $"vsync {QualitySettings.vSyncCount}" : $"timer {Application.targetFrameRate}";
+			Debug.Log($"[ReSekaiPace] {now - paceSince:0.0} s: {paceFrames} frames ({paceFrames / (now - paceSince):0.0} fps), spacing mean {mean * 1000.0:0.00} ms, sd {sd * 1000.0:0.00}, "
+				+ $"min {paceMin * 1000f:0.00}, max {paceMax * 1000f:0.00}, late {paceLate}; paced by {pacedBy}, display {DisplayHz:0.##} Hz ({1000.0 / DisplayHz:0.00} ms), speed {PlaybackSpeed:0.##}");
+			paceSince = -1f;
+		}
+
 		/// <summary>
 		/// Advance by the engine's own delta, which already includes pause, speed and the hitch cap. Also in the frame the
 		/// player is paused in: the engine fixes a frame's delta when the frame begins, so the timelines and the Animators
@@ -226,6 +295,7 @@ namespace ReSekai
 		/// </summary>
 		public void Advance()
 		{
+			NotePace();
 			if (!IsFixedStep)
 			{
 				if (stepActive)

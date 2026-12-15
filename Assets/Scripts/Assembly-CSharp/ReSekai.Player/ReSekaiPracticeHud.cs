@@ -113,7 +113,7 @@ namespace ReSekai
 			G.Round(c, size / 2f, new Color(0f, 0f, 0f, 0.5f));
 			G.RoundOutline(c, size / 2f, 3f, LoopColor);
 			G.Text(c, n.ToString(), 64, Color.white, true, TextAnchor.MiddleCenter);
-			if (!practice.CountdownIsResume) G.ShadowText(new Rect(area.center.x - 160f, c.yMax + 10f, 320f, 24f), "回到循环起点，准备", 14, G.TextColor, false, TextAnchor.MiddleCenter, true);
+			if (!practice.CountdownIsResume) G.ShadowText(new Rect(area.center.x - 160f, c.yMax + 10f, 320f, 24f), "回到循环起点，准备", 14, Color.white, false, TextAnchor.MiddleCenter, true);
 		}
 
 		// ------------------------------------------------------------------ time bar
@@ -164,9 +164,9 @@ namespace ReSekai
 					string text = (start ? "循环起点 " : "循环终点 ") + ReSekaiClock.FormatTimeMs(ms - player.Clock.StartMs);
 					float w = G.Measure(text, 13) + 24f;
 					Rect tip = new Rect(Mathf.Clamp(toX(ms) - w / 2f, rect.x, Mathf.Max(rect.x, rect.xMax - w)), rect.y - 44f, w, 30f);
-					G.Round(tip, 9f, new Color(0.02f, 0.024f, 0.04f, 0.96f));
-					G.RoundOutline(tip, 9f, 1f, LoopColor);
-					G.Text(tip, text, 13, G.TextColor, false, TextAnchor.MiddleCenter);
+					G.Round(tip, 15f, G.SlateDeep);
+					G.RoundOutline(tip, 15f, 1.5f, LoopColor);
+					G.Text(tip, text, 13, Color.white, false, TextAnchor.MiddleCenter);
 				}
 				return false;
 			}
@@ -343,7 +343,7 @@ namespace ReSekai
 					bookmarkNameInput = mark.label;
 					GUIUtility.keyboardControl = 0;
 				}
-				G.Text(new Rect(r.x + 12f, r.y, 70f, r.height), TimeText(mark.timeMs), 13, i == current ? G.AccentColor : G.TextDim, false, TextAnchor.MiddleLeft, false, ReSekaiFont.Mono);
+				G.Text(new Rect(r.x + 12f, r.y, 70f, r.height), TimeText(mark.timeMs), 13, i == current ? G.AccentInk : G.TextDim, false, TextAnchor.MiddleLeft, false, ReSekaiFont.Mono);
 				G.Line(new Rect(r.x + 84f, r.y, r.width - 84f - 92f, r.height), mark.label, 14, G.TextColor, i == selectedBookmark);
 				bool looping = practice.LoopActive && practice.LoopStartMs == mark.timeMs;
 				if (G.Button(new Rect(r.xMax - 84f, r.y, 40f, 40f), null, ReSekaiIcon.Refresh, looping ? Look.Tinted : Look.Ghost, looping, "循环这一段（到下一个书签）", radius: 10f)) loop = i;

@@ -336,9 +336,10 @@ namespace ReSekai
 			Rect r = Rect.MinMaxRect(a.x, a.y, b.x, b.y);
 			if (r.width < 2f || r.height < 2f) return;
 			r = new Rect(r.x - 4f, r.y - 4f, r.width + 8f, r.height + 8f);
-			float radius = Mathf.Min(16f, r.height * 0.32f);
-			RoundOutline(r, radius, 2.5f, AccentColor);
-			RoundOutline(new Rect(r.x - 3f, r.y - 3f, r.width + 6f, r.height + 6f), radius + 3f, 3f, Accent(0.25f));
+			// Controls are pills: the ring follows them (a tall row keeps a moderate corner).
+			float radius = Mathf.Min(26f, r.height * 0.5f);
+			RoundOutline(r, radius, 2.5f, AccentFill);
+			RoundOutline(new Rect(r.x - 3f, r.y - 3f, r.width + 6f, r.height + 6f), radius + 3f, 3f, Accent(0.3f));
 		}
 
 		/// <summary>Once a frame: last frame's places become what moves are judged on.</summary>

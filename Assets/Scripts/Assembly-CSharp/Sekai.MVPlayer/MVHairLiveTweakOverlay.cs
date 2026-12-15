@@ -160,7 +160,7 @@ namespace Sekai.MVPlayer
 			Cover(box);
 			G.FloatingPanel(box, 18f);
 			G.Line(new Rect(box.x + 16f, box.y + 12f, w - 76f, 24f), "移植发型设置", 16, G.TextColor, true);
-			G.Line(new Rect(box.x + 16f, box.y + 36f, w - 76f, 18f), MVHairCatalog.Describe(spec), 12, G.AccentColor);
+			G.Line(new Rect(box.x + 16f, box.y + 36f, w - 76f, 18f), MVHairCatalog.Describe(spec), 12, G.AccentInk);
 			if (G.Button(new Rect(box.xMax - 54f, box.y + 10f, 44f, 44f), null, ReSekaiIcon.Close, G.Look.Ghost, false, "收起", null, 0, ReSekaiIcon.None, null, null, 22f)) open = false;
 			G.Fill(new Rect(box.x + 16f, box.y + 60f, inner, 1f), G.Hairline);
 			Rect view = new Rect(box.x + 16f, box.y + 68f, w - 22f, h - 80f);

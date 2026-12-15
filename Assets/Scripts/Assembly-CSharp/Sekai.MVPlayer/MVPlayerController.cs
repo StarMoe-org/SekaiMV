@@ -623,6 +623,8 @@ namespace Sekai.MVPlayer
 		}
 
 		private ReSekaiQualityProfile activeQuality;
+		/// <summary>The stage camera's renderPostProcessing before TAA turned it on.</summary>
+		private bool postProcessingBeforeTaa;
 
 		/// <summary>The picture options in use (a copy of the watching or the rendering profile).</summary>
 		public ReSekaiQualityProfile ActiveQuality => activeQuality;
@@ -648,12 +650,33 @@ namespace Sekai.MVPlayer
 				if (mainCamera.TryGetComponent<UniversalAdditionalCameraData>(out var data))
 				{
 					data.antialiasingQuality = AntialiasingQuality.High;
+					// TAA (experimental) is the render pipeline's own, asked for on the camera; SMAA is the game's, in its post
+					// chain below. The pipeline runs TAA only on a base camera without a stack, with post-processing on and no MSAA.
+					bool wasTaa = data.antialiasing == AntialiasingMode.TemporalAntiAliasing;
+					if (quality.taa)
+					{
+						data.antialiasing = AntialiasingMode.TemporalAntiAliasing;
+						// The game leaves the pipeline's own post-processing off on this camera (its post chain is a pass of its
+						// own); TAA is resolved in the pipeline's, so it goes on while TAA is.
+						if (!wasTaa) postProcessingBeforeTaa = data.renderPostProcessing;
+						data.renderPostProcessing = true;
+					}
+					else if (wasTaa)
+					{
+						data.antialiasing = AntialiasingMode.None;
+						data.renderPostProcessing = postProcessingBeforeTaa;
+					}
+					if (quality.taa != wasTaa)
+					{
+						Debug.Log($"[SekaiMV] TAA {(quality.taa ? "on" : "off")}: camera {mainCamera.name}, render type {data.renderType}, stack {(data.renderType == CameraRenderType.Base ? data.cameraStack.Count : -1)}, "
+							+ $"post-processing {data.renderPostProcessing}, dynamic resolution {mainCamera.allowDynamicResolution}, MSAA {msaa}");
+					}
 				}
 			}
 			if (postEffect != null)
 			{
 				// The MV's post chain applies these every frame (PostEffectV2.SetAntiAliasing, BloomScale).
-				postEffect.SetAntiAliasing(quality.smaa ? AntialiasingMode.SubpixelMorphologicalAntiAliasing : AntialiasingMode.None);
+				postEffect.SetAntiAliasing(quality.smaa && !quality.taa ? AntialiasingMode.SubpixelMorphologicalAntiAliasing : AntialiasingMode.None);
 				postEffect.BloomScale = ReSekaiRenderQuality.EffectiveBloom(quality);
 			}
 			int monitor = Mathf.Clamp(quality.monitor, 0, MonitorScales.Length - 1);

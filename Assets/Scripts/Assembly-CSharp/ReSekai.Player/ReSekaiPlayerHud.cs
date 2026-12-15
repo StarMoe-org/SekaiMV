@@ -686,6 +686,9 @@ namespace ReSekai
 		private float measuredRate;
 		/// <summary>Playing below the chosen rate (set in Update, so every pass of a frame sees the same).</summary>
 		private bool rateWarning;
+		/// <summary>Since when the chosen rate has not been reached (-1: it is), and whether this show has said so.</summary>
+		private float rateLowSince = -1f;
+		private bool rateLowTold;
 
 		/// <summary>The failure panel has put the focus ring on its button (once: from then on the pad moves it).</summary>
 		private bool failureNavStarted;
@@ -709,6 +712,8 @@ namespace ReSekai
 			if (player.Phase != ReSekaiPlayerPhase.Ready)
 			{
 				ShowCursor(true);
+				rateLowSince = -1f;
+				rateLowTold = false;
 				// The controls show for a while once the show starts.
 				lastActivity = Time.unscaledTime;
 				// HandleGamepad runs only once the show is ready: a pad alone must still get out of loading or a failure.
@@ -739,6 +744,15 @@ namespace ReSekai
 			}
 			// Measured while playing at the watching rate: the 设置 drawer warns when the chosen rate is not reached.
 			rateWarning = !player.IsRecorderBusy && !player.Clock.IsPaused && measuredRate > 1f && measuredRate < ReSekaiClock.LiveRate * 0.93f;
+			// Said once per show, without opening the drawer: frames that cannot keep the chosen rate come unevenly spaced,
+			// which reads as jitter (12-15: 120 asked at MSAA 4x on a 5K window, about 80 reached).
+			if (!rateWarning) rateLowSince = -1f;
+			else if (rateLowSince < 0f) rateLowSince = Time.unscaledTime;
+			else if (!rateLowTold && Time.unscaledTime - rateLowSince > 4f)
+			{
+				rateLowTold = true;
+				Toast($"当前画质下只有约 {measuredRate:0} 帧，达不到所选的 {ReSekaiClock.LiveRate:0.#} 帧，画面间隔会不均匀。可在「设置」里降低画质，或改选较低的帧率。", ReSekaiToastKind.Warn);
+			}
 			UpdateAutoFade();
 			CheckPreviewFit();
 			if (player.IsRecorderBusy)
@@ -755,9 +769,11 @@ namespace ReSekai
 				UpdateHiddenHud();
 			}
 			// A text field keeps the keyboard until something else is clicked; a click on the stage counts too.
-			// (The output folder is on the 录制 drawer's 输出 tab, the bookmark name on 练习, the scheme name on 镜头.)
+			// (The output folder is on the 录制 drawer's 输出 tab, the encoder options on its 画质 tab, the bookmark name on 练习, the scheme name on 镜头.)
 			bool fieldShown = hudVisible && !player.IsRecorderBusy
-				&& (focusedField == OutputFieldName ? drawer == Drawer.Output && outputTab == 0 : drawer == (focusedField == BookmarkFieldName ? Drawer.Practice : Drawer.Camera));
+				&& (focusedField == OutputFieldName ? drawer == Drawer.Output && outputTab == 0
+					: focusedField == ReSekaiPlayerSettings.EncoderArgsField ? drawer == Drawer.Output && outputTab == 1
+					: drawer == (focusedField == BookmarkFieldName ? Drawer.Practice : Drawer.Camera));
 			if (typingInField && (!fieldShown || ((Input.GetMouseButtonDown(0) || Input.GetMouseButtonDown(1)) && !IsOverUi(Input.mousePosition))))
 			{
 				GUIUtility.keyboardControl = 0;
@@ -830,7 +846,8 @@ namespace ReSekai
 		{
 			ReSekaiGui.Begin();
 			focusedField = GUI.GetNameOfFocusedControl();
-			typingInField = focusedField == OutputFieldName || focusedField == SchemeFieldName || focusedField == BookmarkFieldName;
+			typingInField = focusedField == OutputFieldName || focusedField == SchemeFieldName || focusedField == BookmarkFieldName
+				|| focusedField == ReSekaiPlayerSettings.EncoderArgsField;
 			switch (player.Phase)
 			{
 				// SekaiMV: while loading, the game's own MV start (song title, loading) is on screen, as in the game.
@@ -849,12 +866,11 @@ namespace ReSekai
 
 		private void DrawLoading()
 		{
-			G.Fill(G.Full, G.Ground);
+			G.GroundFill(G.Full);
 			Rect area = G.Area;
-			G.Glow(new Rect(area.center.x - 520f, area.center.y - 360f, 1040f, 720f), G.Accent(0.12f));
 			float w = Mathf.Min(460f, area.width - 48f);
 			Rect box = new Rect(area.center.x - w / 2f, area.center.y - 84f, w, 168f);
-			G.Line(new Rect(box.x, box.y, w, 34f), player.ContentTitle, 22, G.TextColor, true, TextAnchor.MiddleCenter);
+			G.Line(new Rect(box.x, box.y, w, 34f), player.ContentTitle, 22, G.TextColor, true, TextAnchor.MiddleCenter, ReSekaiFont.Game);
 			G.Line(new Rect(box.x, box.y + 40f, w, 22f), player.LoadingText + "…", 13, G.TextDim, false, TextAnchor.MiddleCenter);
 			G.ProgressBar(new Rect(box.x, box.y + 78f, w, 6f), player.LoadingProgress);
 			string percent = Mathf.RoundToInt(Mathf.Clamp01(player.LoadingProgress) * 100f) + "%";
@@ -870,7 +886,7 @@ namespace ReSekai
 		/// </summary>
 		private void DrawFailure()
 		{
-			G.Fill(G.Full, G.Ground);
+			G.GroundFill(G.Full);
 			Rect area = G.Area;
 			var retryable = player as IReSekaiRetryable;
 			bool canRetry = retryable != null && retryable.CanRetry;
@@ -886,7 +902,7 @@ namespace ReSekai
 			Rect box = new Rect(area.center.x - w / 2f, area.center.y - h / 2f, w, h);
 			G.Panel(box, 20f);
 			Rect tile = new Rect(box.x + 28f, box.y + 28f, 44f, 44f);
-			G.Round(tile, 12f, G.Alpha(G.CutColor, 0.15f));
+			G.Round(tile, 22f, G.Colors.DangerFill);
 			ReSekaiIcons.Draw(tile, ReSekaiIcon.Warning, G.DangerText, 22f);
 			G.Line(new Rect(tile.xMax + 14f, tile.y, w - 114f, 44f), ReSekaiPlayer.Words(ReSekaiPlayerApp.Noun, "加载失败"), 18, G.TextColor, true);
 			G.Paragraph(new Rect(box.x + 28f, tile.yMax + 16f, w - 56f, textHeight), player.FailureText, 14, G.TextDim);
@@ -997,7 +1013,7 @@ namespace ReSekai
 
 			// A soft shade at the top of the stage under the round buttons (the title has its own plate, DrawTitlePlate).
 			Rect full = G.Full;
-			G.Scrim(new Rect(full.x, full.y, full.width, area.y - full.y + 130f), true, 0.55f);
+			G.Scrim(new Rect(full.x, full.y, full.width, area.y - full.y + 130f), true, 0.3f);
 
 			// On a low screen the drawer lies over the end of the bottom panel: drawn after it, and a press there is the drawer's.
 			bool covering = drawer != Drawer.None && CoversBottom(area);
@@ -1023,8 +1039,9 @@ namespace ReSekai
 			holdUpRect = holdDownRect = Rect.zero;
 			float w = Mathf.Min(600f, area.width - Margin * 2f);
 			Rect box = Claim(new Rect(area.center.x - w / 2f, area.y + Margin, w, 108f));
-			G.Round(box, 18f, G.PanelFill);
-			G.RoundOutline(box, 18f, 1f, G.Hairline);
+			using var onSlate = G.Slate();
+			G.Round(box, 20f, G.OverlayFill);
+			G.RoundOutline(box, 20f, 1.5f, G.OverlayEdge);
 			G.Dot(box.x + 27f, box.y + 29f, 5f, G.CutColor);
 			G.Line(new Rect(box.x + 42f, box.y + 15f, w - 62f, 28f), player.Recorder.StatusText, 14, G.TextColor, true);
 			G.ProgressBar(new Rect(box.x + 20f, box.y + 52f, w - 40f, 6f), player.Recorder.Progress);
@@ -1071,15 +1088,15 @@ namespace ReSekai
 		{
 			bool compact = stage.width < CompactWidth;
 			float y = stage.y;
-			if (G.Button(Claim(new Rect(stage.x, y + 2f, TopRowHeight, TopRowHeight)), null, ReSekaiIcon.Back, Look.Overlay, tip: "返回列表（Esc）", radius: 22f))
+			if (G.Button(Claim(new Rect(stage.x, y + 2f, TopRowHeight, TopRowHeight)), null, ReSekaiIcon.Back, Look.Panel, tip: "返回列表（Esc）", radius: 22f))
 			{
 				Ask(ReSekaiPlayer.Words("退出", ReSekaiPlayerApp.Noun, "，返回列表？"), player.ReturnToDashboard);
 			}
 			Rect hide = Claim(new Rect(stage.xMax - TopRowHeight, y + 2f, TopRowHeight, TopRowHeight));
-			if (G.Button(hide, null, ReSekaiIcon.EyeOff, Look.Overlay, tip: "隐藏界面（H）", radius: 22f)) SetHudVisible(false);
+			if (G.Button(hide, null, ReSekaiIcon.EyeOff, Look.Panel, tip: "隐藏界面（H）", radius: 22f)) SetHudVisible(false);
 
 			Rect shot = Claim(new Rect(hide.x - 12f - TopRowHeight, hide.y, TopRowHeight, TopRowHeight));
-			if (G.Button(shot, null, ReSekaiIcon.Image, Look.Overlay, tip: "截屏，不含界面（F12）", radius: 22f)) TakeScreenshot();
+			if (G.Button(shot, null, ReSekaiIcon.Image, Look.Panel, tip: "截屏，不含界面（F12）", radius: 22f)) TakeScreenshot();
 
 			// One group for what opens: the drawers, and the way out of the camera editor while it is on.
 			float width = 4f;
@@ -1093,9 +1110,10 @@ namespace ReSekai
 				if (has) width += topWidths[i] + 4f;
 			}
 			Rect group = Claim(new Rect(shot.x - 12f - width, y, width, 48f));
-			// Almost opaque, as the bottom panel and the drawers: the stage's own text must not show through the labels.
-			G.Round(group, 16f, G.PanelFill);
-			G.RoundOutline(group, 16f, 1f, G.Hairline);
+			// A white pill with its low shadow and a lavender edge (a bright frame must not swallow it); the open tab is slate.
+			G.Drop(group, 24f, 3f, new Color(0f, 0f, 0f, 0.18f));
+			G.Round(group, 24f, Color.white);
+			G.RoundOutline(group, 24f, 1.5f, G.Colors.Edge);
 			float x = group.x + 4f;
 			for (int i = 0; i < TopLabels.Length; i++)
 			{
@@ -1105,8 +1123,8 @@ namespace ReSekai
 				bool isEdit = TopDrawers[i] == Drawer.None;
 				bool open = isEdit ? editMode : drawer == TopDrawers[i];
 				bool iconOnly = compact && TopIcons[i] != ReSekaiIcon.None;
-				Look look = isEdit ? Look.Accent : open ? Look.Tinted : Look.Ghost;
-				if (!G.Button(r, iconOnly ? null : TopLabels[i], TopIcons[i], look, false, iconOnly ? TopTips[i] : isEdit ? TopTips[i] : null, null, 14, ReSekaiIcon.None, null, open, 12f)) continue;
+				Look look = isEdit ? Look.Accent : open ? Look.Selected : Look.Ghost;
+				if (!G.Button(r, iconOnly ? null : TopLabels[i], TopIcons[i], look, false, iconOnly ? TopTips[i] : isEdit ? TopTips[i] : null, null, 14, ReSekaiIcon.None, null, open, 20f)) continue;
 				if (isEdit) SetEditMode(false);
 				else OpenDrawer(open ? Drawer.None : TopDrawers[i]);
 			}
@@ -1140,20 +1158,21 @@ namespace ReSekai
 		{
 			float textRoom = room.width - TitlePlatePad * 2f;
 			if (textRoom < 40f) return;
-			string shownTitle = G.Fit(title, textRoom, 15, true);
-			string shownSubtitle = string.IsNullOrEmpty(subtitle) ? null : G.Fit(subtitle, textRoom, 12);
-			float textWidth = Mathf.Max(G.Measure(shownTitle, 15, true), shownSubtitle != null ? G.Measure(shownSubtitle, 12) : 0f);
+			string shownTitle = G.Fit(title, textRoom, 15, true, ReSekaiFont.Game);
+			string shownSubtitle = string.IsNullOrEmpty(subtitle) ? null : G.Fit(subtitle, textRoom, 12, false, ReSekaiFont.Game);
+			float textWidth = Mathf.Max(G.Measure(shownTitle, 15, true, ReSekaiFont.Game), shownSubtitle != null ? G.Measure(shownSubtitle, 12, false, ReSekaiFont.Game) : 0f);
 			Rect plate = new Rect(room.x, room.y, Mathf.Min(room.width, Mathf.Ceil(textWidth) + 2f + TitlePlatePad * 2f), room.height);
-			G.Round(plate, 16f, G.PanelFill);
-			G.RoundOutline(plate, 16f, 1f, G.Hairline);
+			using var onSlate = G.Slate();
+			G.Round(plate, 18f, G.OverlayFill);
+			G.RoundOutline(plate, 18f, 1.5f, G.OverlayEdge);
 			float x = plate.x + TitlePlatePad, w = plate.width - TitlePlatePad * 2f + 2f;
 			if (shownSubtitle == null)
 			{
-				G.Text(new Rect(x, plate.y, w, plate.height), shownTitle, 15, G.TextColor, true, TextAnchor.MiddleLeft, true);
+				G.Text(new Rect(x, plate.y, w, plate.height), shownTitle, 15, G.TextColor, true, TextAnchor.MiddleLeft, true, ReSekaiFont.Game);
 				return;
 			}
-			G.Text(new Rect(x, plate.y + 3f, w, 23f), shownTitle, 15, G.TextColor, true, TextAnchor.MiddleLeft, true);
-			G.Text(new Rect(x, plate.y + 25f, w, 19f), shownSubtitle, 12, G.TextDim, false, TextAnchor.MiddleLeft, true);
+			G.Text(new Rect(x, plate.y + 3f, w, 23f), shownTitle, 15, G.TextColor, true, TextAnchor.MiddleLeft, true, ReSekaiFont.Game);
+			G.Text(new Rect(x, plate.y + 25f, w, 19f), shownSubtitle, 12, G.TextDim, false, TextAnchor.MiddleLeft, true, ReSekaiFont.Game);
 		}
 
 		/// <summary>"2 / 5 · label" among the playable chapters.</summary>
@@ -1223,11 +1242,10 @@ namespace ReSekai
 
 		private static void PadButton(Rect r, ReSekaiIcon icon, string caption, bool held)
 		{
-			G.Round(r, 14f, held ? G.AccentColor : G.OverlayFill);
-			if (!held) G.RoundOutline(r, 14f, 1f, G.Hairline);
-			Color ink = held ? G.OnAccent : G.TextColor;
-			ReSekaiIcons.Draw(new Rect(r.x, r.y + 4f, r.width, 28f), icon, ink, 22f);
-			G.Text(new Rect(r.x, r.y + 31f, r.width, 20f), caption, 12, held ? G.OnAccent : G.TextDim, false, TextAnchor.MiddleCenter);
+			G.Round(r, 16f, held ? G.AccentFill : G.OverlayFill);
+			if (!held) G.RoundOutline(r, 16f, 1.5f, G.OverlayEdge);
+			ReSekaiIcons.Draw(new Rect(r.x, r.y + 4f, r.width, 28f), icon, Color.white, 22f);
+			G.Text(new Rect(r.x, r.y + 31f, r.width, 20f), caption, 12, held ? Color.white : G.SlatePalette.TextDim, false, TextAnchor.MiddleCenter);
 		}
 
 		// ------------------------------------------------------------------ watching: transport
@@ -1249,9 +1267,9 @@ namespace ReSekai
 		{
 			bool clicked = G.Click(r, outlined ? 0x4B31 : 0x4B32, out bool hover, out bool down);
 			if (Event.current.type != EventType.Repaint) return clicked;
-			float radius = outlined ? Mathf.Min(12f, r.height * 0.29f) : r.height / 2f;
-			G.Round(r, radius, new Color(1f, 1f, 1f, down ? 0.05f : hover ? 0.14f : outlined ? 0f : 0.08f));
-			if (outlined) G.RoundOutline(r, radius, 1.5f, G.AccentColor);
+			float radius = r.height / 2f;
+			G.Round(r, radius, down ? G.Colors.Press : hover ? G.Colors.Hover : outlined ? Color.clear : G.OnSlate ? G.Colors.Button : G.Colors.Trough);
+			if (outlined) G.RoundOutline(r, radius, 2f, G.OnSlate ? G.Colors.Edge : G.AccentLight);
 			if (hover && tip != null) G.SetTip(tip);
 			float x = r.x + 14f;
 			ReSekaiIcons.Draw(new Rect(x, r.y, 12f, r.height), ReSekaiIcon.Diamond, G.KeyColor, 12f);
@@ -1261,7 +1279,7 @@ namespace ReSekai
 			float tw = KeyTailWidth(tail, outlined);
 			float th = outlined ? 22f : 28f;
 			Rect t = new Rect(r.xMax - 8f - tw, r.center.y - th / 2f, tw, th);
-			G.Round(t, outlined ? 6f : 14f, outlined ? G.ButtonColor : G.Ground);
+			G.Round(t, outlined ? 6f : 14f, G.OnSlate ? G.Colors.Trough : G.SelectedColor);
 			G.Text(t, tail, 12, outlined ? G.TextDim : G.KeyColor, false, TextAnchor.MiddleCenter, false, ReSekaiFont.Mono);
 			return clicked;
 		}
@@ -1285,7 +1303,7 @@ namespace ReSekai
 			bool up = e.rawType == EventType.MouseUp && e.button == 0;
 			bool forward = direction > 0;
 			bool clicked = G.Button(Claim(rect), null, forward ? ReSekaiIcon.StepForward : ReSekaiIcon.StepBack, look,
-				tip: forward ? "下一帧，按住按钮连续走（→；Shift+→ 前进 5 秒）" : "上一帧，按住按钮连续走（←；Shift+← 后退 5 秒）", radius: look == Look.Soft ? 22f : 10f);
+				tip: forward ? "下一帧，按住按钮连续走（→；Shift+→ 前进 5 秒）" : "上一帧，按住按钮连续走（←；Shift+← 后退 5 秒）");
 			bool usable = GUI.enabled && claimEnabled;
 			GUI.enabled = enabled;
 			if (down)
@@ -1343,9 +1361,11 @@ namespace ReSekai
 			ReSekaiClock clock = player.Clock;
 			float h = WatchPanelHeight;
 			Rect panel = Claim(new Rect(stage.x, area.yMax - Margin - h, stage.width, h));
-			// Almost opaque (the kit's floating-panel fill): the stage's own lettering must not show between the controls.
-			G.Round(panel, 20f, G.PanelFill);
-			G.RoundOutline(panel, 20f, 1f, G.Hairline);
+			// Slate, almost opaque: the stage's own lettering must not show between the controls. Everything in it is drawn in
+			// the slate palette (white text; the main control and the chosen camera are white pills).
+			using var onSlate = G.Slate();
+			G.Round(panel, 24f, G.OverlayFill);
+			G.RoundOutline(panel, 24f, 1.5f, G.OverlayEdge);
 			bool compact = panel.width < CompactWidth;
 			float left = panel.x + 18f, right = panel.xMax - 18f;
 
@@ -1353,10 +1373,11 @@ namespace ReSekai
 			long shown = (IsScrubbing ? scrubTargetMs : clock.CurrentTimeMs) - clock.StartMs;
 			string now = ReSekaiClock.FormatTimeMs(shown);
 			string total = ReSekaiClock.FormatClock(clock.EndMs - clock.StartMs);
-			float nowW = G.Measure(now, 14, false, ReSekaiFont.Mono) + 2f, totalW = G.Measure(total, 14, false, ReSekaiFont.Mono) + 2f;
+			// The times in Rodin: its digits are all one width, so the running time does not shake.
+			float nowW = G.Measure(now, 13) + 2f, totalW = G.Measure(total, 13) + 2f;
 			float top = panel.y + 14f;
-			G.Text(new Rect(left, top + 2f, nowW, 22f), now, 14, G.TextColor, false, TextAnchor.MiddleLeft, false, ReSekaiFont.Mono);
-			G.Text(new Rect(right - totalW, top + 2f, totalW, 22f), total, 14, G.TextDim, false, TextAnchor.MiddleRight, false, ReSekaiFont.Mono);
+			G.Text(new Rect(left, top + 2f, nowW, 22f), now, 13, G.TextColor);
+			G.Text(new Rect(right - totalW, top + 2f, totalW, 22f), total, 13, G.TextDim, false, TextAnchor.MiddleRight);
 			DrawScrubber(new Rect(left + nowW + 14f, top, right - left - nowW - totalW - 28f, h - 86f), false);
 
 			// Playback at the left: ⏮ ◀ ▶/⏸ ▶ ⏭; at the right the camera switch, the volume and the speed.
@@ -1390,14 +1411,14 @@ namespace ReSekai
 			// The label stays the same (the button keeps the pad's ring); the level is its small note.
 			string volumeLevel = $"{ReSekaiAudio.Volume * 100f:F0}%";
 			volumeButtonRect = row.FromRight(G.ButtonWidth("音量", ReSekaiIcon.None, 14, 44f, null, ReSekaiIcon.ChevronDown, "100%", false, 14f), 44f);
-			if (G.Button(volumeButtonRect, "音量", ReSekaiIcon.None, volumeMenuOpen ? Look.Tinted : Look.Soft, false, volumeMenuOpen ? null : "音量（↑ ↓；手柄：打开后按左右）", null, 14, ReSekaiIcon.ChevronDown, volumeLevel, null, 22f))
+			if (G.Button(volumeButtonRect, "音量", ReSekaiIcon.None, volumeMenuOpen ? Look.Tinted : Look.Line, false, volumeMenuOpen ? null : "音量（↑ ↓；手柄：打开后按左右）", null, 14, ReSekaiIcon.ChevronDown, volumeLevel, null, 22f))
 			{
 				volumeMenuOpen = !volumeMenuOpen;
 				speedMenuOpen = false;
 			}
 			string speedText = SpeedText(clock.PlaybackSpeed);
 			speedButtonRect = row.FromRight(G.ButtonWidth(speedText, ReSekaiIcon.None, 14, 44f, null, ReSekaiIcon.ChevronDown, null, false, 14f), 44f);
-			if (G.Button(speedButtonRect, speedText, ReSekaiIcon.None, speedMenuOpen ? Look.Tinted : Look.Soft, false, speedMenuOpen ? null : "播放速度", null, 14, ReSekaiIcon.ChevronDown, null, null, 22f))
+			if (G.Button(speedButtonRect, speedText, ReSekaiIcon.None, speedMenuOpen ? Look.Tinted : Look.Line, false, speedMenuOpen ? null : "播放速度", null, 14, ReSekaiIcon.ChevronDown, null, null, 22f))
 			{
 				speedMenuOpen = !speedMenuOpen;
 				volumeMenuOpen = false;
@@ -1490,18 +1511,19 @@ namespace ReSekai
 		{
 			Rect menu = Claim(VolumeMenuRect);
 			if (Event.current.type != EventType.Repaint) return;
-			G.Shadow(menu, 0.4f);
-			G.Round(menu, 14f, G.PanelColor);
-			G.RoundOutline(menu, 14f, 1f, G.HairlineStrong);
+			G.Drop(menu, 16f, 3f, new Color(0f, 0f, 0f, 0.2f));
+			G.Round(menu, 16f, Color.white);
 			float volume = ReSekaiAudio.Volume;
 			G.Text(new Rect(menu.x + 22f, menu.y + 12f, 120f, 24f), "音量", 13, G.TextDim);
-			G.Text(new Rect(menu.xMax - 22f - 80f, menu.y + 12f, 80f, 24f), $"{volume * 100f:F0}%", 14, G.TextColor, false, TextAnchor.MiddleRight, false, ReSekaiFont.Mono);
+			G.Text(new Rect(menu.xMax - 22f - 80f, menu.y + 12f, 80f, 24f), $"{volume * 100f:F0}%", 13, G.TextColor, false, TextAnchor.MiddleRight);
 			Rect track = VolumeTrack(menu);
 			Rect bar = new Rect(track.x, track.center.y - 3f, track.width, 6f);
-			G.Round(bar, 3f, G.SwitchOff);
+			G.Round(bar, 3f, G.TrackColor);
 			float cx = track.x + volume * track.width;
-			if (cx - bar.x > 3f) G.Round(new Rect(bar.x, bar.y, cx - bar.x, 6f), 3f, G.AccentColor);
-			G.Round(new Rect(cx - 9f, track.center.y - 9f, 18f, 18f), 9f, G.TextColor);
+			if (cx - bar.x > 3f) G.Gradient(new Rect(bar.x, bar.y, cx - bar.x, 6f), 3f, G.AccentLight, G.AccentFill);
+			G.Round(new Rect(cx - 9f, track.center.y - 8f, 18f, 18f), 9f, new Color(0f, 0f, 0f, 0.16f));
+			G.Round(new Rect(cx - 9f, track.center.y - 9f, 18f, 18f), 9f, Color.white);
+			G.RoundOutline(new Rect(cx - 9f, track.center.y - 9f, 18f, 18f), 9f, 1.5f, G.Colors.Edge);
 		}
 
 		private const float SpeedItemHeight = 38f;
@@ -1537,17 +1559,16 @@ namespace ReSekai
 		private void DrawSpeedMenu()
 		{
 			Rect menu = Claim(SpeedMenuRect);
-			G.Shadow(menu, 0.4f);
-			G.Round(menu, 14f, G.PanelColor);
-			G.RoundOutline(menu, 14f, 1f, G.HairlineStrong);
+			G.Drop(menu, 16f, 3f, new Color(0f, 0f, 0f, 0.2f));
+			G.Round(menu, 16f, Color.white);
 			for (int k = 0; k < Speeds.Length; k++)
 			{
 				float speed = Speeds[Speeds.Length - 1 - k];
 				Rect item = new Rect(menu.x + 4f, menu.y + 4f + k * SpeedItemHeight, menu.width - 8f, SpeedItemHeight);
 				bool on = Mathf.Approximately(player.Clock.PlaybackSpeed, speed);
-				if (on) G.Round(item, 10f, G.Accent(0.18f));
-				else if (G.Hover(item)) G.Round(item, 10f, new Color(1f, 1f, 1f, 0.07f));
-				G.Text(item, SpeedText(speed), 14, on ? G.AccentColor : G.TextColor, on, TextAnchor.MiddleCenter);
+				if (on) G.AccentSurface(item, 12f);
+				else if (G.Hover(item)) G.Round(item, 12f, G.Colors.Hover);
+				G.Text(item, SpeedText(speed), 14, on ? G.OnAccent : G.TextColor, on, TextAnchor.MiddleCenter);
 			}
 		}
 
@@ -1576,7 +1597,7 @@ namespace ReSekai
 
 			if (e.type == EventType.Repaint)
 			{
-				Color rest = new Color(1f, 1f, 1f, 0.17f);
+				Color rest = new Color(1f, 1f, 1f, 0.28f);
 				float gap = edit ? 1.5f : 2f;
 				float fillTo = edit ? float.MinValue : head;
 				var chapters = Timeline.Chapters;
@@ -1587,7 +1608,7 @@ namespace ReSekai
 					float x0 = ToX(Math.Max(clock.StartMs, ch.startMs)) + gap, x1 = ToX(Math.Min(clock.EndMs, ch.endMs)) - gap;
 					if (x1 - x0 < 1f) continue;
 					any = true;
-					Bar(x0, x1, barY, barH, fillTo, ch.isWaitOrFinal ? new Color(1f, 1f, 1f, 0.09f) : rest);
+					Bar(x0, x1, barY, barH, fillTo, ch.isWaitOrFinal ? new Color(1f, 1f, 1f, 0.14f) : rest);
 					if (edit || rect.height < 34f || x1 - x0 < 30f) continue;
 					bool current = shown >= ch.startMs && shown < ch.endMs;
 					G.Line(new Rect(x0, rect.y + 23f, x1 - x0 - 2f, 16f), ch.label, 11, current ? G.TextColor : ch.isWaitOrFinal ? G.TextFaint : G.TextDim);
@@ -1676,9 +1697,9 @@ namespace ReSekai
 				string text = $"{ReSekaiClock.FormatClock(scrubTargetMs - clock.StartMs)}  {chapter?.label}";
 				float w = G.Measure(text, 13) + 24f;
 				Rect tip = new Rect(Mathf.Clamp(ToX(scrubTargetMs) - w / 2f, rect.x, Mathf.Max(rect.x, rect.xMax - w)), rect.y - 44f, w, 30f);
-				G.Round(tip, 9f, new Color(0.02f, 0.024f, 0.04f, 0.96f));
-				G.RoundOutline(tip, 9f, 1f, G.HairlineStrong);
-				G.Text(tip, text, 13, G.TextColor, false, TextAnchor.MiddleCenter);
+				G.Round(tip, 15f, G.SlateDeep);
+				G.RoundOutline(tip, 15f, 1.5f, G.OverlayEdge);
+				G.Text(tip, text, 13, Color.white, false, TextAnchor.MiddleCenter);
 			}
 		}
 
@@ -1737,14 +1758,18 @@ namespace ReSekai
 				Vector2 at = GUIUtility.GUIToScreenPoint(new Vector2(box.x + box.width * 0.3f, box.y + 84f));
 				G.NavStart(new Vector2(at.x / Screen.width, at.y / Screen.height));
 			}
-			// Over the bottom panel (a low screen) it is solid, or the panel's time and switches show through.
-			G.Round(box, 20f, CoversBottom(area) ? G.PanelColor : G.PanelFill);
-			G.RoundOutline(box, 20f, 1f, G.Hairline);
-			G.Text(new Rect(box.x + 20f, box.y + 12f, box.width - 80f, 40f), DrawerTitle, 16, G.TextColor, true);
-			if (G.Button(new Rect(box.xMax - 12f - 40f, box.y + 12f, 40f, 40f), null, ReSekaiIcon.Close, Look.Ghost, tip: "关闭（Esc）", radius: 20f))
+			// A white panel (solid: the stage or the bottom panel must not show through), its title on a slate band.
+			G.Drop(box, 20f, 4f, new Color(0f, 0f, 0f, 0.2f));
+			G.Round(box, 20f, Color.white);
+			G.HeaderBand(new Rect(box.x, box.y, box.width, 52f), 20f);
+			using (G.Slate())
 			{
-				drawer = Drawer.None;
-				return;
+				G.Text(new Rect(box.x + 20f, box.y, box.width - 80f, 52f), DrawerTitle, 16, G.TextColor, true);
+				if (G.Button(new Rect(box.xMax - 10f - 40f, box.y + 6f, 40f, 40f), null, ReSekaiIcon.Close, Look.Ghost, tip: "关闭（Esc）", radius: 20f))
+				{
+					drawer = Drawer.None;
+					return;
+				}
 			}
 			float top = box.y + 60f;
 			float bottom = box.yMax - 16f;
@@ -1805,7 +1830,7 @@ namespace ReSekai
 			ReSekaiFreeCamera cam = player.FreeCamera;
 			ReSekaiReplayTimeline tl = Timeline;
 			// One label in both states (the button keeps the pad's ring); lit while the editor is open.
-			if (G.LButton("镜头编辑（时间轴）", ReSekaiIcon.Pencil, Look.Outline, editMode, G.LargeControlHeight,
+			if (G.LButton("镜头编辑（时间轴）", ReSekaiIcon.Pencil, Look.Panel, editMode, G.LargeControlHeight,
 				editMode ? "再按一次回到播放控制栏（Esc）" : "在底部打开关键帧时间轴：拖动关键帧、设置切镜和进入方式"))
 			{
 				SetEditMode(!editMode);
@@ -1890,7 +1915,7 @@ namespace ReSekai
 			bool reset = G.Click(v, FovResetHint, out bool hover, out bool down);
 			if (Event.current.type == EventType.Repaint)
 			{
-				if (hover) G.Round(v, Mathf.Min(12f, v.height * 0.29f), new Color(1f, 1f, 1f, down ? 0.05f : 0.09f));
+				if (hover) G.Round(v, v.height * 0.5f, down ? G.Colors.Press : G.Colors.Hover);
 				G.Text(v, $"{shown:F0}°", 13, G.TextColor, false, TextAnchor.MiddleCenter);
 				if (hover) G.SetTip("点一下恢复默认（50°），机位预设也改回各自的视野");
 			}
@@ -1920,7 +1945,7 @@ namespace ReSekai
 				Rect r = G.LRect(44f);
 				bool on = chapter.stateIndex == current;
 				if (G.ListRow(r, on, 0x7C00 + k++)) player.Seek(chapter.startMs);
-				G.Text(new Rect(r.x + 12f, r.y, 58f, r.height), ReSekaiClock.FormatClock(chapter.startMs - player.Clock.StartMs), 13, on ? G.AccentColor : G.TextDim, false, TextAnchor.MiddleLeft, false, ReSekaiFont.Mono);
+				G.Text(new Rect(r.x + 12f, r.y, 58f, r.height), ReSekaiClock.FormatClock(chapter.startMs - player.Clock.StartMs), 13, on ? G.AccentInk : G.TextDim, false, TextAnchor.MiddleLeft, false, ReSekaiFont.Mono);
 				G.Line(new Rect(r.x + 74f, r.y, r.width - 84f, r.height), chapter.label, 14, G.TextColor, on);
 			}
 		}
@@ -1978,19 +2003,27 @@ namespace ReSekai
 			GUILayout.Space(6f);
 			ReSekaiScreenshot.Options chosen = shot.Chosen();
 			G.LLabel("分辨率", $"{chosen.Width}×{chosen.Height}");
+			// Three to a line (six do not fit one line on a narrow drawer), in one trough as the tab's other choices are:
+			// equal cells, the chosen one filled with the accent.
 			string[] labels = ReSekaiScreenshot.ResolutionLabels;
-			for (int start = 0; start < labels.Length; start += 3)
+			const int perLine = 3;
+			const float cell = 36f, pad = 4f;
+			int lines = (labels.Length + perLine - 1) / perLine;
+			Rect grid = G.LRect(pad + lines * (cell + pad));
+			if (Event.current.type == EventType.Repaint)
 			{
-				Rect line = G.LRect(40f);
-				var row = new G.Row(line, 6f);
-				for (int i = start; i < Math.Min(start + 3, labels.Length); i++)
-				{
-					bool selected = i == (int)shot.Resolution;
-					if (G.Button(row.Left((line.width - 12f) / 3f), labels[i], ReSekaiIcon.None, selected ? Look.Tinted : Look.Panel, selected))
-						shot.Resolution = (ReSekaiScreenshot.ResolutionPreset)i;
-				}
-				GUILayout.Space(4f);
+				G.Round(grid, cell * 0.5f + pad, G.Colors.Trough);
+				G.RoundOutline(grid, cell * 0.5f + pad, 1f, G.Hairline);
 			}
+			float cellWidth = (grid.width - pad * 2f) / perLine;
+			for (int i = 0; i < labels.Length; i++)
+			{
+				bool selected = i == (int)shot.Resolution;
+				var at = new Rect(grid.x + pad + cellWidth * (i % perLine), grid.y + pad + (cell + pad) * (i / perLine), cellWidth, cell);
+				if (G.Button(at, labels[i], ReSekaiIcon.None, Look.Ghost, selected, bold: selected))
+					shot.Resolution = (ReSekaiScreenshot.ResolutionPreset)i;
+			}
+			GUILayout.Space(4f);
 
 			GUILayout.Space(6f);
 			G.LLabel("画质");
@@ -2014,7 +2047,7 @@ namespace ReSekai
 		{
 			var button = new Rect(box.x + 16f, box.yMax - 16f - 48f, box.width - 32f, 48f);
 			G.Fill(new Rect(button.x, button.y - 10f, button.width, 1f), G.Hairline);
-			if (G.Button(button, Application.isMobilePlatform ? "截屏" : "截屏（F12）", ReSekaiIcon.Image, Look.Accent, fontSize: 15, radius: 14f)) TakeScreenshot();
+			if (G.Button(button, Application.isMobilePlatform ? "截屏" : "截屏（F12）", ReSekaiIcon.Image, Look.Accent, fontSize: 15)) TakeScreenshot();
 			return button.y - 10f;
 		}
 
@@ -2112,7 +2145,7 @@ namespace ReSekai
 
 			bool enabled = GUI.enabled;
 			GUI.enabled = enabled && blocked == null && !noSpace && rangeEndMs > rangeStartMs;
-			if (G.Button(new Rect(foot.x, foot.yMax - 48f, w, 48f), "开始录制", ReSekaiIcon.Record, Look.Accent, fontSize: 15, radius: 14f))
+			if (G.Button(new Rect(foot.x, foot.yMax - 48f, w, 48f), "开始录制", ReSekaiIcon.Record, Look.Accent, fontSize: 15))
 			{
 				string audioNote = rec.IncludeAudio ? $"先实时播放 {ReSekaiClock.FormatClock(rangeEndMs - rangeStartMs)} 录声音，再逐帧渲染。" : "不含声音，MC 嘴不会动。";
 				int grid = ReSekaiRenderQuality.JitterGrid(ReSekaiRenderQuality.Record, rec.Width, rec.Height, out float scale);
@@ -2202,7 +2235,7 @@ namespace ReSekai
 
 		private void DrawConfirm(Rect area)
 		{
-			G.Fill(G.Full, new Color(0f, 0f, 0f, 0.6f));
+			G.Fill(G.Full, G.ModalScrim);
 			float w = Mathf.Min(440f, area.width - 40f);
 			float textHeight = Mathf.Max(48f, G.ParagraphHeight(confirmText, 15, w - 56f));
 			float h = 28f + textHeight + 24f + 48f + 24f;

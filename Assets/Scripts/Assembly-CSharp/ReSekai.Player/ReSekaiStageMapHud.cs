@@ -74,6 +74,8 @@ namespace ReSekai
 				mapRect = Rect.zero;
 				return;
 			}
+			// The map lies on the stage picture: slate, with its words in the slate palette.
+			using var onSlate = G.Slate();
 			if (Event.current.type != EventType.Repaint) return;
 			ReadMapMembers();
 			mapRect = LayOutMap(area);
@@ -131,8 +133,8 @@ namespace ReSekai
 		/// <summary>One-metre squares, the centre lines, and the edge the audience is at.</summary>
 		private void DrawMapFloor(Rect view, bool top)
 		{
-			G.Round(mapRect, 14f, G.Alpha(G.Ground, 0.92f));
-			G.RoundOutline(mapRect, 14f, 1f, G.Hairline);
+			G.Round(mapRect, 16f, G.Alpha(G.SlatePalette.Ground, 0.92f));
+			G.RoundOutline(mapRect, 16f, 1.5f, G.OverlayEdge);
 			for (int x = -Mathf.FloorToInt(mapHalfX); x <= mapHalfX; x++)
 			{
 				G.Fill(new Rect(view.center.x + x * mapScale - 0.5f, view.y, 1f, view.height), new Color(1f, 1f, 1f, x == 0 ? 0.32f : 0.09f));
@@ -156,7 +158,7 @@ namespace ReSekai
 			bool chosen = index == practice.Member;
 			Color color = ReSekaiStageMap.MemberColor(ch, index);
 			bool dimmed = practice.Member >= 0 && !chosen;
-			if (dimmed) color = Color.Lerp(color, G.Ground, 0.4f);
+			if (dimmed) color = Color.Lerp(color, G.SlatePalette.Ground, 0.4f);
 			// The name on the side away from the audience: that is where the beak points least.
 			string name = mapScale < 30f ? null : ReSekaiStageMap.MemberName(ch);
 			if (name != null)
@@ -165,16 +167,16 @@ namespace ReSekai
 				float w = G.Measure(name, size, chosen) + 8f, h = size + 4f;
 				float gap = dot + (chosen ? 6f : 4f);
 				Rect label = new Rect(Mathf.Clamp(at.x - w / 2f, mapRect.x + 4f, mapRect.xMax - 4f - w), top ? at.y + gap : at.y - gap - h, w, h);
-				G.Round(label, 4f, G.Alpha(G.Ground, 0.85f));
+				G.Round(label, 4f, G.Alpha(G.SlatePalette.Ground, 0.85f));
 				G.Text(label, name, size, dimmed ? G.TextDim : G.TextColor, chosen, TextAnchor.MiddleCenter);
 			}
 			Color rim = chosen ? Color.white : new Color(1f, 1f, 1f, dimmed ? 0.35f : 0.7f);
 			if (!float.IsNaN(m.Yaw)) DrawMapBeak(at, m.Yaw + (top ? 180f : 0f), dot, chosen ? Color.white : Color.Lerp(color, Color.white, dimmed ? 0.25f : 0.5f));
-			G.Dot(at.x, at.y, dot + (chosen ? 2.5f : 1.2f), G.Ground);
+			G.Dot(at.x, at.y, dot + (chosen ? 2.5f : 1.2f), G.SlatePalette.Ground);
 			G.Dot(at.x, at.y, dot + (chosen ? 2.5f : 1.2f), rim);
 			G.Dot(at.x, at.y, dot, color);
 			bool light = color.r * 0.299f + color.g * 0.587f + color.b * 0.114f > 0.58f;
-			G.Text(new Rect(at.x - dot, at.y - dot, dot * 2f, dot * 2f), (index + 1).ToString(), Mathf.RoundToInt(dot * 1.1f), light ? G.OnAccent : Color.white, true, TextAnchor.MiddleCenter);
+			G.Text(new Rect(at.x - dot, at.y - dot, dot * 2f, dot * 2f), (index + 1).ToString(), Mathf.RoundToInt(dot * 1.1f), light ? G.LightPalette.Text : Color.white, true, TextAnchor.MiddleCenter);
 		}
 
 		/// <summary>The corner that sticks out of a dot where the body faces; <paramref name="angle"/> clockwise from up.</summary>

@@ -313,7 +313,7 @@ namespace Sekai.MVPlayer
 		private void DrawSongRow(Rect row, MasterMusicAll m, bool on, bool jacket)
 		{
 			if (Event.current.type != EventType.Repaint) return;
-			G.Text(new Rect(row.x + 4f, row.y, 40f, row.height), m.id.ToString(), 13, on ? G.AccentColor : G.TextFaint, false, TextAnchor.MiddleRight, false, ReSekaiFont.Mono);
+			G.Text(new Rect(row.x + 2f, row.y, 44f, row.height), m.id.ToString(), 12, on ? G.AccentInk : G.TextFaint, false, TextAnchor.MiddleRight);
 			DrawJacket(new Rect(row.x + 54f, row.center.y - 23f, 46f, 46f), jacket ? m : null, false, 10f);
 
 			float end = row.xMax - 10f;
@@ -328,11 +328,11 @@ namespace Sekai.MVPlayer
 			Rect text = new Rect(row.x + 114f, row.y, end - row.x - 114f, row.height);
 			if (under == null)
 			{
-				G.Line(text, m.music.title, 14, G.TextColor, on);
+				G.Line(text, m.music.title, 14, G.TextColor, on, TextAnchor.MiddleLeft, ReSekaiFont.Game);
 			}
 			else
 			{
-				G.Line(new Rect(text.x, text.y + 7f, text.width, 24f), m.music.title, 14, G.TextColor, on);
+				G.Line(new Rect(text.x, text.y + 7f, text.width, 24f), m.music.title, 14, G.TextColor, on, TextAnchor.MiddleLeft, ReSekaiFont.Game);
 				G.Line(new Rect(text.x, text.y + 32f, text.width, 22f), under, 12, G.TextFaint);
 			}
 		}
@@ -407,8 +407,7 @@ namespace Sekai.MVPlayer
 				e.Use();
 				return;
 			}
-			G.Round(panel, 16f, G.PanelColor);
-			G.RoundOutline(panel, 16f, 1f, G.HairlineStrong);
+			G.FloatingPanel(panel, 20f);
 			G.Text(new Rect(panel.x + pad, panel.y, panel.width - 100f, head), "筛选和排序", 17, G.TextColor, true);
 			if (G.Button(new Rect(panel.xMax - 56f, panel.y + (head - 40f) / 2f, 40f, 40f), null, ReSekaiIcon.Close, G.Look.Ghost, false, "关闭")) filterOpen = false;
 
@@ -573,7 +572,7 @@ namespace Sekai.MVPlayer
 			{
 				Rect r = new Rect(0f, row * RowHeight - spinPos, width, RowHeight - 4f);
 				bool caught = row == spinRow;
-				if (caught) G.Round(r, 12f, G.Accent(0.15f));
+				if (caught) G.Round(r, 14f, G.Accent(0.16f));
 				DrawSongRow(r, shown[(row % n + n) % n], caught, caught);
 			}
 			GUI.EndGroup();
@@ -586,8 +585,8 @@ namespace Sekai.MVPlayer
 			float side = Mathf.Min(140f, rect.height * 0.36f);
 			Rect tile = new Rect(rect.center.x - side / 2f, rect.center.y - side * 0.5f - 26f, side, side);
 			G.Round(tile, 20f, G.Raised);
-			G.RoundOutline(tile, 20f, 1f, G.Accent(0.45f));
-			G.Text(tile, "?", Mathf.RoundToInt(side * 0.42f), G.AccentColor, false, TextAnchor.MiddleCenter, false, ReSekaiFont.Display);
+			G.RoundOutline(tile, 20f, 2f, G.AccentLight);
+			G.Text(tile, "?", Mathf.RoundToInt(side * 0.42f), G.AccentInk, false, TextAnchor.MiddleCenter, false, ReSekaiFont.Display);
 			G.Text(new Rect(rect.x, tile.yMax + 14f, rect.width, 26f), "随机选曲", 15, G.TextDim, false, TextAnchor.MiddleCenter);
 		}
 	}

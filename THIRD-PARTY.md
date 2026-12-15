@@ -79,3 +79,19 @@ SOFTWARE.
 - Licence: MIT (xLua, Copyright (C) 2016 THL A29 Limited, a Tencent company), with Lua (MIT, Copyright (C) 1994-2016
   Lua.org, PUC-Rio) and LuaSocket (MIT, Copyright 1999-2013 Diego Nehab). The full text, with the notices of the
   parts, is `third_party/xlua/LICENSE.TXT`.
+
+## Source Han Sans — interface font (Chinese)
+
+- Files: `Assets/Scripts/Assembly-CSharp/ReSekai.Common/Resources/resekai/ReSekaiCJK-Medium.otf`, `ReSekaiCJK-Bold.otf`
+  (Source Han Sans SC Medium and Bold 2.004, cut down with fontTools to the 12 339 characters of the Web build's
+  `WebFonts/ReSekaiCJK-Regular.otf` and, as the licence requires of a modified version, renamed: "ReSekai CJK Medium",
+  "ReSekai CJK Bold") and `WebFonts/ReSekaiCJK-Regular.otf` (the Regular weight, same characters, for the Web build).
+  Text of the apps' own interface on every platform.
+- Source: https://github.com/adobe-fonts/source-han-sans
+- Licence: SIL Open Font License 1.1, Copyright 2014-2025 Adobe (http://www.adobe.com/), with Reserved Font Name
+  'Source'. The full text is beside the fonts: `Resources/resekai/ReSekaiCJK-OFL.txt`, `WebFonts/LICENSE-SourceHanSans.txt`.
+
+The other faces of the interface: JetBrains Mono and Space Grotesk (OFL 1.1, texts beside them in `Resources/resekai`), and
+the game's own Rodin (`Assets/Resources/font`, part of the game's assets, not redistributed apart from them).
+`Resources/resekai/rodin-coverage.bytes` is only a list of which characters that font has (one bit each), made from its
+character map.

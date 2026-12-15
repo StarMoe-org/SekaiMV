@@ -799,45 +799,53 @@ namespace Sekai.MVPlayer
 			// who wrote the song get a line of their own under it instead of being cut short between the number and the
 			// buttons. Only where the title fits whole beside the buttons as icons; else (a phone) the rows stay as they were.
 			float iconButtons = ReSekaiWeb.Active ? G.ControlHeight : G.ControlHeight * 2f + 10f;
-			bool titleFirst = compact && G.Measure(music.music.title, 19, true) <= titleWidth - iconButtons - 12f;
+			bool titleFirst = compact && G.Measure(music.music.title, 19, true, ReSekaiFont.Game) <= titleWidth - iconButtons - 12f;
 			float heroHeight = !compact ? 140f : titleFirst ? 80f : 84f;
 			Rect hero = new Rect(rect.x, rect.y, rect.width, heroHeight);
-			G.FadeRight(new Rect(hero.x + 1f, hero.y + 1f, hero.width - 2f, hero.height - 1f), G.Accent(0.1f), 17f);
+			G.HeaderBand(hero, 20f);
 			string number = "No. " + music.id;
 			string credits = Credits(music.music);
-			float tagWidth = G.TagWidth(number, 12, ReSekaiFont.Mono);
-			DrawJacket(new Rect(hero.x + pad, hero.y + (heroHeight - jacketSize) / 2f, jacketSize, jacketSize), music, true, compact ? 10f : 14f);
-			if (titleFirst)
+			float tagWidth = G.TagWidth(number, 12);
+			// The jacket in a white frame, flat (no shadow).
+			Rect jacketRect = new Rect(hero.x + pad, hero.y + (heroHeight - jacketSize) / 2f, jacketSize, jacketSize);
+			float frame = compact ? 2f : 3f, jacketRadius = compact ? 10f : 14f;
+			G.Round(new Rect(jacketRect.x - frame, jacketRect.y - frame, jacketSize + frame * 2f, jacketSize + frame * 2f), jacketRadius + frame, Color.white);
+			DrawJacket(jacketRect, music, true, jacketRadius);
+			using (G.Slate())
 			{
-				// The buttons keep their labels where the title with its Chinese one leaves the room, else their icons.
-				float buttons = DrawSongButtons(hero.xMax - pad, hero.y + 6f, G.ControlHeight, music.id, left + TitleWidth(music, 19, 14) - 24f);
-				DrawSongTitle(new Rect(left, hero.y + 6f, Mathf.Max(0f, buttons - 12f - left), G.ControlHeight), music, 19, 14);
-				G.Tag(new Rect(left, hero.y + 50f, tagWidth, 24f), number, G.AccentColor, G.Accent(0.16f), 12, ReSekaiFont.Mono);
-				float creditsLeft = left + tagWidth + 10f;
-				CreditsLine(new Rect(creditsLeft, hero.y + 50f, hero.xMax - pad - creditsLeft, 24f), credits, 12);
+				if (titleFirst)
+				{
+					// The buttons keep their labels where the title with its Chinese one leaves the room, else their icons.
+					float buttons = DrawSongButtons(hero.xMax - pad, hero.y + 6f, G.ControlHeight, music.id, left + TitleWidth(music, 19, 14) - 24f);
+					DrawSongTitle(new Rect(left, hero.y + 6f, Mathf.Max(0f, buttons - 12f - left), G.ControlHeight), music, 19, 14);
+					G.Tag(new Rect(left, hero.y + 50f, tagWidth, 24f), number, Color.white, G.Colors.Button, 12);
+					float creditsLeft = left + tagWidth + 10f;
+					CreditsLine(new Rect(creditsLeft, hero.y + 50f, hero.xMax - pad - creditsLeft, 24f), credits, 12);
+				}
+				else if (compact)
+				{
+					G.Tag(new Rect(left, hero.y + 16f, tagWidth, 24f), number, Color.white, G.Colors.Button, 12);
+					float buttons = DrawSongButtons(hero.xMax - pad, hero.y + 8f, G.ControlHeight, music.id, left + tagWidth + 10f);
+					float creditsLeft = left + tagWidth + 10f;
+					CreditsLine(new Rect(creditsLeft, hero.y + 17f, buttons - 10f - creditsLeft, 22f), credits, 12);
+					DrawSongTitle(new Rect(left, hero.y + 50f, titleWidth, 30f), music, 19, 14);
+				}
+				else
+				{
+					G.Tag(new Rect(left, hero.y + 22f, tagWidth, 26f), number, Color.white, G.Colors.Button, 12);
+					DrawSongButtons(hero.xMax - pad, hero.y + 15f, G.ControlHeight, music.id, left + tagWidth + 16f);
+					DrawSongTitle(new Rect(left, hero.y + 56f, titleWidth, 42f), music, 28, 16);
+					CreditsLine(new Rect(left, hero.y + 100f, titleWidth, 24f), credits, 13);
+				}
 			}
-			else if (compact)
-			{
-				G.Tag(new Rect(left, hero.y + 16f, tagWidth, 24f), number, G.AccentColor, G.Accent(0.16f), 12, ReSekaiFont.Mono);
-				float buttons = DrawSongButtons(hero.xMax - pad, hero.y + 8f, G.ControlHeight, music.id, left + tagWidth + 10f);
-				float creditsLeft = left + tagWidth + 10f;
-				CreditsLine(new Rect(creditsLeft, hero.y + 17f, buttons - 10f - creditsLeft, 22f), credits, 12);
-				DrawSongTitle(new Rect(left, hero.y + 50f, titleWidth, 30f), music, 19, 14);
-			}
-			else
-			{
-				G.Tag(new Rect(left, hero.y + 22f, tagWidth, 26f), number, G.AccentColor, G.Accent(0.16f), 12, ReSekaiFont.Mono);
-				DrawSongButtons(hero.xMax - pad, hero.y + 15f, G.ControlHeight, music.id, left + tagWidth + 16f);
-				DrawSongTitle(new Rect(left, hero.y + 56f, titleWidth, 42f), music, 28, 16);
-				CreditsLine(new Rect(left, hero.y + 100f, titleWidth, 24f), credits, 13);
-			}
-			G.Fill(new Rect(hero.x + 1f, hero.yMax - 1f, hero.width - 2f, 1f), G.Hairline);
 
 			// The bottom bar: one main action (播放 3D MV) and, beside it or above it, the game's own screens.
 			float inner = rect.width - pad * 2f;
 			PlayBar bar = MeasurePlayBar(inner, compact);
 			Rect barRect = new Rect(rect.x + pad, rect.yMax - bar.Height, inner, bar.Height);
-			G.Fill(new Rect(barRect.x, barRect.y, barRect.width, 1f), G.Hairline);
+			// The bar is a shade off the panel's white, under a hairline that runs the panel's width.
+			G.RoundCorners(new Rect(rect.x, barRect.y, rect.width, bar.Height), new Vector4(0f, 0f, 20f, 20f), G.Hex(0xFAFAFE));
+			G.Fill(new Rect(rect.x, barRect.y, rect.width, 1.5f), G.Hairline);
 			float barPad = compact ? 10f : 14f;
 			Rect actions = new Rect(barRect.x, barRect.y + barPad, barRect.width, bar.Height - barPad * 2f);
 			if (!launcher.DrawBusy(actions)) DrawPlay(actions, music, compact, bar);
@@ -889,7 +897,7 @@ namespace Sekai.MVPlayer
 				previewWidth = height;
 			}
 			float x = right - favWidth;
-			if (G.Button(new Rect(x, y, favWidth, height), iconsOnly ? null : favText, fav ? ReSekaiIcon.StarFilled : ReSekaiIcon.Star, fav ? G.Look.Panel : G.Look.Outline, fav,
+			if (G.Button(new Rect(x, y, favWidth, height), iconsOnly ? null : favText, fav ? ReSekaiIcon.StarFilled : ReSekaiIcon.Star, fav ? G.Look.Tinted : G.Look.Accent, false,
 				iconsOnly ? (fav ? "已收藏（点击取消收藏）" : "收藏") : fav ? "点击取消收藏" : "加入「★」列表", null, 13))
 			{
 				MVFavorites.Toggle(id);
@@ -909,23 +917,23 @@ namespace Sekai.MVPlayer
 		{
 			string title = music.music.title;
 			string zh = MVNames.Chinese(music);
-			float width = zh == null ? 0f : G.Measure(title, size, true);
+			float width = zh == null ? 0f : G.Measure(title, size, true, ReSekaiFont.Game);
 			float room = r.width - width - 14f;
 			if (zh != null && room >= Mathf.Min(120f, G.Measure(zh, underSize)))
 			{
-				G.Text(new Rect(r.x, r.y, width + 4f, r.height), title, size, G.TextColor, true);
+				G.Text(new Rect(r.x, r.y, width + 4f, r.height), title, size, G.TextColor, true, TextAnchor.MiddleLeft, false, ReSekaiFont.Game);
 				G.Line(new Rect(r.x + width + 14f, r.y + (size - underSize) * 0.25f, room, r.height), zh, underSize, G.TextDim);
 			}
 			else
 			{
-				G.Line(r, title, size, G.TextColor, true);
+				G.Line(r, title, size, G.TextColor, true, TextAnchor.MiddleLeft, ReSekaiFont.Game);
 			}
 		}
 
 		/// <summary>The width the song's title takes with its Chinese one after it (as DrawSongTitle draws them).</summary>
 		private static float TitleWidth(MasterMusicAll music, int size, int underSize)
 		{
-			float width = G.Measure(music.music.title, size, true);
+			float width = G.Measure(music.music.title, size, true, ReSekaiFont.Game);
 			string zh = MVNames.Chinese(music);
 			return zh == null ? width : width + 14f + G.Measure(zh, underSize);
 		}
@@ -949,8 +957,7 @@ namespace Sekai.MVPlayer
 
 		private static void Heading(Rect r, string title, string note)
 		{
-			float w = G.Measure(title, 15, true);
-			G.Text(new Rect(r.x, r.y, w + 4f, r.height), title, 15, G.TextColor, true);
+			float w = G.Title(r, title, 15);
 			if (note != null) G.Line(new Rect(r.x + w + 12f, r.y + 1f, r.width - w - 12f, r.height), note, 12, G.TextDim);
 		}
 
@@ -985,7 +992,7 @@ namespace Sekai.MVPlayer
 			// Two to a row only where every vocal's name fits its half whole (VocalTextInset of a row's width go to the ring
 			// and the margins); on a phone they keep a row each.
 			float halfText = (col.W - 6f) / 2f - VocalTextInset(tight);
-			int perRow = tight && vocals.Length > 1 && vocals.All(v => G.Measure(VocalCaption(v), 14, true) <= halfText) ? 2 : 1;
+			int perRow = tight && vocals.Length > 1 && vocals.All(v => G.Measure(VocalCaption(v), 14, true, ReSekaiFont.Game) <= halfText) ? 2 : 1;
 			for (int i = 0; i < vocals.Length; i += perRow)
 			{
 				Rect line = col.Take(tight ? TightRowHeight : DetailRowHeight, tight ? 4f : 6f);
@@ -1010,26 +1017,33 @@ namespace Sekai.MVPlayer
 			}
 			if (Event.current.type != EventType.Repaint) return;
 			bool focused = G.LastControlFocused;
-			G.Round(row, 12f, on ? Color.Lerp(G.Raised, G.AccentColor, 0.13f) : hover && !down ? G.ButtonColor : G.Raised);
-			if (on) G.RoundOutline(row, 12f, 1f, G.Accent(0.6f));
+			G.Round(row, 16f, on ? Color.Lerp(G.PanelColor, G.AccentColor, 0.1f) : hover && !down ? G.Raised : G.PanelColor);
+			G.RoundOutline(row, 16f, 2f, on ? G.AccentLight : G.Colors.Edge);
 			// The ring 16 in (12 tight), the text 50 in (42) and 12 from the right (10): VocalTextInset.
 			Rect ring = new Rect(row.x + (tight ? 12f : 16f), row.center.y - 10f, 20f, 20f);
-			G.RoundOutline(ring, 10f, 1.6f, on ? G.AccentColor : G.TextFaint);
-			if (on) G.Dot(ring.center.x, ring.center.y, 5f, G.AccentColor);
+			if (on)
+			{
+				G.Dot(ring.center.x, ring.center.y, 10f, G.AccentFill);
+				G.Dot(ring.center.x, ring.center.y, 4f, Color.white);
+			}
+			else
+			{
+				G.RoundOutline(ring, 10f, 2f, G.Colors.Edge);
+			}
 			string caption = VocalCaption(v);
 			string singers = Singers(v);
 			float tx = row.x + (tight ? 42f : 50f), tw = row.xMax - tx - (tight ? 10f : 12f);
-			bool cut = G.Fit(caption, tw, 14, true) != caption;
+			bool cut = G.Fit(caption, tw, 14, true, ReSekaiFont.Game) != caption;
 			if (string.IsNullOrEmpty(singers))
 			{
-				G.Line(new Rect(tx, row.y, tw, row.height), caption, 14, G.TextColor, true);
+				G.Line(new Rect(tx, row.y, tw, row.height), caption, 14, G.TextColor, true, TextAnchor.MiddleLeft, ReSekaiFont.Game);
 			}
 			else
 			{
 				float top = RowTextTop(row);
-				G.Line(new Rect(tx, top, tw, 24f), caption, 14, G.TextColor, true);
-				G.Line(new Rect(tx, top + 24f, tw, 22f), singers, 12, G.TextDim);
-				cut |= G.Fit(singers, tw, 12) != singers;
+				G.Line(new Rect(tx, top, tw, 24f), caption, 14, G.TextColor, true, TextAnchor.MiddleLeft, ReSekaiFont.Game);
+				G.Line(new Rect(tx, top + 24f, tw, 22f), singers, 12, on ? G.AccentInk : G.TextDim, false, TextAnchor.MiddleLeft, ReSekaiFont.Game);
+				cut |= G.Fit(singers, tw, 12, false, ReSekaiFont.Game) != singers;
 			}
 			if (!cut) return;
 			string tip = string.IsNullOrEmpty(singers) ? caption : caption + "\n" + singers;
@@ -1077,14 +1091,14 @@ namespace Sekai.MVPlayer
 			if (tight)
 			{
 				// One line: the title, then the note where it fits whole (the switch's tip says the same).
-				float titleWidth = Mathf.Min(G.Measure("舞台成员", 15, true) + 4f, headText);
-				G.Line(new Rect(head.x, head.y, titleWidth, head.height), "舞台成员", 15, G.TextColor, true);
+				float titleWidth = Mathf.Min(G.TitleWidth("舞台成员", 15) + 4f, headText);
+				G.Title(new Rect(head.x, head.y, titleWidth, head.height), "舞台成员", 15);
 				float noteRoom = headText - titleWidth - 12f;
 				if (G.Measure(headNote, 12) <= noteRoom) G.Text(new Rect(head.x + titleWidth + 12f, head.y + 1f, noteRoom, head.height), headNote, 12, G.TextDim);
 			}
 			else
 			{
-				G.Line(new Rect(head.x, head.y, headText, 24f), "舞台成员", 15, G.TextColor, true);
+				G.Title(new Rect(head.x, head.y, headText, 24f), "舞台成员", 15);
 				G.Line(new Rect(head.x, head.y + 24f, headText, 20f), headNote, 12, G.TextDim);
 			}
 			G.Text(new Rect(toggle.x - 10f - labelWidth, toggle.y, labelWidth, 24f), switchLabel, 13, G.TextDim, false, TextAnchor.MiddleRight);
@@ -1104,23 +1118,23 @@ namespace Sekai.MVPlayer
 			if (!anyHairSwap) System.Array.Resize(ref widths, 3);
 			Rect[] tools = Flow(ref col, widths, toolHeight, 8f);
 			col.Space(tight ? 6f : 10f);
-			if (G.Button(tools[0], lineupLabel, ReSekaiIcon.List, G.Look.Line, false, "把成员、服装和移植的发型存成预设，或套用到这首 MV", null, 13))
+			if (G.Button(tools[0], lineupLabel, ReSekaiIcon.List, G.Look.Panel, false, "把成员、服装和移植的发型存成预设，或套用到这首 MV", null, 13))
 			{
 				lineupsOpen = true;
 				lineupName = null;
 				lineupScroll = Vector2.zero;
 			}
-			if (G.Button(tools[1], resetLabel, ReSekaiIcon.Undo, G.Look.Line, false, "把 MV 自带的角色放回各个位置，这首 MV 不再记住改动；角色穿各自设定的服装", null, 13))
+			if (G.Button(tools[1], resetLabel, ReSekaiIcon.Undo, G.Look.Panel, false, "把 MV 自带的角色放回各个位置，这首 MV 不再记住改动；角色穿各自设定的服装", null, 13))
 			{
 				MVPresets.ForgetSong(SlotsKey);
 				MVDeck.SetOriginalMembers(musicId);
 				Notice("已填入原版成员", ReSekaiToastKind.Success);
 			}
-			if (G.Button(tools[2], WardrobeLabel, ReSekaiIcon.Pencil, G.Look.Line, false, WardrobeTip, null, 13))
+			if (G.Button(tools[2], WardrobeLabel, ReSekaiIcon.Pencil, G.Look.Panel, false, WardrobeTip, null, 13))
 			{
 				OpenWardrobePicker();
 			}
-			if (anyHairSwap && G.Button(tools[3], ClearHairLabel, ReSekaiIcon.Trash, G.Look.Line, false, "所有位置都换回角色自己的发型", null, 13))
+			if (anyHairSwap && G.Button(tools[3], ClearHairLabel, ReSekaiIcon.Trash, G.Look.Panel, false, "所有位置都换回角色自己的发型", null, 13))
 			{
 				MVHairSwapStore.ClearAll();
 				MVPresets.KeepSong();
@@ -1146,11 +1160,12 @@ namespace Sekai.MVPlayer
 				MasterGameCharacter c = slot.characterId != 0 ? Master.GetMasterGameCharacter(slot.characterId) : null;
 				MVHairSwapSpec hairSwapRaw = MVHairSwapStore.GetSlotRaw(i);
 				Rect row = col.Take(tight ? TightRowHeight : DetailRowHeight, tight ? 4f : 6f);
-				G.Round(row, 12f, G.Raised);
-				if (hairSwapRaw != null && hairSwapRaw.IsActive && !originalMember) G.RoundOutline(row, 12f, 1f, G.Accent(0.45f));
-				Rect tile = new Rect(row.x + 12f, row.center.y - 15f, 30f, 30f);
-				G.Round(tile, 8f, G.ButtonColor);
-				G.Text(tile, (i + 1).ToString(), 12, G.TextDim, false, TextAnchor.MiddleCenter, false, ReSekaiFont.Mono);
+				G.Round(row, 14f, G.Raised);
+				if (hairSwapRaw != null && hairSwapRaw.IsActive && !originalMember) G.RoundOutline(row, 14f, 1f, G.Accent(0.45f));
+				// The position: a slate disc with its number.
+				Rect tile = new Rect(row.x + 12f, row.center.y - 14f, 28f, 28f);
+				G.Round(tile, 14f, G.SlateDeep);
+				G.Text(tile, (i + 1).ToString(), 12, Color.white, true, TextAnchor.MiddleCenter);
 
 				var buttons = new G.Row(row.x, row.xMax - 10f, row.y, row.height, 6f);
 				bool e = GUI.enabled;
@@ -1196,13 +1211,13 @@ namespace Sekai.MVPlayer
 				float tx = row.x + 54f, tw = buttons.Right - tx - 4f;
 				if (sub.Length == 0)
 				{
-					G.Line(new Rect(tx, row.y, tw, row.height), c == null ? "空位" : CharacterName(c), 14, c == null ? G.TextFaint : G.TextColor, true);
+					G.Line(new Rect(tx, row.y, tw, row.height), c == null ? "空位" : CharacterName(c), 14, c == null ? G.TextFaint : G.TextColor, true, TextAnchor.MiddleLeft, c == null ? ReSekaiFont.Ui : ReSekaiFont.Game);
 				}
 				else
 				{
 					float top = RowTextTop(row);
-					G.Line(new Rect(tx, top, tw, 24f), c == null ? "空位" : CharacterName(c), 14, G.TextColor, true);
-					G.Line(new Rect(tx, top + 24f, tw, 22f), sub, 12, hairSwapRaw != null ? G.AccentColor : G.TextDim);
+					G.Line(new Rect(tx, top, tw, 24f), c == null ? "空位" : CharacterName(c), 14, G.TextColor, true, TextAnchor.MiddleLeft, c == null ? ReSekaiFont.Ui : ReSekaiFont.Game);
+					G.Line(new Rect(tx, top + 24f, tw, 22f), sub, 12, hairSwapRaw != null ? G.AccentInk : G.TextDim, false, TextAnchor.MiddleLeft, ReSekaiFont.Game);
 				}
 			}
 			GUI.color = saved;
@@ -1274,8 +1289,8 @@ namespace Sekai.MVPlayer
 			else
 			{
 				string caption = VocalCaption(vocal), detail = who + " · 资源在进入时由游戏的加载界面下载";
-				if (!roomy && (G.Measure(caption, 14, true) > tw || G.Measure(detail, 12) > tw)) return;
-				G.Line(new Rect(r.x, r.center.y - 22f, tw, 24f), caption, 14, G.TextColor, true);
+				if (!roomy && (G.Measure(caption, 14, true, ReSekaiFont.Game) > tw || G.Measure(detail, 12) > tw)) return;
+				G.Line(new Rect(r.x, r.center.y - 22f, tw, 24f), caption, 14, G.TextColor, true, TextAnchor.MiddleLeft, ReSekaiFont.Game);
 				G.Line(new Rect(r.x, r.center.y + 2f, tw, 20f), detail, 12, G.TextDim);
 			}
 		}
@@ -1327,7 +1342,7 @@ namespace Sekai.MVPlayer
 			{
 				MVPresets.Lineup lineup = lineups[i];
 				Rect r = new Rect(0f, i * LineupRowHeight, width, LineupRowHeight - 6f);
-				G.Round(r, 12f, G.Raised);
+				G.Round(r, 14f, G.Raised);
 				var buttons = new G.Row(r.x, r.xMax - 7f, r.y, r.height, 6f);
 				if (G.Button(buttons.FromRight(40f, 40f), null, ReSekaiIcon.Trash, G.Look.Ghost, false, "删除这个阵容", null, 0, ReSekaiIcon.None, null, null, 10f)) delete = lineup;
 				float applyWidth = G.ButtonWidth("套用", ReSekaiIcon.None, 13, 40f, null, ReSekaiIcon.None, null, true, 16f);
@@ -1397,16 +1412,16 @@ namespace Sekai.MVPlayer
 			MVOnlyDeckCharacterLocalData[] slots = MVDeck.Slots;
 			MasterGameCharacter now = !wardrobeOpen && pickSlot < slots.Length && slots[pickSlot].characterId != 0 ? Master.GetMasterGameCharacter(slots[pickSlot].characterId) : null;
 			Rect tile = new Rect(box.x + 24f, box.y + 26f, 36f, 36f);
-			G.Round(tile, 10f, G.Accent(0.18f));
+			G.Round(tile, 18f, G.SlateDeep);
 			if (wardrobeOpen)
 			{
-				G.Text(tile, "衣", 15, G.AccentColor, true, TextAnchor.MiddleCenter);
+				G.Text(tile, "衣", 15, Color.white, true, TextAnchor.MiddleCenter);
 				G.Line(new Rect(tile.xMax + 14f, box.y + 18f, w - 150f, 28f), WardrobeLabel, 18, G.TextColor, true);
 				G.Line(new Rect(tile.xMax + 14f, box.y + 47f, w - 150f, 22f), "选择角色后进入游戏的换装界面，按「決定」保存。位置未单独换装时，角色穿这里设定的服装", 12, G.TextDim);
 			}
 			else
 			{
-				G.Text(tile, (pickSlot + 1).ToString(), 15, G.AccentColor, false, TextAnchor.MiddleCenter, false, ReSekaiFont.Mono);
+				G.Text(tile, (pickSlot + 1).ToString(), 15, Color.white, true, TextAnchor.MiddleCenter);
 				G.Line(new Rect(tile.xMax + 14f, box.y + 18f, w - 150f, 28f), $"位置 {pickSlot + 1} · 换角色", 18, G.TextColor, true);
 				G.Line(new Rect(tile.xMax + 14f, box.y + 47f, w - 150f, 22f), now != null ? $"现在是{CharacterName(now)}，点击一个角色即可替换" : "点击一个角色放到这个位置", 12, G.TextDim);
 			}
@@ -1464,17 +1479,18 @@ namespace Sekai.MVPlayer
 						// The keyboard's or a pad's ring first shows on the slot's present character.
 						if (isCurrent && GUI.enabled) G.NavPrefer();
 						if (Event.current.type != EventType.Repaint) continue;
-						G.Round(r, 12f, isPicking ? G.AccentColor : isCurrent ? Color.Lerp(G.Raised, G.AccentColor, 0.16f) : hover && !down ? G.ButtonColor : G.Raised);
-						if (isCurrent && !isPicking) G.RoundOutline(r, 12f, 1.5f, G.AccentColor);
+						if (isPicking) G.AccentSurface(r, 14f);
+						else G.Round(r, 14f, isCurrent ? Color.Lerp(G.PanelColor, G.AccentColor, 0.12f) : hover && !down ? G.SelectedColor : G.Raised);
+						if (isCurrent && !isPicking) G.RoundOutline(r, 14f, 2f, G.AccentLight);
 						string wears = wardrobeOpen && c.SupportUnitType != SupportUnitType.full ? Master.GetMasterCostume3D(MVWardrobe.WornBody(c.id, c.UnitType))?.name : null;
 						if (string.IsNullOrEmpty(wears))
 						{
-							G.Line(new Rect(r.x + 6f, r.y, r.width - 12f, r.height), CharacterName(c), 13, isPicking ? G.OnAccent : G.TextColor, isPicking || isCurrent, TextAnchor.MiddleCenter);
+							G.Line(new Rect(r.x + 4f, r.y, r.width - 8f, r.height), CharacterName(c), 12, isPicking ? G.OnAccent : G.TextColor, isPicking || isCurrent, TextAnchor.MiddleCenter, ReSekaiFont.Game);
 						}
 						else
 						{
-							G.Line(new Rect(r.x + 6f, r.y + 6f, r.width - 12f, 22f), CharacterName(c), 13, G.TextColor, MVWardrobe.IsChanged(c.id, c.UnitType), TextAnchor.MiddleCenter);
-							G.Line(new Rect(r.x + 6f, r.y + 29f, r.width - 12f, 20f), wears, 11, G.TextDim, false, TextAnchor.MiddleCenter);
+							G.Line(new Rect(r.x + 4f, r.y + 6f, r.width - 8f, 22f), CharacterName(c), 12, G.TextColor, MVWardrobe.IsChanged(c.id, c.UnitType), TextAnchor.MiddleCenter, ReSekaiFont.Game);
+							G.Line(new Rect(r.x + 6f, r.y + 29f, r.width - 12f, 20f), wears, 11, G.TextDim, false, TextAnchor.MiddleCenter, ReSekaiFont.Game);
 						}
 					}
 				}
@@ -1502,7 +1518,7 @@ namespace Sekai.MVPlayer
 				{
 					Rect strip = new Rect(gridX, y, gridWidth, stripHeight);
 					G.Round(strip, 14f, G.Raised);
-					G.RoundOutline(strip, 14f, 1f, G.Accent(0.45f));
+					G.RoundOutline(strip, 14f, 2f, G.AccentLight);
 					string who = CharacterName(pickCharacter);
 					float whoWidth = G.Measure(who, 13, true);
 					G.Text(new Rect(strip.x + 16f, strip.y + 14f, whoWidth + 4f, 22f), who, 13, G.TextColor, true);

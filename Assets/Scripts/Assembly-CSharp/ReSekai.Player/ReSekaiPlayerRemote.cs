@@ -125,14 +125,14 @@ namespace ReSekai
 			new Tool { Name = "quality", Run = (r, c) => r.Quality(c),
 				Schema = Schema("{\"target\":{\"type\":\"string\",\"enum\":[\"preview\",\"record\"],\"default\":\"preview\",\"description\":\"改观看画质还是录制画质\"},"
 					+ "\"preset\":{\"type\":\"string\",\"enum\":[\"original\",\"high\",\"best\",\"extreme\"],\"description\":\"先套用预设（原版/高/最佳/极限），再改下面给出的项\"},"
-					+ "\"super_sample\":{\"type\":\"number\",\"description\":\"超采样倍数 1–4（按输出尺寸的这个倍数渲染再缩小）\"},\"smaa\":{\"type\":\"boolean\"},"
-					+ "\"msaa\":{\"type\":\"integer\",\"enum\":[1,2,4,8]},"
+					+ "\"super_sample\":{\"type\":\"number\",\"description\":\"超采样倍数 1–4（按输出尺寸的这个倍数渲染再缩小）\"},\"smaa\":{\"type\":\"boolean\"},\"taa\":{\"type\":\"boolean\",\"description\":\"时间抗锯齿（实验）：代替 SMAA\"},"
 					+ "\"aniso\":{\"type\":\"integer\",\"enum\":[0,2,4,8,16]},"
 					+ "\"lod_bias\":{\"type\":\"number\",\"description\":\"模型细节，游戏原值 0.3\"},\"bloom\":{\"type\":\"number\",\"description\":\"泛光倍数，1 为原样\"},"
 					+ "\"dither\":{\"type\":\"boolean\"},\"monitor\":{\"type\":\"integer\",\"enum\":[0,1,2,3],\"description\":\"" + ReSekaiPlayerApp.MonitorHelp + "\"},"
-					+ "\"codec\":{\"type\":\"string\",\"enum\":[\"h264\",\"h265\",\"h265_gpu\"],\"description\":\"h265_gpu 用 NVIDIA 显卡编码，快得多\"},\"crf\":{\"type\":\"integer\",\"description\":\"0–51，越小越清晰\"},"
+					+ "\"codec\":{\"type\":\"string\",\"enum\":[\"h264\",\"h265\",\"h265_gpu\"],\"description\":\"h265_gpu 用显卡（NVIDIA）或 Mac 的编码芯片，快得多\"},\"crf\":{\"type\":\"integer\",\"description\":\"0–51，越小越清晰\"},"
 					+ "\"ten_bit\":{\"type\":\"boolean\"},\"chroma444\":{\"type\":\"boolean\"},\"encoder_preset\":{\"type\":\"string\",\"enum\":[\"fast\",\"medium\",\"slow\",\"veryslow\"]},"
 					+ "\"png16\":{\"type\":\"boolean\",\"description\":\"PNG 序列存 16 位\"},"
+					+ "\"encoder_args\":{\"type\":\"string\",\"description\":\"附加编码参数（仅 record），ffmpeg 写法，例如 -maxrate 40M -bufsize 80M；接在其他设置之后，同一项以它为准。只接受调整编码器的选项，空字符串为清除\"},"
 					+ "\"frame_rate\":{\"type\":\"integer\",\"description\":\"观看帧率（仅 preview）：60 为游戏原版；另可选 30，以及不超过显示器刷新率的 120、144、165 和显示器本身的刷新率\"},"
 					+ "\"hdr\":{\"type\":\"integer\",\"enum\":[0,1,2,3],\"description\":\"MP4 的动态范围（仅 record）：0 SDR，1 HDR10，2 HLG，3 杜比视界（HLG 加杜比视界元数据，仅 macOS）\"},"
 					+ "\"hdr_peak\":{\"type\":\"integer\",\"description\":\"HDR 高光峰值，尼特（250–1000，界面提供 400、600、1000）；preview 与 record 各有一份，分别用于 HDR 显示和 HDR 视频\"},"
@@ -1207,8 +1207,10 @@ namespace ReSekai
 				int frameRate = q.frameRate, hdr = q.hdr, hdrPeak = q.hdrPeak;
 				bool hdrDisplay = q.hdrDisplay;
 				float hdrBloom = q.hdrBloom;
+				string encoderArgs = q.encoderArgs;
 				JsonUtility.FromJsonOverwrite(JsonUtility.ToJson(ReSekaiRenderQuality.Preset(index, forRecording)), q);
 				q.hdrBloom = hdrBloom;
+				q.encoderArgs = encoderArgs;
 				q.frameRate = frameRate;
 				q.hdrDisplay = hdrDisplay;
 				q.hdr = hdr;
@@ -1217,7 +1219,7 @@ namespace ReSekai
 			}
 			if (a["super_sample"] != null) { q.superSample = Mathf.Clamp((float)a["super_sample"], 1f, 4f); changed = true; }
 			if (a["smaa"] != null) { q.smaa = (bool)a["smaa"]; changed = true; }
-			if (a["msaa"] != null) { q.msaa = Mathf.Clamp((int)a["msaa"], 1, 8); changed = true; }
+			if (a["taa"] != null) { q.taa = (bool)a["taa"]; changed = true; }
 			if (a["aniso"] != null) { q.aniso = Mathf.Clamp((int)a["aniso"], 0, 16); changed = true; }
 			if (a["lod_bias"] != null) { q.lodBias = Mathf.Clamp((float)a["lod_bias"], 0.1f, 16f); changed = true; }
 			if (a["bloom"] != null) { q.bloom = Mathf.Clamp((float)a["bloom"], 0f, 4f); changed = true; }
@@ -1254,6 +1256,14 @@ namespace ReSekai
 				changed = true;
 			}
 			if (a["png16"] != null) { q.png16 = (bool)a["png16"]; changed = true; }
+			if (a["encoder_args"] != null && forRecording)
+			{
+				string args = ((string)a["encoder_args"] ?? string.Empty).Trim();
+				string problem = ReSekaiEncoderArgs.Problem(args);
+				if (problem != null) throw new ArgumentException(problem);
+				q.encoderArgs = args;
+				changed = true;
+			}
 			return changed;
 		}
 	}

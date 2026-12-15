@@ -310,8 +310,7 @@ namespace ReSekai
 			G.Begin();
 			Rect full = G.Full;
 			Rect area = G.Area;
-			G.Fill(full, G.Ground);
-			G.Glow(new Rect(full.width * 0.16f - 560f, -360f, 1120f, 720f), G.Accent(0.17f));
+			G.GroundFill(full);
 			if (Event.current.type == EventType.Repaint && status != loggedStatus)
 			{
 				// The status also goes to Player.log, for checking a run from outside.
@@ -340,7 +339,7 @@ namespace ReSekai
 		/// <summary>Darkens the page and enables input again, for a dialog the app draws itself.</summary>
 		public void BeginModal()
 		{
-			G.Fill(G.Full, new Color(0f, 0f, 0f, 0.62f));
+			G.Fill(G.Full, G.ModalScrim);
 			GUI.enabled = askAction == null;
 		}
 
@@ -362,7 +361,8 @@ namespace ReSekai
 			ReSekaiApp.Info app = ReSekaiApp.Current;
 			float pad = compact ? 12f : r.width >= 1100f ? 28f : 16f;
 			Rect mark = new Rect(r.x + pad, r.center.y - 18f, 36f, 36f);
-			G.Round(mark, 10f, G.AccentColor);
+			G.Drop(mark, 11f, 3f, new Color(0f, 0f, 0f, 0.12f));
+			G.AccentSurface(mark, 11f);
 			G.Text(mark, app.Code, 13, G.OnAccent, false, TextAnchor.MiddleCenter, false, ReSekaiFont.Display);
 			float x = mark.xMax + 12f;
 			float nameWidth = G.Measure(app.Product, 17, false, ReSekaiFont.Display);
@@ -390,10 +390,12 @@ namespace ReSekai
 			// The pages.
 			string[] pages = { host.Page, "设置", "关于" };
 			float tabHeight = compact ? 34f : 40f, tabPad = r.width < 480f ? 22f : compact ? 28f : 36f;
-			float[] widths = Array.ConvertAll(pages, p => G.Measure(p, 14, true) + tabPad);
+			ReSekaiFont tabFont = G.GroupFont(pages);
+			float[] widths = Array.ConvertAll(pages, p => G.Measure(p, 14, true, tabFont) + tabPad);
+			// The pages: a white pill, the page that shows a slate pill in it.
 			Rect tabs = new Rect(x, r.center.y - tabHeight / 2f - 5f, widths[0] + widths[1] + widths[2] + 10f, tabHeight + 10f);
-			G.Round(tabs, 14f, G.PanelColor);
-			G.RoundOutline(tabs, 14f, 1f, G.Hairline);
+			G.Drop(tabs, tabs.height / 2f, 3.5f);
+			G.Round(tabs, tabs.height / 2f, G.PanelColor);
 			float tx = tabs.x + 5f;
 			for (int i = 0; i < pages.Length; i++)
 			{
@@ -405,16 +407,15 @@ namespace ReSekai
 					GUIUtility.keyboardControl = 0;
 				}
 				bool on = Page == i;
-				if (on) G.Round(t, 10f, G.ButtonColor);
-				else if (hover) G.Round(t, 10f, new Color(1f, 1f, 1f, 0.05f));
-				G.Text(t, pages[i], 14, on ? G.TextColor : G.TextDim, on, TextAnchor.MiddleCenter);
+				if (on) G.Round(t, tabHeight / 2f, G.SlateDeep);
+				else if (hover) G.Round(t, tabHeight / 2f, G.Colors.Hover);
+				G.Text(t, pages[i], 14, on ? Color.white : G.TextColor, on, TextAnchor.MiddleCenter, false, tabFont);
 			}
 
 			var right = new G.Row(tabs.xMax + 12f, r.xMax - pad, r.y, r.height, 10f);
 			DrawSyncChip(ref right);
 			if (ReSekaiRemote.IsRunning) DrawRemoteChip(ref right);
 			if (ReSekaiUpdate.Newer || ReSekaiUpdate.Busy) DrawUpdateChip(ref right);
-			G.Fill(new Rect(r.x, r.yMax - 1f, r.width, 1f), G.Hairline);
 		}
 
 		private void DrawSyncChip(ref G.Row row)
@@ -422,26 +423,26 @@ namespace ReSekai
 			float height = compact ? 36f : 44f;
 			bool syncing = busy && busyIsSync;
 			string text;
-			Color ink = G.TextColor, edge = G.Hairline, fill = G.PanelColor, dot = G.AccentColor;
+			Color ink = G.TextColor, edge = G.Colors.Edge, fill = G.PanelColor, dot = G.AccentColor;
 			if (syncing)
 			{
 				text = Progress > 0.01f ? $"同步中 {Mathf.RoundToInt(Progress * 100f)}%" : "同步中";
-				edge = G.Accent(0.5f);
-				fill = Color.Lerp(G.PanelColor, G.AccentColor, 0.08f);
+				edge = G.AccentLight;
 			}
 			else if (Net == NetState.Failed)
 			{
 				text = compact ? "同步出错" : "同步出错 · 点这里重试";
 				ink = G.DangerText;
-				edge = G.Alpha(G.CutColor, 0.45f);
-				fill = Color.Lerp(G.PanelColor, G.CutColor, 0.1f);
+				edge = G.Alpha(G.CutColor, 0.55f);
+				fill = G.Colors.DangerFill;
 				dot = G.CutColor;
 			}
 			else if (Net == NetState.Offline)
 			{
 				text = compact ? "离线" : "离线 · 只能用已下载的";
 				ink = G.WarnColor;
-				edge = G.Alpha(G.WarnColor, 0.4f);
+				edge = G.Alpha(G.WarnColor, 0.5f);
+				fill = G.Colors.WarnFill;
 				dot = G.WarnColor;
 			}
 			else if (Net == NetState.Online)
@@ -454,7 +455,7 @@ namespace ReSekai
 				ink = G.TextDim;
 				dot = G.TextFaint;
 			}
-			float textWidth = G.Measure(text, 13);
+			float textWidth = G.Measure(text, 13, true);
 			float width = Mathf.Ceil(16f + 8f + 8f + textWidth + (syncing ? 0f : 10f + 16f) + 16f);
 			Rect r = row.FromRight(Mathf.Min(width, Mathf.Max(60f, row.Free)), height);
 			bool was = GUI.enabled;
@@ -463,13 +464,15 @@ namespace ReSekai
 			GUI.enabled = was;
 			if (clicked) host.Sync?.Invoke(false);
 			if (Event.current.type != EventType.Repaint) return;
-			G.Round(r, height / 2f, hover && !down ? Color.Lerp(fill, Color.white, 0.04f) : fill);
-			G.RoundOutline(r, height / 2f, 1f, edge);
+			if (down) r.y += 2f;
+			else G.Drop(r, height / 2f, 3f);
+			G.Round(r, height / 2f, hover && !down ? Color.Lerp(fill, G.Raised, 0.6f) : fill);
+			G.RoundOutline(r, height / 2f, 2f, edge);
 			float x = r.x + 16f;
 			if (syncing) G.Spinner(new Rect(x - 4f, r.y, 16f, r.height), G.AccentColor, 15f);
 			else G.Dot(x + 4f, r.center.y, 3.5f, dot);
 			x += 8f + 8f;
-			G.Text(new Rect(x, r.y, r.xMax - x - 8f, r.height), text, 13, ink, false, TextAnchor.MiddleLeft, true);
+			G.Text(new Rect(x, r.y, r.xMax - x - 8f, r.height), text, 13, ink, true, TextAnchor.MiddleLeft, true);
 			if (!syncing) ReSekaiIcons.Draw(new Rect(r.xMax - 16f - 16f, r.y, 16f, r.height), ReSekaiIcon.Refresh, hover ? G.TextColor : G.TextFaint, 15f);
 		}
 
@@ -483,15 +486,16 @@ namespace ReSekai
 			Rect r = row.FromRight(iconOnly ? height : full, height);
 			if (G.Click(r, 0x51C1, out bool hover, out _)) Page = 1;
 			if (Event.current.type != EventType.Repaint) return;
-			G.Round(r, height / 2f, Color.Lerp(G.PanelColor, G.AccentColor, hover ? 0.16f : 0.1f));
-			G.RoundOutline(r, height / 2f, 1f, G.Accent(0.6f));
+			G.Drop(r, height / 2f, 3f);
+			G.Round(r, height / 2f, hover ? Color.Lerp(G.PanelColor, G.AccentColor, 0.1f) : G.PanelColor);
+			G.RoundOutline(r, height / 2f, 2f, G.AccentLight);
 			if (iconOnly)
 			{
-				ReSekaiIcons.Draw(r, ReSekaiIcon.Remote, G.AccentColor, 18f);
-				return;
+			ReSekaiIcons.Draw(r, ReSekaiIcon.Remote, G.AccentInk, 18f);
+			return;
 			}
-			ReSekaiIcons.Draw(new Rect(r.x + 16f, r.y, 18f, r.height), ReSekaiIcon.Remote, G.AccentColor, 18f);
-			G.Text(new Rect(r.x + 42f, r.y, r.width - 50f, r.height), text, 13, G.TextColor, true);
+			ReSekaiIcons.Draw(new Rect(r.x + 16f, r.y, 18f, r.height), ReSekaiIcon.Remote, G.AccentInk, 18f);
+			G.Text(new Rect(r.x + 42f, r.y, r.width - 50f, r.height), text, 13, G.AccentInk, true);
 		}
 
 		/// <summary>A newer release exists: one tap gets it, and shows how far it is.</summary>
@@ -518,18 +522,18 @@ namespace ReSekai
 				else ReSekaiUpdate.Start().Forget();
 			}
 			if (Event.current.type != EventType.Repaint) return;
-			G.Round(r, height / 2f, Color.Lerp(G.PanelColor, G.AccentColor, hover ? 0.22f : 0.14f));
-			G.RoundOutline(r, height / 2f, 1f, G.AccentColor);
+			G.Drop(r, height / 2f, 3f, new Color(0f, 0f, 0f, 0.14f));
+			G.AccentSurface(r, height / 2f, hover);
 			if (iconOnly)
 			{
-				if (loading) G.Text(r, ReSekaiUpdate.Progress > 0f && ReSekaiUpdate.Phase == ReSekaiUpdate.Step.Downloading ? percent : "…", 13, G.TextColor, true, TextAnchor.MiddleCenter);
-				else ReSekaiIcons.Draw(r, ReSekaiIcon.Download, G.AccentColor, 18f);
-				return;
+			if (loading) G.Text(r, ReSekaiUpdate.Progress > 0f && ReSekaiUpdate.Phase == ReSekaiUpdate.Step.Downloading ? percent : "…", 13, G.OnAccent, true, TextAnchor.MiddleCenter);
+			else ReSekaiIcons.Draw(r, ReSekaiIcon.Download, G.OnAccent, 18f);
+			return;
 			}
 			Rect iconRect = new Rect(r.x + 16f, r.y, 18f, r.height);
-			if (loading) G.Spinner(iconRect, G.AccentColor, 16f);
-			else ReSekaiIcons.Draw(iconRect, ReSekaiIcon.Download, G.AccentColor, 18f);
-			G.Text(new Rect(r.x + 42f, r.y, r.width - 50f, r.height), text, 13, G.TextColor, true);
+			if (loading) G.Spinner(iconRect, G.OnAccent, 16f);
+			else ReSekaiIcons.Draw(iconRect, ReSekaiIcon.Download, G.OnAccent, 18f);
+			G.Text(new Rect(r.x + 42f, r.y, r.width - 50f, r.height), text, 13, G.OnAccent, true);
 		}
 
 		private static string InstallVerb => ReSekaiInstaller.Restarts ? "重启更新" : "安装";
@@ -578,8 +582,8 @@ namespace ReSekai
 		{
 			if (!busy) return false;
 			bool repaint = Event.current.type == EventType.Repaint;
-			G.Round(r, 14f, Color.Lerp(G.PanelColor, G.AccentColor, 0.07f));
-			G.RoundOutline(r, 14f, 1f, G.Accent(0.45f));
+			G.Round(r, 16f, Color.Lerp(G.PanelColor, G.AccentColor, 0.1f));
+			G.RoundOutline(r, 16f, 2f, G.AccentLight);
 			const float pad = 18f;
 			bool narrow = r.width < 420f;
 			Rect cancel = new Rect(r.xMax - pad - 72f, r.center.y - 22f, 72f, 44f);
@@ -589,7 +593,7 @@ namespace ReSekai
 			{
 				string percent = Mathf.RoundToInt(Progress * 100f) + "%";
 				float pw = G.Measure(percent, 22, false, ReSekaiFont.Display);
-				G.Text(new Rect(right - pw, r.center.y - 15f, pw + 2f, 30f), percent, 22, G.AccentColor, false, TextAnchor.MiddleLeft, false, ReSekaiFont.Display);
+				G.Text(new Rect(right - pw, r.center.y - 15f, pw + 2f, 30f), percent, 22, G.AccentInk, false, TextAnchor.MiddleLeft, false, ReSekaiFont.Display);
 				right -= pw + 18f;
 			}
 			float x = r.x + pad;
@@ -607,7 +611,7 @@ namespace ReSekai
 			else if (repaint)
 			{
 				// Nothing to measure yet: a piece of the bar travels.
-				G.Round(bar, 3f, new Color(1f, 1f, 1f, 0.1f));
+				G.Round(bar, 3f, G.TrackColor);
 				float t = Time.unscaledTime * 0.7f % 1f;
 				float from = Mathf.Clamp01(t * 1.3f - 0.3f), to = Mathf.Clamp01(t * 1.3f);
 				if (to - from > 0.01f) G.Round(new Rect(bar.x + bar.width * from, bar.y, bar.width * (to - from), 6f), 3f, G.AccentColor);
@@ -630,7 +634,7 @@ namespace ReSekai
 
 		private void DrawAsk()
 		{
-			G.Fill(G.Full, new Color(0f, 0f, 0f, 0.62f));
+			G.Fill(G.Full, G.ModalScrim);
 			Rect area = G.Area;
 			float w = Mathf.Min(460f, area.width - 32f);
 			float bodyHeight = string.IsNullOrEmpty(askBody) ? 0f : G.ParagraphHeight(askBody, 13, w - 52f) + 10f;
@@ -702,18 +706,24 @@ namespace ReSekai
 				if (heights.TryGetValue(key, out float height))
 				{
 					Rect card = new Rect(ColumnX, top, ColumnWidth, height);
-					G.Round(card, 18f, G.PanelColor);
-					G.RoundOutline(card, 18f, 1f, lit ? G.Accent(0.55f) : G.Hairline);
+					G.Panel(card, 20f);
+					if (lit) G.RoundOutline(card, 20f, 2f, G.AccentLight);
 				}
 				Y = top + Pad;
 				float x = X;
 				if (icon != ReSekaiIcon.None)
 				{
-					ReSekaiIcons.Draw(new Rect(x, Y, 20f, 26f), icon, G.AccentColor, 19f);
+					ReSekaiIcons.Draw(new Rect(x, Y, 20f, 26f), icon, G.AccentInk, 19f);
 					x += 30f;
-				}
-				float titleWidth = G.Measure(title, 17, true);
-				G.Text(new Rect(x, Y, titleWidth + 4f, 26f), title, 17, G.TextColor, true);
+					}
+					else
+					{
+					// The card's title carries the section stripe unless an icon stands there.
+					G.Stripe(new Rect(x, Y + 1f, 12f, 24f));
+					x += 18f;
+					}
+					float titleWidth = G.Measure(title, 17, true);
+					G.Text(new Rect(x, Y, titleWidth + 4f, 26f), title, 17, G.TextColor, true);
 				if (tag != null)
 				{
 					float tw = G.TagWidth(tag);
@@ -776,7 +786,7 @@ namespace ReSekai
 			public void Section(string title)
 			{
 				Rect r = new Rect(ColumnX + 6f, ColumnY, ColumnWidth - 12f, 24f);
-				G.Text(r, title, 13, G.TextFaint, true);
+				G.Text(r, title, 13, G.TextDim, true);
 				ColumnY += 24f + 10f;
 			}
 
@@ -1101,7 +1111,7 @@ namespace ReSekai
 				string shownPrompt = MaskToken(prompt);
 				float promptHeight = G.ParagraphHeight(shownPrompt, 13, s.Width - 36f);
 				Rect box = s.Take(16f + 20f + 8f + promptHeight + 12f + 44f + 16f, 14f);
-				G.Round(box, 14f, G.Ground);
+				G.Round(box, 14f, G.Raised);
 				G.RoundOutline(box, 14f, 1f, G.Hairline);
 				G.Text(new Rect(box.x + 18f, box.y + 16f, box.width - 36f, 20f), "给 AI 的提示词", 12, G.TextDim);
 				G.Paragraph(new Rect(box.x + 18f, box.y + 44f, box.width - 36f, promptHeight), shownPrompt, 13, G.TextColor);

@@ -40,6 +40,12 @@ namespace ReSekai
 
 		/// <summary>The game's 3D MV at high quality already runs SMAA (AntiAliasingUtility.GetAntialiasingMode).</summary>
 		public const bool OriginalSmaa = true;
+		/// <summary>
+		/// Whether the picture options show the TAA switch. Off: the 12-15 trial (run taa3, song 681, 5120x2880) gave 202 fps
+		/// against SMAA's 212 and visibly stepped character edges, in motion and when paused, because the game's character
+		/// shaders write no motion vectors. The remote quality tool still takes "taa" for experiments.
+		/// </summary>
+		public const bool OffersTaa = false;
 		public const int DefaultMonitor = 0;
 		public static readonly string[] MonitorLabels = { "原版", "2×", "4×", "8×" };
 		public const string MonitorHelp = "舞台大屏的清晰度：0 原版，1–3 为 MV 自带尺寸的 2、4、8 倍";

@@ -96,6 +96,11 @@ namespace Sekai.Rendering
 
 		private global::UnityEngine.Rendering.RTHandle m_MotionVectorDepth;
 
+		// ReSekai (12-15, experimental TAA in SekaiMV): the game's renderer keeps the motion vector targets and materials of
+		// the pipeline it was made from but never draws them, so asking a camera for TAA threw in PostProcessPass (the
+		// motion vector texture was null). This pass draws them when a camera has TAA on.
+		private global::UnityEngine.Rendering.Universal.MotionVectorRenderPass m_ReSekaiMotionVectorPass;
+
 		private global::UnityEngine.Rendering.Universal.Internal.ForwardLights m_ForwardLights;
 
 		private global::UnityEngine.Rendering.Universal.Internal.DeferredLights m_DeferredLights;
@@ -244,6 +249,7 @@ namespace Sekai.Rendering
 			m_StencilDeferredMaterial = global::UnityEngine.Rendering.CoreUtils.CreateEngineMaterial(data.shaders.stencilDeferredPS);
 			m_CameraMotionVecMaterial = global::UnityEngine.Rendering.CoreUtils.CreateEngineMaterial(data.shaders.cameraMotionVector);
 			m_ObjectMotionVecMaterial = global::UnityEngine.Rendering.CoreUtils.CreateEngineMaterial(data.shaders.objectMotionVector);
+			m_ReSekaiMotionVectorPass = new global::UnityEngine.Rendering.Universal.MotionVectorRenderPass(m_CameraMotionVecMaterial, m_ObjectMotionVecMaterial);
 			StencilData = data.defaultStencilState;
 			m_DefaultStencilState = global::UnityEngine.Rendering.StencilState.defaultValue;
 			bool overrideStencilState = StencilData.overrideStencilState;
@@ -1163,6 +1169,22 @@ namespace Sekai.Rendering
 			global::UnityEngine.Rendering.Universal.DebugHandler debugHandler4 = DebugHandler;
 			bool flag18 = debugHandler4 == null || !debugHandler4.HDRDebugViewIsActive(ref renderingData.cameraData);
 			global::UnityEngine.RenderTextureDescriptor baseDescriptor;
+			if (num6 != 0 && renderingData.cameraData.IsTemporalAAEnabled())
+			{
+				// ReSekai: motion vectors for TAA (see m_ReSekaiMotionVectorPass), as UniversalRenderer.Setup does.
+				global::UnityEngine.RenderTextureDescriptor motionColor = descriptor;
+				motionColor.graphicsFormat = global::UnityEngine.Experimental.Rendering.GraphicsFormat.R16G16_SFloat;
+				motionColor.depthBufferBits = 0;
+				motionColor.msaaSamples = 1;
+				global::UnityEngine.Rendering.Universal.RenderingUtils.ReAllocateIfNeeded(ref m_MotionVectorColor, in motionColor, global::UnityEngine.FilterMode.Point, global::UnityEngine.TextureWrapMode.Clamp, isShadowMap: false, 1, 0f, "_MotionVectorTexture");
+				global::UnityEngine.RenderTextureDescriptor motionDepth = descriptor;
+				motionDepth.graphicsFormat = global::UnityEngine.Experimental.Rendering.GraphicsFormat.None;
+				motionDepth.depthBufferBits = 32;
+				motionDepth.msaaSamples = 1;
+				global::UnityEngine.Rendering.Universal.RenderingUtils.ReAllocateIfNeeded(ref m_MotionVectorDepth, in motionDepth, global::UnityEngine.FilterMode.Point, global::UnityEngine.TextureWrapMode.Clamp, isShadowMap: false, 1, 0f, "_MotionVectorDepthTexture");
+				m_ReSekaiMotionVectorPass.Setup(m_MotionVectorColor, m_MotionVectorDepth);
+				EnqueuePass(m_ReSekaiMotionVectorPass);
+			}
 			if (num6 != 0)
 			{
 				baseDescriptor = descriptor;
