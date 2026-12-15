@@ -317,7 +317,7 @@ namespace ReSekai
 		private void DrawBookmarkSection()
 		{
 			var marks = practice.Bookmarks;
-			G.LHeading($"分段书签 {marks.Count}", "B 在当前时间加");
+			G.LHeading($"分段书签 {marks.Count}", Application.isMobilePlatform ? null : "按 B 在当前时间加");
 			if (G.LButton("在当前时间加书签", ReSekaiIcon.Plus)) AddBookmarkHere();
 			if (marks.Count == 0)
 			{

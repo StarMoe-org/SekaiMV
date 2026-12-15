@@ -1347,7 +1347,7 @@ namespace Sekai.MVPlayer
 		private void DrawPicker()
 		{
 			Rect area = G.Area;
-			float w = Mathf.Min(area.width - 24f, 880f);
+			float w = Mathf.Min(area.width - 24f, 1040f);
 			float inner = w - 48f;
 			float content = LayoutPicker(inner, false);
 			float maxHeight = area.height - 24f;
@@ -1391,8 +1391,9 @@ namespace Sekai.MVPlayer
 		/// </summary>
 		private float LayoutPicker(float width, bool draw)
 		{
-			bool wide = width >= 640f;
-			float labelWidth = wide ? 196f : 0f;
+			// Narrower than this the names would be cut beside the unit column, so the units get lines of their own.
+			bool wide = width >= 900f;
+			float labelWidth = wide ? 232f : 0f;
 			float gridX = wide ? labelWidth + 16f : 0f;
 			float gridWidth = width - gridX;
 			int perRow = wide ? 6 : Mathf.Max(2, (int)(gridWidth / 120f));
