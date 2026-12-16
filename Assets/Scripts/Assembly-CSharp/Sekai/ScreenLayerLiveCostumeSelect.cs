@@ -8,10 +8,12 @@ using Sekai.ApiData;
 using Sekai.UI;
 using UnityEngine;
 using UnityEngine.Events;
+using MVPreviewMotionOverlay = global::Sekai.MVPlayer.MVPreviewMotionOverlay;
+using MVPreviewMotionSelection = global::Sekai.MVPlayer.MVPreviewMotionSelection;
 
 namespace Sekai
 {
-	public class ScreenLayerLiveCostumeSelect : ScreenLayer, global::Sekai.MVPlayer.MVHairLiveTweakOverlay.IHost
+	public class ScreenLayerLiveCostumeSelect : ScreenLayer, global::Sekai.MVPlayer.MVHairLiveTweakOverlay.IHost, MVPreviewMotionOverlay.IHost
 	{
 		public enum CostumePage
 		{
@@ -165,6 +167,14 @@ namespace Sekai
 		private global::Sekai.MVPlayer.MVHairSwapSpec workingHairSwap;
 
 		private readonly global::System.Collections.Generic.List<int> donorDedicatedHeadMapKeys = new global::System.Collections.Generic.List<int>();
+
+		private CharacterModelRenderStudio previewStudio;
+		private MasterGameCharacterUnit defaultMotionUnit;
+		private MVPreviewMotionSelection selectedPreviewMotion;
+		private int motionRequestVersion;
+		private string motionStatusText;
+		private string motionErrorText;
+		private bool isClosing;
 
 		private bool IsTryOn => currentSelectMode == SelectMode.TryOn;
 
@@ -577,7 +587,7 @@ namespace Sekai
 
 		private void SyncHairOverlay()
 		{
-			if (!IsMVHairSwapSlot) return;
+			if (isClosing || !IsMVHairSwapSlot) return;
 			string wearer = masterCharacter != null ? (masterCharacter.firstName ?? string.Empty) + (masterCharacter.givenName ?? string.Empty) : string.Empty;
 			global::Sekai.MVPlayer.MVHairLiveTweakOverlay.Sync(this, workingHairSwap, wearer);
 		}
@@ -677,17 +687,27 @@ namespace Sekai
 		{
 			masterCharacter = master;
 			selectUnitType = unitType;
-			MasterGameCharacterUnit characterUnit = global::CP.SingletonMonoBehaviour<global::Sekai.MasterDataManager>.Instance.GetMasterGameCharacterUnit(master.id, unitType);
+			isClosing = false;
+			defaultMotionUnit = global::CP.SingletonMonoBehaviour<global::Sekai.MasterDataManager>.Instance.GetMasterGameCharacterUnit(master.id, unitType);
 			characterViewer.OnChangeModel = (CharacterModelRenderStudio studio) =>
 			{
-				studio.PlayMotion(characterUnit, Model3dMotionType.Costume, resetSpringBone: true, forceUpdate: false);
+				if (isClosing || studio == null) return;
+				previewStudio = studio;
+				if (selectedPreviewMotion == null)
+				{
+					studio.PlayMotion(defaultMotionUnit, Model3dMotionType.Costume, resetSpringBone: true, forceUpdate: false);
+				}
+				else
+				{
+					ApplyPreviewMotion(selectedPreviewMotion, forceUpdate: true);
+				}
 			};
 			// ReSekai: the preview's motions load synchronously (MotionController), so a motion bundle not on disk yet was
 			// downloaded with the screen frozen. Fetch them in the background now, while the model's own bundles download.
-			if (characterUnit != null)
+			if (defaultMotionUnit != null)
 			{
 				AssetBundleManager bundles = global::CP.SingletonMonoBehaviour<global::Sekai.AssetBundleManager>.Instance;
-				StartCoroutine(bundles.DownloadOnDemandAsync(AssetBundleNames.GetModel3DMotionBundleName(characterUnit, Model3dMotionType.Costume)));
+				StartCoroutine(bundles.DownloadOnDemandAsync(AssetBundleNames.GetModel3DMotionBundleName(defaultMotionUnit, Model3dMotionType.Costume)));
 				StartCoroutine(bundles.DownloadOnDemandAsync(AssetBundleNames.GetModel3DCommonMotionBundleName("default")));
 			}
 		}
@@ -715,7 +735,91 @@ namespace Sekai
 			UpdateTryOnButton();
 			UpdateTryOnBackGround();
 			UpdateSelectedCostumeInfo();
+			MVPreviewMotionOverlay.Sync(this, masterCharacter != null ? masterCharacter.FullName : string.Empty, selectedPreviewMotion, motionStatusText, motionErrorText);
 			SyncHairOverlay();
+		}
+
+		void MVPreviewMotionOverlay.IHost.OnMotionSelected(MVPreviewMotionSelection selection)
+		{
+			ApplyPreviewMotion(selection, forceUpdate: true, userRequest: true);
+		}
+
+		void MVPreviewMotionOverlay.IHost.OnMotionReset()
+		{
+			RestoreDefaultMotion();
+		}
+
+		void MVPreviewMotionOverlay.IHost.OnMotionReplay()
+		{
+			if (selectedPreviewMotion == null) RestoreDefaultMotion();
+			else ApplyPreviewMotion(selectedPreviewMotion, forceUpdate: true, userRequest: true);
+		}
+
+		private void RestoreDefaultMotion()
+		{
+			if (isClosing) return;
+			++motionRequestVersion;
+			selectedPreviewMotion = null;
+			if (previewStudio != null && defaultMotionUnit != null)
+			{
+				previewStudio.PlayMotion(defaultMotionUnit, Model3dMotionType.Costume, resetSpringBone: true, forceUpdate: true);
+			}
+			SetMotionStatus();
+		}
+
+		private void SetMotionStatus(string status = null, string error = null)
+		{
+			motionStatusText = status;
+			motionErrorText = error;
+			MVPreviewMotionOverlay.Sync(this, masterCharacter != null ? masterCharacter.FullName : string.Empty, selectedPreviewMotion, motionStatusText, motionErrorText);
+		}
+
+		private void ApplyPreviewMotion(MVPreviewMotionSelection selection, bool forceUpdate, bool userRequest = false)
+		{
+			if (isClosing) return;
+			// A rebuild while another choice downloads must neither cancel that request nor replace its status.
+			// Restore the last successful motion on the new model only if it is still ready to play.
+			if (!userRequest && motionStatusText != null)
+			{
+				AssetBundleManager bundles = global::CP.SingletonMonoBehaviour<AssetBundleManager>.Instance;
+				if (bundles.ExistsBundleFile(selection.BundleName) && bundles.GetOnDemandTargets(selection.BundleName).Count == 0
+					&& bundles.GetDownloadedBundlePath(selection.BundleName) != null)
+				{
+					previewStudio.PlayMotionByBundleName(selection.BundleName, resetSpringBone: true, forceUpdate: forceUpdate);
+				}
+				return;
+			}
+			StartCoroutine(ApplyPreviewMotionRoutine(selection, ++motionRequestVersion, forceUpdate));
+		}
+
+		private IEnumerator ApplyPreviewMotionRoutine(MVPreviewMotionSelection selection, int version, bool forceUpdate)
+		{
+			AssetBundleManager bundles = global::CP.SingletonMonoBehaviour<AssetBundleManager>.Instance;
+			if (!bundles.ExistsBundleFile(selection.BundleName))
+			{
+				SetMotionStatus(error: "当前资源版本不包含该动作");
+				yield break;
+			}
+			bool download = bundles.GetOnDemandTargets(selection.BundleName).Count > 0 || bundles.GetDownloadedBundlePath(selection.BundleName) == null;
+			if (download || previewStudio == null) SetMotionStatus("正在加载动作…");
+			if (download)
+			{
+				yield return StartCoroutine(bundles.DownloadOnDemandAsync(selection.BundleName));
+				if (version != motionRequestVersion || isClosing) yield break;
+				// GiveUpAfter can leave the target list empty even when the file was never downloaded.
+				if (bundles.GetDownloadedBundlePath(selection.BundleName) == null || bundles.GetOnDemandTargets(selection.BundleName).Count > 0)
+				{
+					SetMotionStatus(error: "动作下载失败，请检查网络连接后重试");
+					yield break;
+				}
+			}
+			while (previewStudio == null && version == motionRequestVersion && !isClosing) yield return null;
+			if (version != motionRequestVersion || isClosing) yield break;
+
+			// Only commit a choice once it can actually replace the currently playing motion.
+			previewStudio.PlayMotionByBundleName(selection.BundleName, resetSpringBone: true, forceUpdate: forceUpdate);
+			selectedPreviewMotion = selection;
+			SetMotionStatus();
 		}
 
 		private void SetCallback()
@@ -2150,9 +2254,29 @@ namespace Sekai
 			ScreenWillExitDone();
 		}
 
+		private void ClosePreviewMotion()
+		{
+			if (isClosing) return;
+			isClosing = true;
+			++motionRequestVersion;
+			if (characterViewer != null) characterViewer.OnChangeModel = null;
+			previewStudio = null;
+			defaultMotionUnit = null;
+			selectedPreviewMotion = null;
+			motionStatusText = null;
+			motionErrorText = null;
+			MVPreviewMotionOverlay.Close();
+		}
+
+		private void OnDestroy()
+		{
+			ClosePreviewMotion();
+		}
+
 		protected override void OnExitStart()
 		{
 			ScreenManager.Instance.OnBackUIScreenOverride = null;
+			ClosePreviewMotion();
 			global::Sekai.MVPlayer.MVHairLiveTweakOverlay.Close();
 			mvSettings.Submit();
 		}
@@ -2216,12 +2340,14 @@ namespace Sekai
 
 		protected override async void OnExited()
 		{
+			ClosePreviewMotion();
 			userCharacterCostume3D = null;
 			await characterViewer.Destroy();
 		}
 
 		protected override void OnExitScene()
 		{
+			ClosePreviewMotion();
 			userCharacterCostume3D = null;
 		}
 
