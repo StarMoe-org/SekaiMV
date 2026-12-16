@@ -1054,6 +1054,23 @@ namespace ReSekai
 			return on;
 		}
 
+		/// <summary>One focusable target for the whole row, including the label.</summary>
+		public static bool CheckRow(Rect rect, string label, bool value, int hint)
+		{
+			if (Click(rect, hint, out bool hover, out bool down)) value = !value;
+			if (Event.current.type != EventType.Repaint) return value;
+			if (hover) Round(rect, 8f, down ? palette.Press : palette.Hover);
+			Rect box = new Rect(rect.x + 6f, rect.center.y - 10f, 20f, 20f);
+			if (value)
+			{
+				AccentSurface(box, 5f, hover, down);
+				ReSekaiIcons.Draw(box, ReSekaiIcon.Check, OnAccent, 16f);
+			}
+			else RoundOutline(box, 5f, 1.5f, TextDim);
+			Line(new Rect(box.xMax + 10f, rect.y, rect.width - 42f, rect.height), label, 13, TextColor);
+			return value;
+		}
+
 		public static float SwitchButtonWidth(string text, int fontSize = 14) => Mathf.Ceil(14f + Measure(text, fontSize) + 10f + 38f + 10f);
 
 		/// <summary>A label with a switch at its right end; the whole surface toggles it.</summary>

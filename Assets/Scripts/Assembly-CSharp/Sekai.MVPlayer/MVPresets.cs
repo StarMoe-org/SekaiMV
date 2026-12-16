@@ -134,6 +134,30 @@ namespace Sekai.MVPlayer
 			return a != null && b != null && a.head == b.head && a.hair == b.hair && a.body == b.body;
 		}
 
+		private static string NormalizeUnit(string unit) => string.IsNullOrEmpty(unit) ? UnitType.none.ToString() : unit;
+
+		public static bool SameCostume(Costume a, Costume b)
+		{
+			if (a == null || b == null) return a == b;
+			return Same(a, b) && NormalizeUnit(a.unit) == NormalizeUnit(b.unit);
+		}
+
+		public static bool SameMember(Member a, Member b)
+		{
+			if (a == null || b == null) return a == b;
+			if (a.character != b.character || NormalizeUnit(a.unit) != NormalizeUnit(b.unit) || !SameCostume(a.costume, b.costume)) return false;
+			MVHairSwapSpec left = a.hairSwap?.IsActive == true ? a.hairSwap : null;
+			MVHairSwapSpec right = b.hairSwap?.IsActive == true ? b.hairSwap : null;
+			return left == null ? right == null : left.SameSettings(right);
+		}
+
+		public static bool ContainsLineup(IReadOnlyList<Member> current, int count)
+		{
+			if (current == null || current.Count != count) return false;
+			return Data.lineups.Any(l => l.members.Count == count
+				&& Enumerable.Range(0, count).All(i => SameMember(l.members[i], current[i])));
+		}
+
 		// ---- costumes per character
 
 		/// <summary>The costume last picked for this character in this unit version, or null.</summary>

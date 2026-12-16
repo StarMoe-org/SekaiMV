@@ -200,6 +200,7 @@ namespace Sekai.MVPlayer
 				ringStartFrame = -1;
 				G.NavStart();
 			}
+			if (launcher.Asking) return;
 			if (followId == 0) return;
 			bool held = ReSekaiInput.Held(ReSekaiAction.Up) || ReSekaiInput.Held(ReSekaiAction.Down);
 			if (held && Time.unscaledTime - followSince < 0.25f) return;

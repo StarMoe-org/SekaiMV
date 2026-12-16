@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Beebyte.Obfuscator;
 using CP;
+using Sekai.MVPlayer;
 using Sekai.Core;
 using Sekai.Extensions;
 using Sekai.UI;
@@ -389,6 +390,7 @@ namespace Sekai
 		private void OnChangeOriginalMv(bool isOn)
 		{
 			isOriginalMember = isOn;
+			if (ComeFrom != ScreenComeFrom.ArchiveEventStory) MVSelectionSettings.SetOriginalMember(isOn);
 		}
 
 		public void SetCheckedTransitionLive(bool checkedTransitionLive)

@@ -100,6 +100,21 @@ namespace Sekai.MVPlayer
 				&& donorHeadCostume3dId == other.donorHeadCostume3dId && donorAssetbundleName == other.donorAssetbundleName;
 		}
 
+		/// <summary>Compare the effective fit and colour, not display names or the slot binding.</summary>
+		public bool SameSettings(MVHairSwapSpec other)
+		{
+			bool Close(float a, float b) => Mathf.Abs(a - b) <= 1e-5f;
+			return SameHair(other) && donorUnit == other.donorUnit && donorHeadAssetbundleName == other.donorHeadAssetbundleName
+				&& matchTargetColor == other.matchTargetColor && EffectiveStripBuiltInAccessory == other.EffectiveStripBuiltInAccessory
+				&& autoFitHead == other.autoFitHead && EffectiveForeheadMode == other.EffectiveForeheadMode
+				&& Close(marginMm, other.marginMm) && Close(eyeAlignWeight, other.eyeAlignWeight) && Close(spatialWeight, other.spatialWeight)
+				&& Close(colorBlend, other.colorBlend) && Close(hueShift, other.hueShift) && Close(satScale, other.satScale) && Close(valOffset, other.valOffset)
+				&& Close(fitBlend, other.fitBlend) && Close(extraWidthScale, other.extraWidthScale)
+				&& Close(extraScaleY, other.extraScaleY) && Close(extraScaleZ, other.extraScaleZ)
+				&& Close(extraOffsetY, other.extraOffsetY) && Close(extraOffsetZ, other.extraOffsetZ)
+				&& Close(tipProtect, other.tipProtect) && Close(bangOffsetY, other.bangOffsetY) && Close(bangOffsetZ, other.bangOffsetZ);
+		}
+
 		public void ClearDedicatedHead()
 		{
 			donorHeadCostume3dId = 0;

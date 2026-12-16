@@ -243,9 +243,7 @@ namespace Sekai.MVPlayer
 			Users.MusicVideoLiveBootData.LivePlayMode = LivePlayMode.MusicVideo;
 			ApplicationLocalSettings.LoadFromStorage().SaveToStorage();
 			Sekai.Core.EntryPoint.PlayMode = Sekai.Core.PlayMode.MusicVideo;
-			ApplicationLocalSettings settings = ApplicationLocalSettings.LoadFromStorage();
-			settings.IsOriginalMember = OriginalMember;
-			ApplicationLocalSettings.SaveToStorage(settings);
+			MVSelectionSettings.SyncOriginalMemberToNative(OriginalMember);
 			ScreenManager.Instance.AddScreen(MenuScreenType.LiveLoading);
 			ScreenManager.Instance.GetLayerComponent<ScreenLayerLiveLoading>(MenuScreenType.LiveLoading).OnFinishedDownloadError = () =>
 			{
@@ -371,7 +369,7 @@ namespace Sekai.MVPlayer
 
 		/// <summary>
 		/// The game's MV confirm screen starts an MV (MusicVideoConfirmContent.TransitionLive / TransitionLiveForMVOnlyDeck):
-		/// leaving it returns to the game's list, and the panel takes the song, vocal and 原版成员 switch the game used.
+		/// leaving it returns to the game's list, and the panel takes the song and vocal the game used.
 		/// When the MV-only deck played (or was changed on the game's screens), the panel also keeps that deck as this
 		/// song's slots instead of laying its own remembered or original members over it (see <see cref="KeepDeckFor"/>).
 		/// </summary>
@@ -382,7 +380,7 @@ namespace Sekai.MVPlayer
 			{
 				PlayerPrefs.SetInt(PrefMusic, musicId);
 				PlayerPrefs.SetInt(PrefVocal, vocalId);
-				if (originalMemberShown) PlayerPrefs.SetInt(PrefOriginal, originalMember ? 1 : 0);
+				// Only a manual change saves the switch: ArchiveEventStory can force it on for one launch.
 				if ((mvOnlyDeck && !(originalMemberShown && originalMember)) || DeckChangedSinceEntry()) KeepDeckFor(musicId);
 				PlayerPrefs.Save();
 			}
@@ -410,16 +408,7 @@ namespace Sekai.MVPlayer
 					data.CategoryTabType = CategoryTabType.ALL;
 					config.Save();
 				}
-				if (PlayerPrefs.HasKey(PrefOriginal))
-				{
-					bool original = PlayerPrefs.GetInt(PrefOriginal, 1) == 1;
-					ApplicationLocalSettings settings = ApplicationLocalSettings.LoadFromStorage();
-					if (settings.IsOriginalMember != original)
-					{
-						settings.IsOriginalMember = original;
-						ApplicationLocalSettings.SaveToStorage(settings);
-					}
-				}
+				MVSelectionSettings.SyncOriginalMemberToNative(MVSelectionSettings.OriginalMember);
 			}
 			catch (System.Exception ex)
 			{
