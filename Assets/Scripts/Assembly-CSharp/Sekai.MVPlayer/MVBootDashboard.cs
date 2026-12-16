@@ -39,6 +39,7 @@ namespace Sekai.MVPlayer
 		};
 
 		private static readonly string[] MusicTypeLabels = { "セカイver.", "オリジナルver." };
+		private static readonly string[] VocalPreferenceLabels = { "セカイver.", "バーチャル・シンガーver." };
 
 		private static bool started;
 
@@ -52,6 +53,7 @@ namespace Sekai.MVPlayer
 		private List<MasterMusicAll> musics = new List<MasterMusicAll>();
 		private int musicId;
 		private int vocalId;
+		private bool vocalPickedManually;
 		private bool originalMember = true;
 
 		/// <summary>Slot whose character is being picked (-1 = none); a virtual singer then picks a unit.</summary>
@@ -97,8 +99,33 @@ namespace Sekai.MVPlayer
 				RemoteCan = "选歌和成员、播放、截图、摆机位、编辑关键帧、录制",
 				// The player's settings (画质, 帧率, HDR, 声音, 手柄按键 …) under 显示: the same drawing code as the player's
 				// 设置 drawer, so a setting has one place and one look whether an MV runs or not.
-				LeftCards = s => ReSekai.ReSekaiPlayerSettings.DrawSettingsPageCards(s)
+				LeftCards = s =>
+				{
+					ReSekai.ReSekaiPlayerSettings.DrawSettingsPageCards(s);
+					DrawVocalSettings(s);
+				}
 			});
+		}
+
+		private void DrawVocalSettings(ReSekaiLauncher.Sheet s)
+		{
+			s.Section("MV 选曲");
+			s.Begin("mv-selection", "演唱版本");
+			s.Label("默认演唱版本");
+			int selected = (int)MVVocalSelection.DefaultVocal;
+			int picked = G.Segmented(s.Take(G.SegmentedHeight, 6f), VocalPreferenceLabels, selected);
+			if (picked >= 0 && picked != selected)
+			{
+				MVVocalSelection.DefaultVocal = (MVVocalSelection.DefaultVocalPreference)picked;
+				if (!vocalPickedManually && Current != null)
+				{
+					vocalId = MVVocalSelection.Resolve(Current);
+					PlayerPrefs.SetInt(PrefVocal, vocalId);
+					PlayerPrefs.Save();
+				}
+			}
+			s.Note("未播放过的歌曲优先选择此版本，不影响 MV 成员版本表。");
+			s.End();
 		}
 
 		private void Start()
@@ -106,7 +133,9 @@ namespace Sekai.MVPlayer
 			Screen.sleepTimeout = SleepTimeout.NeverSleep;
 			MVCdn.Closed = false;
 			musicId = PlayerPrefs.GetInt(PrefMusic, 0);
-			vocalId = PlayerPrefs.GetInt(PrefVocal, 0);
+			// Validate the one-shot wardrobe selection (or resolve from history) once master data is ready.
+			vocalId = MVLaunch.TakeSessionVocal(musicId);
+			vocalPickedManually = vocalId > 0;
 			originalMember = PlayerPrefs.GetInt(PrefOriginal, 1) == 1;
 			if (started && MVCdn.IsReady)
 			{
@@ -316,9 +345,9 @@ namespace Sekai.MVPlayer
 		private void SelectMusic(int id)
 		{
 			musicId = id;
-			vocalId = 0;
+			vocalId = MVVocalSelection.Resolve(Current);
+			vocalPickedManually = false;
 			detailScroll = Vector2.zero;
-			EnsureVocal();
 			EnsureSlots();
 			PlayerPrefs.SetInt(PrefMusic, musicId);
 			PlayerPrefs.SetInt(PrefVocal, vocalId);
@@ -327,25 +356,11 @@ namespace Sekai.MVPlayer
 
 		private void EnsureVocal()
 		{
-			MasterMusicVocal[] vocals = Current?.musicVocals ?? new MasterMusicVocal[0];
-			if (vocals.Length > 0 && vocals.All(v => v.id != vocalId))
-			{
-				vocalId = DefaultVocalId(Current) ?? vocals.OrderBy(v => v.seq).First().id;
-			}
-		}
-
-		/// <summary>
-		/// The vocal the game starts an MV with for the current music version setting
-		/// (MusicVideoConfirmContent.SetupVocalBgm → MusicUtility.GetMasterMusicVocal(musicAll, DefaultMusicType)).
-		/// </summary>
-		private static int? DefaultVocalId(MasterMusicAll music)
-		{
-			if (music == null)
-			{
-				return null;
-			}
-			MasterMusicVocalModel vocal = MusicUtility.GetMasterMusicVocal(new MasterMusicAllModel(music), MusicType);
-			return vocal?.Id;
+			MasterMusicAll music = Current;
+			if (MVVocalSelection.IsValid(music, vocalId)) return;
+			vocalId = MVVocalSelection.Resolve(music);
+			vocalPickedManually = false;
+			PlayerPrefs.SetInt(PrefVocal, vocalId);
 		}
 
 		/// <summary>The game's own "default music" setting (セカイver. / オリジナルver.): which MV member table the MV uses.</summary>
@@ -363,9 +378,8 @@ namespace Sekai.MVPlayer
 			ApplicationLocalSettings settings = ApplicationLocalSettings.LoadFromStorage();
 			settings.DefaultMusicVer = (int)type;
 			ApplicationLocalSettings.SaveToStorage(settings);
-			// Another member table: start from its own members and the version's default vocal, as a fresh MV would.
-			vocalId = DefaultVocalId(Current) ?? vocalId;
-			PlayerPrefs.SetInt(PrefVocal, vocalId);
+			// Only the members change; keep a valid manual vocal selection.
+			EnsureVocal();
 			PlayerPrefs.SetString(PrefSlotsMusic, string.Empty);
 			EnsureSlots();
 		}
@@ -536,11 +550,12 @@ namespace Sekai.MVPlayer
 			}
 			if (vocal.HasValue)
 			{
-				if (music.musicVocals == null || music.musicVocals.All(v => v.id != vocal.Value))
+				if (!MVVocalSelection.IsValid(music, vocal.Value))
 				{
 					return $"这首歌没有编号为 {vocal.Value} 的演唱版本";
 				}
 				vocalId = vocal.Value;
+				vocalPickedManually = true;
 				PlayerPrefs.SetInt(PrefVocal, vocalId);
 			}
 			if (members != null)
@@ -585,6 +600,15 @@ namespace Sekai.MVPlayer
 			return Play();
 		}
 
+		private void LeaveForWardrobe(Action go)
+		{
+			Leave(() =>
+			{
+				MVLaunch.KeepSessionVocal(musicId, vocalId);
+				go();
+			});
+		}
+
 		private void OpenCostume(int slot, CostumePartType startPart = CostumePartType.body)
 		{
 			if (!ready || launcher.Busy)
@@ -592,7 +616,7 @@ namespace Sekai.MVPlayer
 				return;
 			}
 			UseSlots();
-			Leave(() => MVLaunch.RequestCostume(slot, startPart));
+			LeaveForWardrobe(() => MVLaunch.RequestCostume(slot, startPart));
 		}
 
 		/// <summary>
@@ -629,7 +653,7 @@ namespace Sekai.MVPlayer
 		private void OpenMembers()
 		{
 			if (!ready || launcher.Busy) return;
-			Leave(MVLaunch.RequestMembers);
+			LeaveForWardrobe(MVLaunch.RequestMembers);
 		}
 
 		private void OpenWardrobePicker()
@@ -664,7 +688,7 @@ namespace Sekai.MVPlayer
 			{
 				ClosePicker();
 				if (!ready || launcher.Busy) return;
-				Leave(() => MVLaunch.RequestWardrobe(character.id, unit));
+				LeaveForWardrobe(() => MVLaunch.RequestWardrobe(character.id, unit));
 				return;
 			}
 			if (!MVDeck.SetSlot(pickSlot, character.id, unit))
@@ -1012,6 +1036,7 @@ namespace Sekai.MVPlayer
 			if (G.Click(row, 0x7E00 + v.id, out bool hover, out bool down) && !on)
 			{
 				vocalId = v.id;
+				vocalPickedManually = true;
 				PlayerPrefs.SetInt(PrefVocal, vocalId);
 				PlayerPrefs.Save();
 			}

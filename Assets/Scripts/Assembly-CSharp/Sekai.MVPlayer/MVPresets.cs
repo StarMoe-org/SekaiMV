@@ -59,12 +59,19 @@ namespace Sekai.MVPlayer
 			public List<Member> members = new List<Member>();
 		}
 
+		private class PlayedVocal
+		{
+			public int musicId;
+			public int vocalId;
+		}
+
 		private class Store
 		{
 			public int version = 1;
 			public List<Worn> worn = new List<Worn>();
 			public List<Song> songs = new List<Song>();
 			public List<Lineup> lineups = new List<Lineup>();
+			public List<PlayedVocal> playedVocals = new List<PlayedVocal>();
 		}
 
 		private static Store store;
@@ -103,6 +110,9 @@ namespace Sekai.MVPlayer
 				store.worn.RemoveAll(w => w?.costume == null);
 				store.songs.RemoveAll(s => s?.members == null || string.IsNullOrEmpty(s.key));
 				store.lineups.RemoveAll(l => l?.members == null || string.IsNullOrEmpty(l.name));
+				store.playedVocals = (store.playedVocals ?? new List<PlayedVocal>())
+					.Where(v => v != null && v.musicId > 0 && v.vocalId > 0)
+					.GroupBy(v => v.musicId).Select(g => g.Last()).ToList();
 				return store;
 			}
 		}
@@ -132,6 +142,18 @@ namespace Sekai.MVPlayer
 		public static bool Same(Costume a, Costume b)
 		{
 			return a != null && b != null && a.head == b.head && a.hair == b.hair && a.body == b.body;
+		}
+
+		// ---- vocals that actually started playback (not previews)
+
+		public static int? LastPlayedVocal(int musicId) => Data.playedVocals.FirstOrDefault(v => v.musicId == musicId)?.vocalId;
+
+		public static void RememberPlayedVocal(int musicId, int vocalId)
+		{
+			if (musicId <= 0 || vocalId <= 0 || LastPlayedVocal(musicId) == vocalId) return;
+			Data.playedVocals.RemoveAll(v => v.musicId == musicId);
+			Data.playedVocals.Add(new PlayedVocal { musicId = musicId, vocalId = vocalId });
+			Save();
 		}
 
 		// ---- costumes per character

@@ -369,6 +369,23 @@ namespace Sekai.MVPlayer
 		public const string PrefOriginal = "ORIGINAL_MEMBER";
 		public const string PrefSlotsMusic = "SLOTS_FOR";
 
+		// A one-shot hand-off to the returning panel. Previews do not survive a cold start or a different song.
+		private static int sessionMusicId;
+		private static int sessionVocalId;
+
+		public static void KeepSessionVocal(int musicId, int vocalId)
+		{
+			sessionMusicId = musicId;
+			sessionVocalId = vocalId;
+		}
+
+		public static int TakeSessionVocal(int musicId)
+		{
+			int id = musicId == sessionMusicId ? sessionVocalId : 0;
+			sessionMusicId = sessionVocalId = 0;
+			return id;
+		}
+
 		/// <summary>
 		/// The game's MV confirm screen starts an MV (MusicVideoConfirmContent.TransitionLive / TransitionLiveForMVOnlyDeck):
 		/// leaving it returns to the game's list, and the panel takes the song, vocal and 原版成员 switch the game used.
