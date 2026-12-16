@@ -90,20 +90,22 @@ print(call("status"))
   - `audio_time`：播放中歌声实际的位置（和 time 应只差几十毫秒以内）
   - `characters`（人数）
   - `cast [{n,id,name}]`
+  - `cut_in`：正在显示第几段插入镜头（从 1 开始），0 表示主舞台
   - `camera {position,forward,fov,follow,mode,keyframes,use_keyframes,track,track_view?,track_distance?}`
-  - `practice {mirror,loop {enabled,active,gap,start,end},counting_down,bookmarks [{index,time,label}],member,solo,stickers,has_stickers,effects,hidden_renderers,blur,blur_removed,blur_now}`
+  - `practice {mirror,loop {enabled,active,gap,start,end},counting_down,bookmarks [{index,time,label}],member,solo,stickers,has_stickers,effects,hidden_renderers,blur,blur_removed,blur_now,map}`
   - `quality {active,output_size,render_size}`
   - `recorder {busy,stage,progress,status,last_result,last_output,last_ok}`
 
 ### list_mvs `{query?, limit?=30, details?=false}`
-返回 `{total, shown, mvs:[{id, title, vocals?, slots?}]}`，新歌在前。query 可以是歌名、读音或编号的一部分。
-details 时：`vocals [{id, name}]` 是演唱版本（セカイ版、原曲版、Another Vocal、cover 等，name 含歌手），`slots` 是位置数。
+返回 `{total, shown, mvs:[{id, title, vocals?, slots?, special_cuts?}]}`，新歌在前。query 可以是歌名、读音或编号的一部分。
+details 时：`vocals [{id, name}]` 是演唱版本（セカイ版、原曲版、Another Vocal、cover 等，name 含歌手），`slots` 是位置数，`special_cuts` 是这首歌有特殊镜头的角色编号（没有就不返回）。
 
-### play_mv `{id, vocal?, version?, original_members?, members?}` / exit_mv `{}`
+### play_mv `{id, vocal?, version?, original_members?, special_cuts?, members?}` / exit_mv `{}`
 从列表页播放或退出 MV，调用后立刻返回，用 status 查看进度。
 - `vocal`：演唱版本编号，不给就用列表页上选着的（换歌时为游戏的默认版本）。
 - `version`：`sekai` 或 `original`，只对有两套成员的 MV 有效（游戏的「楽曲の初期設定」）。换版本会把位置重置成那一版的原版成员。
 - `original_members`：true 时用 MV 自带的角色和服装，不用位置上的。给了 `members` 又没给它时，用 members 里的角色。
+- `special_cuts`：有特殊镜头的歌是否播放特殊镜头，不给就沿用列表页上的开关（默认开）。成员里要有对应的角色才会出现；自由镜头下不切换。
 - `members`：按位置顺序给每个位置的角色，个数要等于位置数，例如 `[{"character":1},{"character":21,"unit":"light_sound"},{"character":22}]`。character 是角色编号（1 一歌 … 21 初音未来 … 26 KAITO）；初音未来可以给 unit（piapro、light_sound、idol、street、theme_park、school_refusal），其余角色不用给（和游戏的 MV 编队一样，只有初音未来跟着卡的团体换模型）。服装用这个角色当前的服装，换服装只能在界面里做。
 - 借用其他角色的发型（可选，写在 members 的每一项里；不给就是自己的发型），例如 `{"character":1,"hair_character":5}`：
   - `hair_character`：来源角色编号。
@@ -184,7 +186,7 @@ action 可选：
 - encoder_args（仅 record）：附加编码参数，ffmpeg 写法，例如 `"-maxrate 40M -bufsize 80M"` 或 `"-x265-params aq-mode=3:psy-rd=2.0"`。接在其他设置之后，同一项以它为准；空字符串清除。只接受调整编码器的选项，不能改输入、输出和滤镜。
 - 显卡内存不够时会自动降档，status 的 quality.active 显示实际用的设置。
 
-### practice `{mirror?, loop_start?, loop_end?, loop?, clear_loop?, gap?, bookmark?, index?, time?, label?, member?, solo?, stickers?, effects?, blur?}`
+### practice `{mirror?, loop_start?, loop_end?, loop?, clear_loop?, gap?, bookmark?, index?, time?, label?, member?, solo?, stickers?, effects?, blur?, map?, map_size?, map_side?, map_camera?}`
 学舞蹈用的练习功能，和界面「练习」抽屉是同一份。不给参数只返回状态（字段同 status 的 practice，另加 time、paused）。
 - `mirror`：屏幕画面左右镜像。截图（ui=false）和录像不镜像；ui=true 截的是屏幕，是镜像的。
 - 区间循环：`loop_start`、`loop_end`（秒），两个都给就打开循环；`loop` 开关（打开时不在区间里会跳到起点）；`clear_loop:true` 清除。放到终点时回到起点。`gap`（0–3 秒）：回到起点后先暂停倒数这么久再接着放，倒数时 `counting_down` 为 true。录制时不循环。
@@ -193,6 +195,10 @@ action 可选：
 - `stickers`：MV 原镜头叠在画面上的贴纸、文字和画框（`has_stickers` 表示这首 MV 有没有）。自由镜头下总是隐藏。
 - `effects`：粒子和光斑特效。
 - `blur`：景深、柔焦、动感/放射模糊和画面扭曲（内容自带的画面后期）。自由镜头下总是关掉（这些是给 MV 原镜头调的）。status 的 `blur_now` 列出内容此刻打开的种类（depth_of_field、soft_focus、motion_blur、distortion，不管开关），`blur_removed` 为 true 表示正被去掉。
+- `map`：走位图（屏幕上的俯视小图，录像里没有）。`map_size` 为 small、medium、large；`map_side` 为 auto、top、bottom，表示观众在图的哪边（auto：镜像时在上，否则在下）；`map_camera` 画出相机和它拍到的范围（默认开）。打开时状态里的 `map` 有：
+  - `centre`：地图中心。`[0,0]` 是主舞台；不是时画面在另一处布景，下面的位置都从那里算起。单位是米，x 向观众的右边，y 远离观众。
+  - `members [{n,on_stage,x,y,in_picture,facing}]`：`on_stage` 为 false 表示此刻不在这处布景或没有显示；`in_picture` 表示在画面里；`facing` 为 0 时身体正对观众，90 朝观众的右边。插入镜头里是镜头中的人。
+  - `camera {shown,x,y,height,facing,down,fov}`：`facing` 同上，`down` 是向下看的度数。
 - `hidden_renderers`：此刻被隐藏的渲染器个数，用来确认隐藏生效。
 - 镜像、停顿秒数、贴纸和特效开关是全局设置，下次打开还在；循环区间和书签按歌保存，再打开时区间还在但不自动循环。
 

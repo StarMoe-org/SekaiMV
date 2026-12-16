@@ -34,6 +34,13 @@ namespace Sekai.Core.Live
 		public override void ProcessFrame(global::UnityEngine.Playables.Playable playable, global::UnityEngine.Playables.FrameData info, object playerData)
 		{
 			double time = Director.time;
+			if (global::Sekai.MVPlayer.MVPlayerController.HoldsCutIns)
+			{
+				// SekaiMV: no shot at this time (a running one ends), and no fade into one.
+				SwitchCutIn(double.NegativeInfinity);
+				global::Sekai.Scripts.Live.CutIn.CutInTransition.Instance.Transition = 0f;
+				return;
+			}
 			SwitchCutIn(time);
 			TransitionCutIn(time);
 		}

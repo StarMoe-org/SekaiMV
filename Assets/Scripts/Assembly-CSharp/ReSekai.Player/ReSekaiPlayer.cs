@@ -36,6 +36,8 @@ namespace ReSekai
 		/// <summary>Performers, numbered from 0 here (from 1 in the UI and the remote tools).</summary>
 		int CharacterCount { get; }
 		Sekai.Core.CharacterModel GetCharacterAtIndex(int index);
+		/// <summary>The same performer as the picture shows them now: in an MV's cut-in, the cut-in's own model.</summary>
+		Sekai.Core.CharacterModel GetShownCharacterAtIndex(int index);
 		/// <summary>The performer a lip-sync motion belongs to, or -1.</summary>
 		int CharacterIndexOf(Component motion);
 

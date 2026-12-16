@@ -377,6 +377,9 @@ namespace Sekai
 			whiteOutImage.Alpha = 0f;
 		}
 
+		/// <summary>SekaiMV: what the stage is built from.</summary>
+		private global::System.Collections.Generic.List<string> stageBundles;
+
 		private void StartMainDownload()
 		{
 			currentProgress = 0f;
@@ -385,6 +388,7 @@ namespace Sekai
 			musicVocalAssetCacheInfoUpdater.AddCacheTargetMusicVocalId(bootData);
 			musicVocalAssetCacheInfoUpdater.Save();
 			global::System.Collections.Generic.List<string> downloadAssetBundleNameList = BootAssetUtility.GetDownloadAssetBundleNameList(bootData);
+			stageBundles = downloadAssetBundleNameList;
 			MVSaveSettingUtility.AddMVCache(bootData);
 			if (global::CP.SingletonMonoBehaviour<global::Sekai.AssetBundleManager>.Instance.InitBundleListDownloadInfo(downloadAssetBundleNameList) >= 1)
 			{
@@ -429,6 +433,12 @@ namespace Sekai
 			{
 				// SekaiMV: borrowed hair is fitted and dyed behind the loading screen, not when the stage is built.
 				await global::Sekai.MVPlayer.MVHairSwapper.PrepareAsync(liveBootData.LiveModelData.Members);
+			}
+			if (stageBundles != null)
+			{
+				// SekaiMV: likewise the desktop conversion a first play needs; left to the stage, the picture stands still for it.
+				await global::ReSekai.ReSekaiBundlePatcher.PrepareAsync(global::Sekai.MVPlayer.MVCdn.GetStoragePaths(stageBundles),
+					(done, total) => UpdateProgress((float)done / total), this.GetCancellationTokenOnDestroy());
 			}
 			await global::Cysharp.Threading.Tasks.UniTask.WaitUntil(() => background.CurrentStatus == SekaiBG.Status.Show);
 			if ((uint)(global::Sekai.Core.EntryPoint.PlayMode + -5) < 2u)

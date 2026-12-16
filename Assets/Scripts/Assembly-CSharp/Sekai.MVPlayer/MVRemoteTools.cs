@@ -42,6 +42,7 @@ namespace ReSekai
 					Schema = Schema("{\"id\":{\"type\":\"integer\",\"description\":\"歌曲编号\"},\"vocal\":{\"type\":\"integer\",\"description\":\"演唱版本编号（list_mvs details），不给用默认\"},"
 						+ "\"version\":{\"type\":\"string\",\"enum\":[\"sekai\",\"original\"],\"description\":\"成员版本（有两种时）：セカイver. 或 オリジナルver.\"},"
 						+ "\"original_members\":{\"type\":\"boolean\",\"description\":\"用 MV 自带的角色和服装（不用位置上的）\"},"
+						+ "\"special_cuts\":{\"type\":\"boolean\",\"description\":\"有特殊镜头的歌是否播放特殊镜头，不给就沿用列表页上的开关\"},"
 						+ "\"members\":{\"type\":\"array\",\"items\":{\"type\":\"object\"},\"description\":\"每个位置的角色，按位置顺序 [{character: 角色编号, unit: 团体（piapro、light_sound、idol、street、theme_park、school_refusal，虚拟歌手可选）}]，个数要等于位置数。想换上其他角色的发型时再加：hair_character 来源角色编号，hair_costume_id 发型的 costume3d 编号（不给用默认发型），hair_unit 来源是虚拟歌手时的团体，hair_head_id 该发型专用头饰的 costume3d 编号，match_color 染成本人的发色（默认 true），strip_acc 去掉自带发饰（默认 true），auto_fit 贴合头型（默认 true），forehead_mode 额头上的刘海阴影：rebake 新刘海（默认）、clean 不要阴影、raw 保持原样\"}}", "id"),
 					Description = "从列表页播放 3D MV（缺资源会先下载）。立刻返回，用 status 看进度，screen 变成 mv 且 phase 为 Ready 即可操作。" },
 				new Tool { Name = "exit_mv", Run = (r, c) => r.ExitMv(c), Schema = Schema("{}"), Description = "退出 MV，回到列表页。" },
@@ -118,6 +119,7 @@ namespace ReSekai
 			o["screen"] = "mv";
 			o["mv"] = new JObject { ["id"] = p.ContentId, ["title"] = p.ContentTitle, ["vocal"] = p.Subtitle };
 			PlayerStatus(o, p);
+			if (p is MVPlayerController player) o["cut_in"] = player.CutIn;
 			if (p.Phase == ReSekaiPlayerPhase.Ready)
 			{
 				ReSekaiClock clock = p.Clock;
@@ -159,6 +161,8 @@ namespace ReSekai
 					o["vocals"] = new JArray((m.musicVocals ?? new MasterMusicVocal[0]).OrderBy(v => v.seq)
 						.Select(v => (object)new JObject { ["id"] = v.id, ["name"] = MVBootDashboard.DescribeVocal(v) }).ToArray());
 					o["slots"] = MVDeck.SlotCount(m.id);
+					List<MasterCard> cuts = MVSpecialCuts.Cards(m.id);
+					if (cuts.Count > 0) o["special_cuts"] = new JArray(cuts.Select(card => (object)card.characterId).ToArray());
 				}
 				list.Add(o);
 			}
@@ -199,6 +203,7 @@ namespace ReSekai
 					hairSwaps.Add(item.Type == JTokenType.Object ? ReadHair((JObject)item) : null);
 				}
 			}
+			if ((bool?)c.Args["special_cuts"] is bool cuts) MVSpecialCuts.Enabled = cuts;
 			string error = d.RemotePlay((int)c.Args["id"], (int?)c.Args["vocal"], type, (bool?)c.Args["original_members"], members, hairSwaps);
 			if (error != null) throw new InvalidOperationException(error);
 			c.Text("已开始（缺资源会先下载），用 status 查看进度。");

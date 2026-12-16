@@ -7020,6 +7020,12 @@ namespace Sekai
 			return cachedMaster?.another3dmvCutIns?.Where((MasterAnother3dmvCutIn x) => x.cardId == cardId);
 		}
 
+		/// <summary>ReSekai: all of one song (MVSpecialCuts).</summary>
+		public global::System.Collections.Generic.IEnumerable<global::Sekai.MasterAnother3dmvCutIn> GetAnother3DMVCutInsByMusicId(int musicId)
+		{
+			return (cachedMaster?.another3dmvCutIns ?? new MasterAnother3dmvCutIn[0]).Where((MasterAnother3dmvCutIn x) => x.musicId == musicId);
+		}
+
 		public MasterAnother3dmvCutIn GetAnother3DMVCutInByCardIdAndMusicId(int cardId, int musicId)
 		{
 			MasterAnother3dmvCutIn[] another3dmvCutIns = cachedMaster.another3dmvCutIns;

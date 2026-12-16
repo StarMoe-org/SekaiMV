@@ -7,8 +7,13 @@ namespace Sekai
 	{
 		public static bool CheckCutInSupported(BootDataBase bootData, int[] childIds)
 		{
-			
-		 return default; }
+			return GetAllEqualCutInKinds(childIds) switch
+			{
+				CutInKinds.AnotherCut => AnotherCutInUtility.GetAnotherCutInSupported(bootData),
+				CutInKinds.NormalCut => NormalCutInUtility.GetNormalCutInSupported(bootData),
+				_ => false,
+			};
+		}
 
 		public static void SetupCutInFlag(LiveBootDataBase liveBootData, int[] childIds)
 		{
@@ -25,7 +30,7 @@ namespace Sekai
 					AnotherCutInUtility.SetupCutInFlag(liveBootData);
 					break;
 				case CutInKinds.NormalCut:
-					
+					NormalCutInUtility.SetupCutInFlag(liveBootData);
 					break;
 				}
 			}

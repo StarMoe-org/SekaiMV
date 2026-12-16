@@ -115,7 +115,7 @@ namespace Sekai.MVPlayer
 		}
 
 		/// <summary>DeckView.ConvertMVOnlyDeckCharacterLocalData: card.SupportUnitType for a virtual singer, else the character's unit.</summary>
-		private static UnitType DeckUnit(MasterGameCharacter character, MasterCard card)
+		internal static UnitType DeckUnit(MasterGameCharacter character, MasterCard card)
 		{
 			if (character.SupportUnitType == SupportUnitType.full && card.SupportUnitType != UnitType.none)
 			{

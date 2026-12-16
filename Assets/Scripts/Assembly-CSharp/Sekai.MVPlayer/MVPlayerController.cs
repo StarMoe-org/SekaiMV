@@ -30,9 +30,18 @@ namespace Sekai.MVPlayer
 		private ReSekaiOfflineRecorder recorder;
 		private ReSekaiPlayerHud hud;
 		private Camera mainCamera;
-		private Sekai.Core.Graphics.PostEffectV2 postEffect;
+		/// <summary>The stage camera and those of the MV's cut-ins (484's, 特殊镜头), which draw in its place: one is on at a time.</summary>
+		private readonly List<ShotCamera> shots = new List<ShotCamera>();
 		private RenderTexture gameTarget;
 		private RenderTexture ownTarget;
+
+		private sealed class ShotCamera
+		{
+			public Camera Camera;
+			public Sekai.Core.Graphics.PostEffectV2 PostEffect;
+			/// <summary>The camera's renderPostProcessing before TAA turned it on.</summary>
+			public bool PostProcessingBeforeTaa;
+		}
 
 		private bool songAudioStale;
 		private bool audioPlaying;
@@ -81,8 +90,24 @@ namespace Sekai.MVPlayer
 			}
 		}
 
-		/// <summary>The camera the MV is rendered with.</summary>
-		public Camera MainCamera => mainCamera;
+		/// <summary>The camera the MV is rendered with: the stage's, or a cut-in's while that shows.</summary>
+		public Camera MainCamera => CutIn > 0 ? shots[CutIn].Camera : mainCamera;
+
+		/// <summary>The cut-in on the picture, from 1; 0 for the stage.</summary>
+		public int CutIn
+		{
+			get
+			{
+				for (int i = 1; i < shots.Count; i++)
+				{
+					if (shots[i].Camera != null && shots[i].Camera.isActiveAndEnabled) return i;
+				}
+				return 0;
+			}
+		}
+
+		/// <summary>Cut-ins are shots of the MV's own camera: with the free camera the stage goes on instead (CutInMixerBehaviour asks).</summary>
+		public static bool HoldsCutIns => ReSekaiPlayer.Current is MVPlayerController player && player.cameraMode == CameraMode.Free;
 
 		/// <summary>What the MV camera renders into right now.</summary>
 		public RenderTexture RenderTexture => mainCamera != null ? mainCamera.targetTexture : null;
@@ -129,6 +154,22 @@ namespace Sekai.MVPlayer
 		{
 			Sekai.Core.CharacterModel[] list = Characters;
 			return index >= 0 && index < list.Length ? list[index] : null;
+		}
+
+		/// <summary>A cut-in has models of its own and the stage's are off: the one of the same character, null when it is not in the shot.</summary>
+		public Sekai.Core.CharacterModel GetShownCharacterAtIndex(int index)
+		{
+			Sekai.Core.CharacterModel member = GetCharacterAtIndex(index);
+			int cutIn = CutIn;
+			if (member == null || cutIn == 0) return member;
+			foreach (Sekai.Live.Model.MusicVideoCharacterModel shot in Sekai.Live.Model.MusicVideoModel.Instance.CutInCharacterModels)
+			{
+				foreach (Sekai.Core.CharacterModel model in shot?.CharacterModelList ?? Array.Empty<Sekai.Core.CharacterModel>())
+				{
+					if (model != null && model.CharacterDataId == member.CharacterDataId && ReSekaiStageMap.IsShown(model)) return model;
+				}
+			}
+			return null;
 		}
 
 		/// <summary>The MV's characters are the CharacterModels of MusicVideoModel (SekaiVL wraps them in PerformerModel).</summary>
@@ -184,8 +225,19 @@ namespace Sekai.MVPlayer
 			var cameraModel = Sekai.Live.Model.MusicVideoModel.Instance?.MainCameraModel?.MainCameraModel;
 			mainCamera = cameraModel?.MainCamera;
 			if (mainCamera == null) throw new InvalidOperationException("没有找到 MV 相机");
-			postEffect = mainCamera.GetComponentInParent<Sekai.Core.Graphics.PostEffectV2>() ?? mainCamera.transform.root.GetComponentInChildren<Sekai.Core.Graphics.PostEffectV2>();
 			gameTarget = mainCamera.targetTexture;
+			shots.Clear();
+			shots.Add(new ShotCamera
+			{
+				Camera = mainCamera,
+				PostEffect = mainCamera.GetComponentInParent<Sekai.Core.Graphics.PostEffectV2>() ?? mainCamera.transform.root.GetComponentInChildren<Sekai.Core.Graphics.PostEffectV2>()
+			});
+			foreach (Sekai.Live.Model.MusicVideoCameraModel cutIn in Sekai.Live.Model.MusicVideoModel.Instance.CutInCameraModels)
+			{
+				// A cut-in that is not to show has no camera; the others are off until their shot.
+				Camera camera = cutIn?.MainCameraModel?.MainCamera;
+				if (camera != null) shots.Add(new ShotCamera { Camera = camera, PostEffect = camera.GetComponentInParent<Sekai.Core.Graphics.PostEffectV2>(true) });
+			}
 			// The MV timeline animates the camera root by name; the camera under it is only moved by the free camera.
 			cameraLocalPosition = mainCamera.transform.localPosition;
 			cameraLocalRotation = mainCamera.transform.localRotation;
@@ -367,6 +419,8 @@ namespace Sekai.MVPlayer
 			}
 			cameraMode = mode;
 			freeCamera.enabled = mode == CameraMode.Free;
+			// Playing, the timeline takes a cut-in off or puts it on by itself on the next frame.
+			if (shots.Count > 1 && Clock.IsPaused && !IsRecorderBusy) SeekInternal(Clock.CurrentTimeMs, restartAudio: false);
 		}
 
 		/// <summary>
@@ -623,8 +677,6 @@ namespace Sekai.MVPlayer
 		}
 
 		private ReSekaiQualityProfile activeQuality;
-		/// <summary>The stage camera's renderPostProcessing before TAA turned it on.</summary>
-		private bool postProcessingBeforeTaa;
 
 		/// <summary>The picture options in use (a copy of the watching or the rendering profile).</summary>
 		public ReSekaiQualityProfile ActiveQuality => activeQuality;
@@ -644,10 +696,21 @@ namespace Sekai.MVPlayer
 		private void ApplyPicture(ReSekaiQualityProfile quality)
 		{
 			int msaa = ReSekaiRenderQuality.ApplyGlobal(quality);
-			if (mainCamera != null)
+			foreach (ShotCamera shot in shots) ApplyPicture(shot, quality, msaa);
+			int monitor = Mathf.Clamp(quality.monitor, 0, MonitorScales.Length - 1);
+			// Resizing the screens rebuilds their render texture, so only when it changes (sliders apply every frame).
+			if (monitor == appliedMonitor) return;
+			appliedMonitor = monitor;
+			SetMonitorResolution(MonitorScales[monitor]);
+		}
+
+		private static void ApplyPicture(ShotCamera shot, ReSekaiQualityProfile quality, int msaa)
+		{
+			Camera camera = shot.Camera;
+			if (camera != null)
 			{
-				mainCamera.allowMSAA = msaa > 1;
-				if (mainCamera.TryGetComponent<UniversalAdditionalCameraData>(out var data))
+				camera.allowMSAA = msaa > 1;
+				if (camera.TryGetComponent<UniversalAdditionalCameraData>(out var data))
 				{
 					data.antialiasingQuality = AntialiasingQuality.High;
 					// TAA (experimental) is the render pipeline's own, asked for on the camera; SMAA is the game's, in its post
@@ -658,45 +721,49 @@ namespace Sekai.MVPlayer
 						data.antialiasing = AntialiasingMode.TemporalAntiAliasing;
 						// The game leaves the pipeline's own post-processing off on this camera (its post chain is a pass of its
 						// own); TAA is resolved in the pipeline's, so it goes on while TAA is.
-						if (!wasTaa) postProcessingBeforeTaa = data.renderPostProcessing;
+						if (!wasTaa) shot.PostProcessingBeforeTaa = data.renderPostProcessing;
 						data.renderPostProcessing = true;
 					}
 					else if (wasTaa)
 					{
 						data.antialiasing = AntialiasingMode.None;
-						data.renderPostProcessing = postProcessingBeforeTaa;
+						data.renderPostProcessing = shot.PostProcessingBeforeTaa;
 					}
 					if (quality.taa != wasTaa)
 					{
-						Debug.Log($"[SekaiMV] TAA {(quality.taa ? "on" : "off")}: camera {mainCamera.name}, render type {data.renderType}, stack {(data.renderType == CameraRenderType.Base ? data.cameraStack.Count : -1)}, "
-							+ $"post-processing {data.renderPostProcessing}, dynamic resolution {mainCamera.allowDynamicResolution}, MSAA {msaa}");
+						Debug.Log($"[SekaiMV] TAA {(quality.taa ? "on" : "off")}: camera {camera.name}, render type {data.renderType}, stack {(data.renderType == CameraRenderType.Base ? data.cameraStack.Count : -1)}, "
+							+ $"post-processing {data.renderPostProcessing}, dynamic resolution {camera.allowDynamicResolution}, MSAA {msaa}");
 					}
 				}
 			}
-			if (postEffect != null)
+			if (shot.PostEffect != null)
 			{
 				// The MV's post chain applies these every frame (PostEffectV2.SetAntiAliasing, BloomScale).
-				postEffect.SetAntiAliasing(quality.smaa && !quality.taa ? AntialiasingMode.SubpixelMorphologicalAntiAliasing : AntialiasingMode.None);
-				postEffect.BloomScale = ReSekaiRenderQuality.EffectiveBloom(quality);
+				shot.PostEffect.SetAntiAliasing(quality.smaa && !quality.taa ? AntialiasingMode.SubpixelMorphologicalAntiAliasing : AntialiasingMode.None);
+				shot.PostEffect.BloomScale = ReSekaiRenderQuality.EffectiveBloom(quality);
 			}
-			int monitor = Mathf.Clamp(quality.monitor, 0, MonitorScales.Length - 1);
-			// Resizing the screens rebuilds their render texture, so only when it changes (sliders apply every frame).
-			if (monitor == appliedMonitor) return;
-			appliedMonitor = monitor;
-			SetMonitorResolution(MonitorScales[monitor]);
 		}
 
 		public void BeginStill(ReSekaiQualityProfile quality, RenderTexture target)
 		{
 			ApplyPicture(quality);
-			if (postEffect != null) postEffect.ApplyPictureOptions();
-			mainCamera.targetTexture = target;
+			ShotCamera shown = shots[CutIn];
+			if (shown.PostEffect != null) shown.PostEffect.ApplyPictureOptions();
+			SetTargets(target);
 		}
 
 		public void EndStill()
 		{
-			mainCamera.targetTexture = ownTarget != null ? ownTarget : gameTarget;
+			SetTargets(ownTarget != null ? ownTarget : gameTarget);
 			ApplyPicture(activeQuality);
+		}
+
+		private void SetTargets(RenderTexture target)
+		{
+			foreach (ShotCamera shot in shots)
+			{
+				if (shot.Camera != null) shot.Camera.targetTexture = target;
+			}
 		}
 
 		/// <summary>
@@ -758,7 +825,7 @@ namespace Sekai.MVPlayer
 			var desc = new RenderTextureDescriptor(width, height, targetFormat, 24) { msaaSamples = Mathf.Max(1, msaa) };
 			ownTarget = new RenderTexture(desc) { name = "MVRenderTarget" };
 			ownTarget.Create();
-			mainCamera.targetTexture = ownTarget;
+			SetTargets(ownTarget);
 			Sekai.Rendering.Utility.System.SingletonMonoBehaviour<Sekai.Core.LiveMonitorManager>.Instance.mainCameraRenderTexture = ownTarget;
 			if (old != null)
 			{
@@ -825,7 +892,7 @@ namespace Sekai.MVPlayer
 		{
 			if (mainCamera != null && gameTarget != null)
 			{
-				mainCamera.targetTexture = gameTarget;
+				SetTargets(gameTarget);
 				Sekai.Rendering.Utility.System.SingletonMonoBehaviour<Sekai.Core.LiveMonitorManager>.Instance.mainCameraRenderTexture = gameTarget;
 			}
 			if (ownTarget != null)

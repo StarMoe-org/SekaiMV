@@ -7,7 +7,7 @@ namespace Sekai
 	{
 		public static void SetupCutInFlag(LiveBootDataBase liveBootData)
 		{
-			if (liveBootData != null)
+			if (liveBootData != null && global::Sekai.MVPlayer.MVSpecialCuts.Enabled)
 			{
 				bool flag = liveBootData is ChallengeLiveBootData;
 				if (flag && flag)

@@ -327,6 +327,17 @@ class Stage:
     # ---- entry point -----------------------------------------------------------------------------------------
     def entry(self):
         L = []
+        # A variant that never assigns gl_FragDepth must not have a depth output: Metal cannot create a pass that draws
+        # into a target without a depth attachment when its fragment stage writes depth, and nothing is drawn (URP's
+        # CopyDepth writes colour or depth by keyword; 2026-12-15: _CameraDepthTexture stayed empty, so everything that
+        # reads the scene depth saw the far plane). The define goes before each assignment, inside whatever #if the
+        # assignment is in, so the wrapper below follows the variant.
+        if self.kind != 'vertex' and 'gl_FragDepth' in self.builtins:
+            marked = []
+            for line in self.body:
+                if re.search(r'\bgl_FragDepth\s*=(?!=)', line): marked += ['#ifndef RS_DECL_gl_FragDepth', '#define RS_DECL_gl_FragDepth 1', '#endif']
+                marked.append(line)
+            self.body = marked
         if getattr(self, 'inline_clamp', False): L.append('SamplerState sampler_LinearClamp;')
         for g in sorted(self.builtins):
             L.append('static %s %s;' % ({'gl_Position': 'float4', 'gl_FragCoord': 'float4', 'gl_FragDepth': 'float', 'gl_VertexID': 'int', 'gl_InstanceID': 'int'}[g], g))
@@ -379,7 +390,7 @@ class Stage:
                 m = re.match(r'SV_(?:Target|TARGET)(\d)$', n)
                 if not m: raise Fail('fragment output ' + n)
                 W.append('\t%s %s : SV_Target%s;' % (widest(self.outs[n][0], n), n, m.group(1)))
-            if 'gl_FragDepth' in self.builtins: W.append('\tfloat rs_depth : SV_Depth;')
+            if 'gl_FragDepth' in self.builtins: W += guard('gl_FragDepth', '\tfloat rs_depth : SV_Depth;')
             W.append('};')
             W.append('rs_FOut rs_frag(rs_V2F i) {')
             for n in self.prog.varyings:
@@ -387,7 +398,7 @@ class Stage:
             if 'gl_FragCoord' in self.builtins: W.append('\tgl_FragCoord = float4(i.rs_pos.xyz, 1.0 / i.rs_pos.w);   // GL keeps 1/w there')
             W.append('\trs_main();\n\trs_FOut o = (rs_FOut)0;')
             for n in targets: W += guard(n, '\to.%s = rs_pad(%s);' % (n, n) if len(self.outs[n][0]) > 1 else '\to.%s = %s;' % (n, n))
-            if 'gl_FragDepth' in self.builtins: W.append('\to.rs_depth = gl_FragDepth;')
+            if 'gl_FragDepth' in self.builtins: W += guard('gl_FragDepth', '\to.rs_depth = gl_FragDepth;')
             W.append('\treturn o;\n}')
         self.wrapper = W
 

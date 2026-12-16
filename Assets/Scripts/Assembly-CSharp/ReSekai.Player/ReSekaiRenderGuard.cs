@@ -22,7 +22,8 @@ namespace ReSekai
 
 		private void OnRendered(ScriptableRenderContext context, Camera camera)
 		{
-			if (camera == main) renderedFrame = Time.frameCount;
+			// Another camera that draws into the same picture stands in for it (an MV's cut-in).
+			if (camera == main || (main != null && main.targetTexture != null && camera.targetTexture == main.targetTexture)) renderedFrame = Time.frameCount;
 		}
 
 		/// <summary>Call at the end of the frame, before reading the picture.</summary>
