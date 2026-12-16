@@ -165,6 +165,7 @@ namespace Sekai.MVPlayer
 			if (ReSekai.ReSekaiPlayerSettings.TakeBack()) return;
 			if (hairSlot >= 0 && !launcher.Asking) CloseHairPicker();
 			else if ((pickSlot >= 0 || wardrobeOpen) && !launcher.Asking) ClosePicker();
+			else if (specialCutsOpen && !launcher.Asking) CloseSpecialCuts();
 			else if (lineupsOpen && !launcher.Asking) lineupsOpen = false;
 			else if (filterOpen && !launcher.Asking && launcher.Page == 0) filterOpen = false;
 			else launcher.Back();
@@ -318,6 +319,7 @@ namespace Sekai.MVPlayer
 			musicId = id;
 			vocalId = 0;
 			detailScroll = Vector2.zero;
+			specialCutsOpen = false;
 			EnsureVocal();
 			EnsureSlots();
 			PlayerPrefs.SetInt(PrefMusic, musicId);
@@ -731,7 +733,7 @@ namespace Sekai.MVPlayer
 				if (type != EventType.Repaint && type != EventType.Layout) Event.current.Use();
 			}
 			bool picking = pickSlot >= 0 || wardrobeOpen, hairPicking = hairSlot >= 0, filtering = filterOpen && launcher.Page == 0;
-			Rect body = launcher.Begin(picking || hairPicking || lineupsOpen || filtering);
+			Rect body = launcher.Begin(picking || hairPicking || specialCutsOpen || lineupsOpen || filtering);
 			if (launcher.Page != 0)
 			{
 				launcher.DrawPage(body);
@@ -758,6 +760,11 @@ namespace Sekai.MVPlayer
 			{
 				launcher.BeginModal();
 				DrawHairPicker();
+			}
+			else if (specialCutsOpen)
+			{
+				launcher.BeginModal();
+				DrawSpecialCutsModal();
 			}
 			else if (lineupsOpen)
 			{
@@ -1223,48 +1230,6 @@ namespace Sekai.MVPlayer
 			}
 			GUI.color = saved;
 			return col.Y;
-		}
-
-		/// <summary>The 特殊镜头 switch, in the songs that have some, and whose shots the members chosen now will show.</summary>
-		private void DrawSpecialCuts(ref G.Column col, bool tight)
-		{
-			if (specialCutsSong != musicId)
-			{
-				specialCutsSong = musicId;
-				specialCuts = MVSpecialCuts.Cards(musicId);
-				specialCutsTip = "打开：播放到对应角色的特殊镜头时切换画面（相当于游戏里编入指定卡牌）；自由镜头下不切换。\n这首歌有：" + CutNames(specialCuts, false);
-			}
-			if (specialCuts.Count == 0) return;
-			const string label = "特殊镜头";
-			Rect row = col.Take(tight ? 36f : 42f, tight ? 4f : 8f);
-			Rect toggle = new Rect(row.xMax - 44f, row.center.y - 12f, 44f, 24f);
-			bool on = G.Switch(toggle, MVSpecialCuts.Enabled, 0x7D02, specialCutsTip);
-			MVSpecialCuts.Enabled = on;
-			if (Event.current.type != EventType.Repaint) return;
-			float title = G.Measure(label, 14, true) + 12f, room = toggle.x - 10f - row.x - title;
-			G.Line(new Rect(row.x, row.y, title, row.height), label, 14, G.TextColor, true);
-			List<MasterCard> shown = MVSpecialCuts.Shown(musicId, originalMember);
-			string lead = shown.Count == 0 ? "需要：" : on ? "会出现：" : "已关闭：";
-			List<MasterCard> named = shown.Count == 0 ? specialCuts : shown;
-			string note = lead + CutNames(named, false);
-			if (G.Measure(note, 12, false, ReSekaiFont.Game) > room) note = lead + CutNames(named, true);
-			G.Line(new Rect(row.x + title, row.y + 1f, room, row.height), note, 12, shown.Count > 0 && on ? G.AccentInk : G.TextDim, false, TextAnchor.MiddleLeft, ReSekaiFont.Game);
-		}
-
-		private int specialCutsSong;
-		private string specialCutsTip;
-		private List<MasterCard> specialCuts = new List<MasterCard>();
-
-		/// <summary>Their members, a virtual singer with the unit version; brief where the names do not fit otherwise.</summary>
-		private static string CutNames(List<MasterCard> cards, bool brief)
-		{
-			return string.Join("、", cards.Select(card =>
-			{
-				MasterGameCharacter c = Master.GetMasterGameCharacter(card.characterId);
-				if (c.SupportUnitType != SupportUnitType.full) return CharacterName(c);
-				UnitType unit = MVDeck.DeckUnit(c, card);
-				return $"{CharacterName(c)}（{(brief && unit == UnitType.piapro ? "VS" : UnitName(unit))}）";
-			}));
 		}
 
 		/// <summary>How the play bar is laid out at a width: the game's screens beside the play button, or above it.</summary>

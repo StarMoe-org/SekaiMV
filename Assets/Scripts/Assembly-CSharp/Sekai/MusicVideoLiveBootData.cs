@@ -121,9 +121,7 @@ namespace Sekai
 						throw new global::System.NullReferenceException();
 					}
 					MVOnlyDeckCostumeLocalData mVOnlyDeckCostumeLocalData = mVOnlyDeckCostumeDatas[(nint)(num2 + -4L)];
-					// SekaiMV: the card that brings the member's special cut in this song, when there is one.
-					int liveCardId = global::Sekai.MVPlayer.MVSpecialCuts.CardFor(musicId, mVOnlyDeckCharacterLocalData);
-					list.Add(liveCardId);
+					list.Add(cardId);
 					LiveModelData liveModelData;
 					if (isOriginalMember)
 					{
@@ -131,7 +129,7 @@ namespace Sekai
 					}
 					else
 					{
-						LiveCharacterModelData slotModelData = new LiveCharacterModelData(unitType: mVOnlyDeckCacheData.GetMVOnlyDeckFixCostumeUnitType(global::CP.SingletonMonoBehaviour<global::Sekai.MasterDataManager>.Instance.GetMasterGameCharacter(mVOnlyDeckCharacterLocalData.characterId), global::CP.SingletonMonoBehaviour<global::Sekai.MasterDataManager>.Instance.GetMasterCard(mVOnlyDeckCharacterLocalData.cardId)), hairCostume3DId: mVOnlyDeckCostumeLocalData.hairCostume3dId, bodyCostume3DId: mVOnlyDeckCostumeLocalData.bodyCostume3dId, accessoryCostume3DId: mVOnlyDeckCostumeLocalData.headCostume3dId, characterId: mVOnlyDeckCharacterLocalData.characterId, isSameHeight: false, cardId: liveCardId);
+						LiveCharacterModelData slotModelData = new LiveCharacterModelData(unitType: mVOnlyDeckCacheData.GetMVOnlyDeckFixCostumeUnitType(global::CP.SingletonMonoBehaviour<global::Sekai.MasterDataManager>.Instance.GetMasterGameCharacter(mVOnlyDeckCharacterLocalData.characterId), global::CP.SingletonMonoBehaviour<global::Sekai.MasterDataManager>.Instance.GetMasterCard(mVOnlyDeckCharacterLocalData.cardId)), hairCostume3DId: mVOnlyDeckCostumeLocalData.hairCostume3dId, bodyCostume3DId: mVOnlyDeckCostumeLocalData.bodyCostume3dId, accessoryCostume3DId: mVOnlyDeckCostumeLocalData.headCostume3dId, characterId: mVOnlyDeckCharacterLocalData.characterId, isSameHeight: false, cardId: mVOnlyDeckCharacterLocalData.cardId);
 						global::Sekai.MVPlayer.MVHairSwapSpec hairSwap = global::Sekai.MVPlayer.MVHairSwapStore.GetSlot(num + -4);
 						if (hairSwap != null && hairSwap.IsActive)
 						{
@@ -149,11 +147,6 @@ namespace Sekai
 				}
 				num++;
 				num2++;
-			}
-			if (isOriginalMember && list.Count > 0)
-			{
-				global::Sekai.MVPlayer.MVSpecialCuts.AddOriginalCards(musicId, list);
-				DeckData = new LiveDeckData(list.ToArray());
 			}
 		}
 	}

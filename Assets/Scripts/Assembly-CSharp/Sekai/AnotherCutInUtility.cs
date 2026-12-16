@@ -40,7 +40,7 @@ namespace Sekai
 						return;
 					}
 				}
-				global::Sekai.Core.Live.CutInFlags.SetFlag(DeckUtility.CollectValidAnotherCutInSettingsDeck(liveBootData.DeckData, liveBootData.MusicData.Music.id, global::Sekai.Core.EntryPoint.PlayMode));
+				global::Sekai.Core.Live.CutInFlags.SetFlag(global::Sekai.MVPlayer.MVSpecialCuts.BuildCutInFlags(liveBootData));
 			}
 			else
 			{
