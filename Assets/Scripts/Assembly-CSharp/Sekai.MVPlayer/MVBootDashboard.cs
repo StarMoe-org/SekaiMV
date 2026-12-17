@@ -412,7 +412,7 @@ namespace Sekai.MVPlayer
 			return null;
 		}
 
-		/// <summary>播放 3D MV from the page (the button, a double click, Return on the chosen song): why not, as a message.</summary>
+		/// <summary>播放 3D MV from the page (the button or Return on the chosen song): why not, as a message.</summary>
 		private void PlayFromPage()
 		{
 			string error = Play();
@@ -1312,7 +1312,7 @@ namespace Sekai.MVPlayer
 			if (G.Button(members, MembersLabel, ReSekaiIcon.List, G.Look.Panel, false, MembersTip, null, 14)) OpenMembers();
 			bool was = GUI.enabled;
 			GUI.enabled = was && ready && vocalId != 0;
-			if (G.Button(play, "播放 3D MV", ReSekaiIcon.Play, G.Look.Accent, false, "双击列表中的歌曲，或在选中的歌曲上按回车，也可以播放", null, 15)) PlayFromPage();
+			if (G.Button(play, "播放 3D MV", ReSekaiIcon.Play, G.Look.Accent, false, "在选中的歌曲上按回车也可以播放", null, 15)) PlayFromPage();
 			GUI.enabled = was;
 
 			if (!bar.OneRow || Event.current.type != EventType.Repaint) return;
