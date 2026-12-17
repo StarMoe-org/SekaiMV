@@ -185,7 +185,8 @@ namespace Sekai.MVPlayer
 			var list = new List<StageMemberInfo>();
 			if (originalMember)
 			{
-				List<MasterMusicVideoCharacter> orig = MVDeck.OriginalMembers(musicId);
+				// Numbered as 填入原版成员 puts them into the slots, so a position means the same member either way.
+				List<MasterMusicVideoCharacter> orig = MVDeck.OriginalMembers(musicId).OrderBy(m => m.seq).ToList();
 				for (int i = 0; i < orig.Count; i++)
 				{
 					int cid = M.GameCharacterUnitId2GameCharacterId(orig[i].gameCharacterUnitId);

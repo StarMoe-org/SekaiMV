@@ -748,6 +748,13 @@ namespace Sekai
 			return cachedMaster.gameCharacterUnit3dMotions?.Any((MasterGameCharacterUnit3DMotion x) => x.MotionType == motionType && x.gameCharacterUnitId == unitId) ?? false;
 		}
 
+		/// <summary>All versions for this unit only, without picking a random motion or falling back to another unit.</summary>
+		public List<MasterGameCharacterUnit3DMotion> GetMasterGameCharacterUnit3DMotions(int gameCharacterUnitId, CharacterMotionType motionType)
+		{
+			return cachedMaster?.gameCharacterUnit3dMotions?.Where(x => x.gameCharacterUnitId == gameCharacterUnitId && x.MotionType == motionType)
+				.OrderBy(x => x.id).ToList() ?? new List<MasterGameCharacterUnit3DMotion>();
+		}
+
 		public MasterGameCharacterUnit3DMotion GetRandomMasterGameCharacterUnit3DMotion(int unitId, CharacterMotionType motionType)
 		{
 			int unitId2 = unitId;

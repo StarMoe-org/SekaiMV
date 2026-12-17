@@ -175,29 +175,39 @@ namespace Sekai
 
 		public void PlayMotion(MasterGameCharacterUnit character, Model3dMotionType motionType, bool resetSpringBone = false, bool forceUpdate = true)
 		{
-			global::System.Collections.IEnumerator enumerator = playMotionCoreCoroutine;
-			if (enumerator != null)
+			StartMotion(PlayMotionCore(character, motionType, resetSpringBone, forceUpdate));
+		}
+
+		public void PlayMotionByBundleName(string bundleName, bool resetSpringBone = false, bool forceUpdate = true)
+		{
+			if (string.IsNullOrEmpty(bundleName)) return;
+			StartMotion(PlayMotionCore(null, default, resetSpringBone, forceUpdate, bundleName));
+		}
+
+		private void StartMotion(IEnumerator routine)
+		{
+			if (playMotionCoreCoroutine != null)
 			{
-				StopCoroutine(enumerator);
-				playMotionCoreCoroutine = null;
+				StopCoroutine(playMotionCoreCoroutine);
 			}
-			playMotionCoreCoroutine = PlayMotionCore(character, motionType, resetSpringBone, forceUpdate);
+			playMotionCoreCoroutine = routine;
 			StartCoroutine(playMotionCoreCoroutine);
 		}
 
-		private global::System.Collections.IEnumerator PlayMotionCore(MasterGameCharacterUnit character, Model3dMotionType motionType, bool resetSpringBone = false, bool forceUpdate = true)
+		private IEnumerator PlayMotionCore(MasterGameCharacterUnit character, Model3dMotionType motionType, bool resetSpringBone, bool forceUpdate, string bundleName = null)
 		{
 			while (motionController == null)
 			{
 				yield return null;
 			}
-			string model3DMotionBundleName = AssetBundleNames.GetModel3DMotionBundleName(character, motionType);
-			if (!forceUpdate && motionController.GetCurrentMotionBundleName(global::Sekai.Core.Model.MotionController.PLAYABLE_LAYER.MOTION) == model3DMotionBundleName)
+			// Keep the normal (potentially random) lookup at playback time. Explicit previews never use its fallback.
+			bundleName ??= AssetBundleNames.GetModel3DMotionBundleName(character, motionType);
+			if (!forceUpdate && motionController.GetCurrentMotionBundleName(global::Sekai.Core.Model.MotionController.PLAYABLE_LAYER.MOTION) == bundleName)
 			{
 				yield break;
 			}
-			motionController.ChangeMotion(global::Sekai.Core.Model.MotionController.PLAYABLE_LAYER.FACIAL, model3DMotionBundleName, "face", "face_loop");
-			motionController.ChangeMotion(global::Sekai.Core.Model.MotionController.PLAYABLE_LAYER.MOTION, model3DMotionBundleName, "motion", "motion_loop");
+			motionController.ChangeMotion(global::Sekai.Core.Model.MotionController.PLAYABLE_LAYER.FACIAL, bundleName, "face", "face_loop");
+			motionController.ChangeMotion(global::Sekai.Core.Model.MotionController.PLAYABLE_LAYER.MOTION, bundleName, "motion", "motion_loop");
 			if (resetSpringBone)
 			{
 				global::DG.Tweening.DOVirtual.DelayedCall(0f, () =>

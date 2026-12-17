@@ -294,6 +294,11 @@ namespace Sekai.MVPlayer
 								string chipText = m.HasMember
 									? $"#{stageIdx + 1} {FormatCharacterLabel(m.CharacterId, m.Unit, true)}"
 									: $"#{stageIdx + 1} 空位";
+								// A long unit name does not fit on a narrow screen: the position already tells two Mikus apart.
+								if (m.HasMember && G.Measure(chipText, 12, selected, ReSekaiFont.Game) > chipRect.width - 12f)
+								{
+									chipText = $"#{stageIdx + 1} {CharacterName(Master.GetMasterGameCharacter(m.CharacterId))}";
+								}
 								string full = m.HasMember
 									? $"舞台位置 #{stageIdx + 1}：{FormatCharacterLabel(m.CharacterId, m.Unit, false)}（点击安插到槽位 {slot.CutInNo}）"
 									: $"舞台位置 #{stageIdx + 1} 当前为空位";

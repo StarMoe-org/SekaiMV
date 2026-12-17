@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using CP;
+using Sekai.MVPlayer;
 using Sekai.Extensions;
 using Sekai.UI;
 using UnityEngine;
@@ -279,6 +280,7 @@ namespace Sekai
 			CreateTabData();
 			MusicDisplayCellDataList = CreateDisplayMusicData();
 			CreateSelectMusicCellData();
+			ApplySelectedVocal(null);
 		}
 
 		private void CreateSelectMusicCellData()
@@ -331,11 +333,10 @@ namespace Sekai
 
 		private void SetupCellPhone()
 		{
-			SwitchToWatchableVocalIfNeeded();
 			MusicViewDataBase musicViewDataBase = selectMusicCellData;
 			int musicId;
 			int vocalId;
-			if (musicViewDataBase != null)
+			if (musicViewDataBase?.MasterMusicVocal != null)
 			{
 				MasterMusicVocalModel masterMusicVocal = musicViewDataBase.MasterMusicVocal;
 				musicId = musicViewDataBase.SelectedId;
@@ -384,7 +385,9 @@ namespace Sekai
 
 		private void OnSelectMusic(MusicViewDataBase musicData)
 		{
+			MusicViewDataBase previous = selectMusicCellData;
 			selectMusicCellData = musicData;
+			ApplySelectedVocal(previous);
 			UpdateCellPhoneView();
 			PlayBgm(selectMusicCellData);
 		}
@@ -396,9 +399,11 @@ namespace Sekai
 
 		public void OnClickCellPhoneDecide()
 		{
+			if (selectMusicCellData?.MasterMusicVocal == null) return;
+			MusicItemData itemData = new MusicItemData(selectMusicCellData.SelectedId, selectMusicCellData.MasterMusicVocal.Id);
+			if (itemData.VocalData == null) return;
 			ScreenManager.Instance.PushUIScreen(MenuScreenType.MusicVideoConfirm);
 			ScreenLayerMusicVideoConfirm layerComponent = ScreenManager.Instance.GetLayerComponent<ScreenLayerMusicVideoConfirm>(MenuScreenType.MusicVideoConfirm);
-			MusicItemData itemData = new MusicItemData(selectMusicCellData.SelectedId);
 			ApplyAutoSwitchedVocal(itemData);
 			layerComponent.ItemData = itemData;
 			layerComponent.CategoryTabType = categoryTabType;
@@ -406,6 +411,7 @@ namespace Sekai
 
 		public void OnClickCellPhoneChangeVocal()
 		{
+			if (selectMusicCellData?.MasterMusicVocal == null) return;
 			changeVocalSubWindowDialog = ScreenManager.Instance.ShowSubWindowDialog<ChangeVocalSubWindowDialog>(null, OnChangeVocal, allowCloseExternal: true, DialogType.ChangeVocalSubWindowDialog);
 			MusicViewDataBase musicViewDataBase = selectMusicCellData;
 			MasterMusicVocalModel masterMusicVocal = musicViewDataBase.MasterMusicVocal;
@@ -417,6 +423,22 @@ namespace Sekai
 			return MusicUtility.HasAnyWatchableMv(selectMusicCellData.SelectedId, vocal.Id);
 		}
 
+		private void ApplySelectedVocal(MusicViewDataBase previous)
+		{
+			MasterMusicAll music = selectMusicCellData?.MasterMusicAll?.MasterMusicAll;
+			if (music == null) return;
+			// Filters and list refreshes can replace the view object for the same song. Keep a manual choice then.
+			int id = previous?.SelectedId == selectMusicCellData.SelectedId ? (previous.MasterMusicVocal?.Id ?? 0) : 0;
+			if (!MVVocalSelection.IsValid(music, id))
+			{
+				autoSwitchedVocalMusicIds.Remove(selectMusicCellData.SelectedId);
+				id = MVVocalSelection.Resolve(music);
+			}
+			if (id <= 0) return;
+			if (selectMusicCellData.MasterMusicVocal?.Id != id) selectMusicCellData.SetMasterMusicVocal(id);
+			SwitchToWatchableVocalIfNeeded();
+		}
+
 		private void SwitchToWatchableVocalIfNeeded()
 		{
 			MusicViewDataBase musicViewDataBase = selectMusicCellData;
@@ -426,7 +448,7 @@ namespace Sekai
 			}
 			MasterMusicVocalModel masterMusicVocal = musicViewDataBase.MasterMusicVocal;
 			int selectedId = musicViewDataBase.SelectedId;
-			if (!MusicUtility.HasAnyWatchableMv(selectedId, masterMusicVocal.Id))
+			if (masterMusicVocal == null || !MusicUtility.HasAnyWatchableMv(selectedId, masterMusicVocal.Id))
 			{
 				int num = MusicUtility.FindFirstWatchableMvVocalId(selectMusicCellData.MasterMusicAll);
 				if (num >= 1)
@@ -594,7 +616,7 @@ namespace Sekai
 
 		private void PlayBgm(MusicViewDataBase viewData)
 		{
-			if (viewData != null)
+			if (viewData?.MasterMusicVocal != null)
 			{
 				string assetBundleName = viewData.MasterMusicVocal.AssetBundleName;
 				bgmController.LoadAndPlayAsync(AssetBundleNames.GetMusicShortName(assetBundleName), AssetBundleNames.GetMusicShortFileName(assetBundleName));
@@ -674,9 +696,8 @@ namespace Sekai
 		{
 			if (!(cellPhone == null))
 			{
-				if (selectMusicCellData != null)
+				if (selectMusicCellData?.MasterMusicVocal != null)
 				{
-					SwitchToWatchableVocalIfNeeded();
 					MusicViewDataBase musicViewDataBase = selectMusicCellData;
 					ScreenLayerMusicVideoCellPhone.MusicSelectData musicData = new ScreenLayerMusicVideoCellPhone.MusicSelectData(vocalId: musicViewDataBase.MasterMusicVocal.Id, musicId: musicViewDataBase.SelectedId, difficulty: MusicDifficulty.easy, liveType: LiveType.solo);
 					cellPhone.SetMusicData(musicData);
@@ -836,7 +857,9 @@ namespace Sekai
 		private void UpdateMusicListView(bool changeCategory = false)
 		{
 			MusicDisplayCellDataList = CreateDisplayMusicData();
+			MusicViewDataBase previous = selectMusicCellData;
 			UpdateHighlightedCellData(changeCategory);
+			ApplySelectedVocal(previous);
 			musicSelect.UpdateMusicDataList(MusicDisplayCellDataList, MusicDifficulty.easy, selectMusicCellData);
 			UpdateCellPhoneView();
 		}
@@ -999,10 +1022,8 @@ namespace Sekai
 		{
 			if (CheckChangedDefaultMusic())
 			{
-				DefaultMusicType masterMusicVocal = ApplicationLocalSettings.LoadFromStorage().DefaultMusicType;
-				MusicViewDataBase musicViewDataBase = selectMusicCellData;
-				defaultMusicType = masterMusicVocal;
-				musicViewDataBase.SetMasterMusicVocal(masterMusicVocal);
+				defaultMusicType = ApplicationLocalSettings.LoadFromStorage().DefaultMusicType;
+				ApplySelectedVocal(selectMusicCellData);
 				SetupView();
 			}
 		}

@@ -169,7 +169,7 @@ namespace Sekai.MVPlayer
 		private void SearchKeys()
 		{
 			if (Event.current.type != EventType.Layout || searchKeyFrame == Time.frameCount || !ready || launcher.Busy || spinId != 0) return;
-			if (filterOpen || pickSlot >= 0 || wardrobeOpen || lineupsOpen || launcher.Asking || launcher.Page != 0) return;
+			if (filterOpen || pickSlot >= 0 || wardrobeOpen || specialCutsOpen || lineupsOpen || launcher.Asking || launcher.Page != 0) return;
 			if (GUI.GetNameOfFocusedControl() != SearchField || !string.IsNullOrEmpty(Input.compositionString)) return;
 			if (!ReSekaiInput.PressedOnKeyboard(ReSekaiAction.Down)) return;
 			searchKeyFrame = Time.frameCount;
@@ -200,6 +200,7 @@ namespace Sekai.MVPlayer
 				ringStartFrame = -1;
 				G.NavStart();
 			}
+			if (launcher.Asking) return;
 			if (followId == 0) return;
 			bool held = ReSekaiInput.Held(ReSekaiAction.Up) || ReSekaiInput.Held(ReSekaiAction.Down);
 			if (held && Time.unscaledTime - followSince < 0.25f) return;
@@ -268,18 +269,14 @@ namespace Sekai.MVPlayer
 				MasterMusicAll m = shown[i];
 				bool on = m.id == musicId;
 				Rect row = new Rect(0f, i * RowHeight, width, RowHeight - 4f);
-				// A click chooses the song; a double click, or Return on the chosen one, plays it.
-				bool picked = G.ListRow(row, on, m.id, out bool activate);
+				// A click chooses the song; Return / gamepad A on the chosen one plays it (no double-click play to avoid mis-taps).
+				bool picked = G.ListRow(row, on, m.id);
 				if (on && GUI.enabled) G.NavPrefer();   // the ring first shows on the chosen song
 				if (Event.current.type == EventType.Repaint && G.LastControlFocused) ringRow = m.id;
-				if (activate && !launcher.Busy)
+				if (picked && !launcher.Busy)
 				{
 					if (!on) SelectMusic(m.id);
-					PlayFromPage();
-				}
-				else if (picked && !on && !launcher.Busy)
-				{
-					SelectMusic(m.id);
+					else if (G.LastControlConfirmed) PlayFromPage();
 				}
 				DrawSongRow(row, m, on, true);
 			}
@@ -513,7 +510,7 @@ namespace Sekai.MVPlayer
 		private void TickSpin()
 		{
 			if (spinId == 0) return;
-			if (launcher.Busy || launcher.Page != 0 || pickSlot >= 0 || wardrobeOpen || lineupsOpen || listHeight <= 0f)
+			if (launcher.Busy || launcher.Page != 0 || pickSlot >= 0 || wardrobeOpen || specialCutsOpen || lineupsOpen || listHeight <= 0f)
 			{
 				spinId = 0;
 				return;
