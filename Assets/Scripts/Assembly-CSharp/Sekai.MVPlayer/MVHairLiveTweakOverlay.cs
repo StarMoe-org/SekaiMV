@@ -70,6 +70,11 @@ namespace Sekai.MVPlayer
 			instance.shown = null;
 		}
 
+		public static void ClosePanel()
+		{
+			if (instance != null) instance.open = false;
+		}
+
 		public static void Close()
 		{
 			if (instance == null) return;
@@ -143,10 +148,14 @@ namespace Sekai.MVPlayer
 		{
 			const string label = "移植发型设置";
 			float width = G.ButtonWidth(label, ReSekaiIcon.Pencil, 13, 40f, null, ReSekaiIcon.None, null, true, 14f);
-			Rect button = new Rect(area.x + 88f, area.y + 18f, width, 40f);
+			Rect button = new Rect(MVPreviewMotionOverlay.NextButtonX(area), area.y + 18f, width, 40f);
 			Cover(button);
-			open = G.Button(button, label, ReSekaiIcon.Pencil, G.Look.Overlay, false, "发色、额头阴影、贴合与位置", null, 13,
-				ReSekaiIcon.None, null, true, 20f);
+			if (G.Button(button, label, ReSekaiIcon.Pencil, G.Look.Overlay, false, "发色、额头阴影、贴合与位置", null, 13,
+				ReSekaiIcon.None, null, true, 20f))
+			{
+				MVPreviewMotionOverlay.ClosePanel();
+				open = true;
+			}
 		}
 
 		private void DrawPanel(Rect area)
