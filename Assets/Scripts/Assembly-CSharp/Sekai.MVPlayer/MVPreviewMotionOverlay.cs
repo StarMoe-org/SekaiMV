@@ -134,9 +134,7 @@ namespace Sekai.MVPlayer
 		{
 			float w = Mathf.Min(Mathf.Clamp(area.width * 0.46f, 340f, 460f), area.width - 28f);
 			float inner = w - 32f;
-			bool hasStatus = !string.IsNullOrEmpty(status);
-			float header = 116f + (hasStatus ? 36f : 0f);
-			const float footer = 64f;
+			const float header = 116f, footer = 64f;
 			float content = Layout(inner, false);
 			float h = Mathf.Min(area.height - 28f, header + content + footer);
 			Rect box = new Rect(area.xMax - w - 14f, area.y + 14f, w, h);
@@ -144,14 +142,11 @@ namespace Sekai.MVPlayer
 			G.FloatingPanel(box, 18f);
 			float x = box.x + 16f;
 			G.Line(new Rect(x, box.y + 10f, inner - 44f, 24f), ButtonLabel, 16, G.TextColor, true);
-			G.Line(new Rect(x, box.y + 38f, inner, 20f), caption, G.Measure(caption, 12) > inner ? 11 : 12, G.AccentInk);
+			// Loading and failure take this line's place: a line of their own moved the list under the finger.
+			bool hasStatus = !string.IsNullOrEmpty(status);
+			string line = hasStatus ? status : caption;
+			G.Line(new Rect(x, box.y + 38f, inner, 20f), line, G.Measure(line, 12) > inner ? 11 : 12, hasStatus && error ? G.DangerText : G.AccentInk, hasStatus);
 			if (G.Button(new Rect(box.xMax - 52f, box.y + 2f, 42f, 40f), null, ReSekaiIcon.Close, G.Look.Ghost, tip: "收起", radius: 20f)) ClosePanel();
-			if (hasStatus)
-			{
-				Rect bar = new Rect(x, box.y + 64f, inner, 30f);
-				G.Round(bar, 9f, Color.Lerp(G.PanelColor, error ? G.CutColor : G.AccentColor, 0.12f));
-				G.Line(new Rect(bar.x + 10f, bar.y, bar.width - 20f, bar.height), status, 12, error ? G.DangerText : G.AccentInk, true);
-			}
 			int tab = branch == Model3dMotionType.Costume ? 0 : 1;
 			int pick = G.Segmented(new Rect(x, box.y + header - 50f, inner, 40f), Branches, tab, 13);
 			if (pick >= 0 && pick != tab)
