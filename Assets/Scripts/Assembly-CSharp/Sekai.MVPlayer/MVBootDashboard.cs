@@ -18,7 +18,6 @@ namespace Sekai.MVPlayer
 	{
 		private const float RowHeight = 62f;
 		private const string PrefMusic = "LAST_MUSIC";
-		private const string PrefVocal = "LAST_VOCAL";
 		private const string PrefOriginal = "ORIGINAL_MEMBER";
 		private const string PrefSlotsMusic = "SLOTS_FOR";
 
@@ -117,12 +116,7 @@ namespace Sekai.MVPlayer
 			if (picked >= 0 && picked != selected)
 			{
 				MVVocalSelection.DefaultVocal = (MVVocalSelection.DefaultVocalPreference)picked;
-				if (!vocalPickedManually && Current != null)
-				{
-					vocalId = MVVocalSelection.Resolve(Current);
-					PlayerPrefs.SetInt(PrefVocal, vocalId);
-					PlayerPrefs.Save();
-				}
+				if (!vocalPickedManually) vocalId = MVVocalSelection.Resolve(Current);
 			}
 			s.Note("未播放过的歌曲优先选择此版本，不影响 MV 成员版本表。");
 			s.End();
@@ -133,7 +127,7 @@ namespace Sekai.MVPlayer
 			Screen.sleepTimeout = SleepTimeout.NeverSleep;
 			MVCdn.Closed = false;
 			musicId = PlayerPrefs.GetInt(PrefMusic, 0);
-			// Validate the one-shot wardrobe selection (or resolve from history) once master data is ready.
+			// A version picked here before leaving for the MV or the game's screens; EnsureVocal checks it against the song.
 			vocalId = MVLaunch.TakeSessionVocal(musicId);
 			vocalPickedManually = vocalId > 0;
 			originalMember = PlayerPrefs.GetInt(PrefOriginal, 1) == 1;
@@ -350,7 +344,6 @@ namespace Sekai.MVPlayer
 			detailScroll = Vector2.zero;
 			EnsureSlots();
 			PlayerPrefs.SetInt(PrefMusic, musicId);
-			PlayerPrefs.SetInt(PrefVocal, vocalId);
 			PlayerPrefs.Save();
 		}
 
@@ -360,7 +353,6 @@ namespace Sekai.MVPlayer
 			if (MVVocalSelection.IsValid(music, vocalId)) return;
 			vocalId = MVVocalSelection.Resolve(music);
 			vocalPickedManually = false;
-			PlayerPrefs.SetInt(PrefVocal, vocalId);
 		}
 
 		/// <summary>The game's own "default music" setting (セカイver. / オリジナルver.): which MV member table the MV uses.</summary>
@@ -439,10 +431,12 @@ namespace Sekai.MVPlayer
 		/// <summary>
 		/// On to a scene of the game. A download of this page's own (a jacket, a 试听) ends first: the game's downloader drops
 		/// the list it is on when the scene starts its own, and what waited for it would never hear.
+		/// The version picked by hand waits for the page to come back, also when the MV never got as far as its music.
 		/// </summary>
 		private void Leave(Action go)
 		{
 			MVCdn.Closed = true;
+			MVLaunch.KeepSessionVocal(musicId, vocalPickedManually ? vocalId : 0);
 			if (!MVCdn.Downloading)
 			{
 				go();
@@ -556,7 +550,6 @@ namespace Sekai.MVPlayer
 				}
 				vocalId = vocal.Value;
 				vocalPickedManually = true;
-				PlayerPrefs.SetInt(PrefVocal, vocalId);
 			}
 			if (members != null)
 			{
@@ -600,15 +593,6 @@ namespace Sekai.MVPlayer
 			return Play();
 		}
 
-		private void LeaveForWardrobe(Action go)
-		{
-			Leave(() =>
-			{
-				MVLaunch.KeepSessionVocal(musicId, vocalId);
-				go();
-			});
-		}
-
 		private void OpenCostume(int slot, CostumePartType startPart = CostumePartType.body)
 		{
 			if (!ready || launcher.Busy)
@@ -616,7 +600,7 @@ namespace Sekai.MVPlayer
 				return;
 			}
 			UseSlots();
-			LeaveForWardrobe(() => MVLaunch.RequestCostume(slot, startPart));
+			Leave(() => MVLaunch.RequestCostume(slot, startPart));
 		}
 
 		/// <summary>
@@ -653,7 +637,7 @@ namespace Sekai.MVPlayer
 		private void OpenMembers()
 		{
 			if (!ready || launcher.Busy) return;
-			LeaveForWardrobe(MVLaunch.RequestMembers);
+			Leave(MVLaunch.RequestMembers);
 		}
 
 		private void OpenWardrobePicker()
@@ -688,7 +672,7 @@ namespace Sekai.MVPlayer
 			{
 				ClosePicker();
 				if (!ready || launcher.Busy) return;
-				LeaveForWardrobe(() => MVLaunch.RequestWardrobe(character.id, unit));
+				Leave(() => MVLaunch.RequestWardrobe(character.id, unit));
 				return;
 			}
 			if (!MVDeck.SetSlot(pickSlot, character.id, unit))
@@ -1037,8 +1021,6 @@ namespace Sekai.MVPlayer
 			{
 				vocalId = v.id;
 				vocalPickedManually = true;
-				PlayerPrefs.SetInt(PrefVocal, vocalId);
-				PlayerPrefs.Save();
 			}
 			if (Event.current.type != EventType.Repaint) return;
 			bool focused = G.LastControlFocused;
