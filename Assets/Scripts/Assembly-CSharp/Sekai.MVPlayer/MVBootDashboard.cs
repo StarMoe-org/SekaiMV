@@ -18,8 +18,6 @@ namespace Sekai.MVPlayer
 	{
 		private const float RowHeight = 62f;
 		private const string PrefMusic = "LAST_MUSIC";
-		private const string PrefVocal = "LAST_VOCAL";
-		private const string PrefOriginal = "ORIGINAL_MEMBER";
 		private const string PrefSlotsMusic = "SLOTS_FOR";
 
 		/// <summary>Bundles the OutGame screens load synchronously; fetched before entering (SekaiCP's list without the profile ones).</summary>
@@ -39,6 +37,7 @@ namespace Sekai.MVPlayer
 		};
 
 		private static readonly string[] MusicTypeLabels = { "セカイver.", "オリジナルver." };
+		private static readonly string[] VocalPreferenceLabels = { "セカイver.", "バーチャル・シンガーver." };
 
 		private static bool started;
 
@@ -52,6 +51,7 @@ namespace Sekai.MVPlayer
 		private List<MasterMusicAll> musics = new List<MasterMusicAll>();
 		private int musicId;
 		private int vocalId;
+		private bool vocalPickedManually;
 		private bool originalMember = true;
 
 		/// <summary>Slot whose character is being picked (-1 = none); a virtual singer then picks a unit.</summary>
@@ -100,14 +100,25 @@ namespace Sekai.MVPlayer
 				LeftCards = s =>
 				{
 					ReSekai.ReSekaiPlayerSettings.DrawSettingsPageCards(s);
-					DrawLineupGuardSettings(s);
+					DrawSelectionSettings(s);
 				}
 			});
 		}
 
-		private void DrawLineupGuardSettings(ReSekaiLauncher.Sheet s)
+		private void DrawSelectionSettings(ReSekaiLauncher.Sheet s)
 		{
 			s.Section("MV 选曲");
+			s.Begin("mv-selection", "演唱版本");
+			s.Label("默认演唱版本");
+			int selected = (int)MVVocalSelection.DefaultVocal;
+			int picked = G.Segmented(s.Take(G.SegmentedHeight, 6f), VocalPreferenceLabels, selected);
+			if (picked >= 0 && picked != selected)
+			{
+				MVVocalSelection.DefaultVocal = (MVVocalSelection.DefaultVocalPreference)picked;
+				if (!vocalPickedManually) vocalId = MVVocalSelection.Resolve(Current);
+			}
+			s.Note("未播放过的歌曲优先选择此版本，不影响 MV 成员版本表。");
+			s.End();
 			s.Begin("mv-lineup-guard", "舞台成员");
 			bool guard = MVSelectionSettings.ConfirmFillOriginal;
 			if (G.SwitchButton(s.Take(G.LargeControlHeight, 0f), "防误触「填入原版成员」", guard, G.Look.Panel, 13, "重置未保存的自定义阵容前先弹出确认框", 14f))
@@ -122,7 +133,9 @@ namespace Sekai.MVPlayer
 			Screen.sleepTimeout = SleepTimeout.NeverSleep;
 			MVCdn.Closed = false;
 			musicId = PlayerPrefs.GetInt(PrefMusic, 0);
-			vocalId = PlayerPrefs.GetInt(PrefVocal, 0);
+			// A version picked here before leaving for the MV or the game's screens; EnsureVocal checks it against the song.
+			vocalId = MVLaunch.TakeSessionVocal(musicId);
+			vocalPickedManually = vocalId > 0;
 			originalMember = MVSelectionSettings.OriginalMember;
 			if (started && MVCdn.IsReady)
 			{
@@ -332,36 +345,20 @@ namespace Sekai.MVPlayer
 		private void SelectMusic(int id)
 		{
 			musicId = id;
-			vocalId = 0;
+			vocalId = MVVocalSelection.Resolve(Current);
+			vocalPickedManually = false;
 			detailScroll = Vector2.zero;
-			EnsureVocal();
 			EnsureSlots();
 			PlayerPrefs.SetInt(PrefMusic, musicId);
-			PlayerPrefs.SetInt(PrefVocal, vocalId);
 			PlayerPrefs.Save();
 		}
 
 		private void EnsureVocal()
 		{
-			MasterMusicVocal[] vocals = Current?.musicVocals ?? new MasterMusicVocal[0];
-			if (vocals.Length > 0 && vocals.All(v => v.id != vocalId))
-			{
-				vocalId = DefaultVocalId(Current) ?? vocals.OrderBy(v => v.seq).First().id;
-			}
-		}
-
-		/// <summary>
-		/// The vocal the game starts an MV with for the current music version setting
-		/// (MusicVideoConfirmContent.SetupVocalBgm → MusicUtility.GetMasterMusicVocal(musicAll, DefaultMusicType)).
-		/// </summary>
-		private static int? DefaultVocalId(MasterMusicAll music)
-		{
-			if (music == null)
-			{
-				return null;
-			}
-			MasterMusicVocalModel vocal = MusicUtility.GetMasterMusicVocal(new MasterMusicAllModel(music), MusicType);
-			return vocal?.Id;
+			MasterMusicAll music = Current;
+			if (MVVocalSelection.IsValid(music, vocalId)) return;
+			vocalId = MVVocalSelection.Resolve(music);
+			vocalPickedManually = false;
 		}
 
 		/// <summary>The game's own "default music" setting (セカイver. / オリジナルver.): which MV member table the MV uses.</summary>
@@ -379,9 +376,8 @@ namespace Sekai.MVPlayer
 			ApplicationLocalSettings settings = ApplicationLocalSettings.LoadFromStorage();
 			settings.DefaultMusicVer = (int)type;
 			ApplicationLocalSettings.SaveToStorage(settings);
-			// Another member table: start from its own members and the version's default vocal, as a fresh MV would.
-			vocalId = DefaultVocalId(Current) ?? vocalId;
-			PlayerPrefs.SetInt(PrefVocal, vocalId);
+			// Only the members change; keep a valid manual vocal selection.
+			EnsureVocal();
 			PlayerPrefs.SetString(PrefSlotsMusic, string.Empty);
 			EnsureSlots();
 		}
@@ -427,7 +423,7 @@ namespace Sekai.MVPlayer
 			return null;
 		}
 
-		/// <summary>播放 3D MV from the page (the button, a double click, Return on the chosen song): why not, as a message.</summary>
+		/// <summary>播放 3D MV from the page (the button or Return on the chosen song): why not, as a message.</summary>
 		private void PlayFromPage()
 		{
 			string error = Play();
@@ -440,10 +436,12 @@ namespace Sekai.MVPlayer
 		/// <summary>
 		/// On to a scene of the game. A download of this page's own (a jacket, a 试听) ends first: the game's downloader drops
 		/// the list it is on when the scene starts its own, and what waited for it would never hear.
+		/// The version picked by hand waits for the page to come back, also when the MV never got as far as its music.
 		/// </summary>
 		private void Leave(Action go)
 		{
 			MVCdn.Closed = true;
+			MVLaunch.KeepSessionVocal(musicId, vocalPickedManually ? vocalId : 0);
 			if (!MVCdn.Downloading)
 			{
 				go();
@@ -552,12 +550,12 @@ namespace Sekai.MVPlayer
 			}
 			if (vocal.HasValue)
 			{
-				if (music.musicVocals == null || music.musicVocals.All(v => v.id != vocal.Value))
+				if (!MVVocalSelection.IsValid(music, vocal.Value))
 				{
 					return $"这首歌没有编号为 {vocal.Value} 的演唱版本";
 				}
 				vocalId = vocal.Value;
-				PlayerPrefs.SetInt(PrefVocal, vocalId);
+				vocalPickedManually = true;
 			}
 			if (members != null)
 			{
@@ -1032,8 +1030,7 @@ namespace Sekai.MVPlayer
 			if (G.Click(row, 0x7E00 + v.id, out bool hover, out bool down) && !on)
 			{
 				vocalId = v.id;
-				PlayerPrefs.SetInt(PrefVocal, vocalId);
-				PlayerPrefs.Save();
+				vocalPickedManually = true;
 			}
 			if (Event.current.type != EventType.Repaint) return;
 			bool focused = G.LastControlFocused;
@@ -1355,7 +1352,7 @@ namespace Sekai.MVPlayer
 			if (G.Button(members, MembersLabel, ReSekaiIcon.List, G.Look.Panel, false, MembersTip, null, 14)) OpenMembers();
 			bool was = GUI.enabled;
 			GUI.enabled = was && ready && vocalId != 0;
-			if (G.Button(play, "播放 3D MV", ReSekaiIcon.Play, G.Look.Accent, false, "双击列表中的歌曲，或在选中的歌曲上按回车，也可以播放", null, 15)) PlayFromPage();
+			if (G.Button(play, "播放 3D MV", ReSekaiIcon.Play, G.Look.Accent, false, "在选中的歌曲上按回车也可以播放", null, 15)) PlayFromPage();
 			GUI.enabled = was;
 
 			if (!bar.OneRow || Event.current.type != EventType.Repaint) return;

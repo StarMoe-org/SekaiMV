@@ -9,8 +9,6 @@ namespace Sekai.MVPlayer
 	/// </summary>
 	public static class MVDeck
 	{
-		private const int MaxSlots = 6;
-
 		private static MasterDataManager M => CP.SingletonMonoBehaviour<MasterDataManager>.Instance;
 
 		private static UserDataManager Users => CP.SingletonMonoBehaviour<UserDataManager>.Instance;
@@ -37,7 +35,7 @@ namespace Sekai.MVPlayer
 
 		public static int SlotCount(int musicId)
 		{
-			return Is6MemberMv(musicId) ? MaxSlots : 5;
+			return Is6MemberMv(musicId) ? 6 : 5;
 		}
 
 		public static MVOnlyDeckCharacterLocalData[] Slots => MVOnlyDeckCacheData.LoadFromStorage().MVOnlyDeckCharacterDatas;
@@ -216,7 +214,7 @@ namespace Sekai.MVPlayer
 		}
 
 		/// <summary>Read-only snapshot: a gap must not hide differences in later slots.</summary>
-		public static List<MVPresets.Member> CaptureAll(int count)
+		private static List<MVPresets.Member> CaptureAll(int count)
 		{
 			MVOnlyDeckCacheData deck = MVOnlyDeckCacheData.LoadFromStorage();
 			var members = new List<MVPresets.Member>();
@@ -260,64 +258,62 @@ namespace Sekai.MVPlayer
 			return null;
 		}
 
-		/// <summary>Only the prefix with original performers is overwritten, even for an MV with fewer than five.</summary>
-		public static bool TryBuildOriginalPlan(int musicId, out List<MVPresets.Member> planned, out int coveredCount)
+		/// <summary>
+		/// What 填入原版成员 puts into the first slots: the MV's own members, each in the costume picked for that character
+		/// before or else its default. Null where a member has no card: that slot stays as it is.
+		/// </summary>
+		private static List<(MVOnlyDeckCharacterLocalData slot, MVPresets.Member member)> OriginalPlan(int musicId, MVOnlyDeckCacheData deck)
 		{
-			bool valid = TryBuildOriginalPlan(musicId, MVOnlyDeckCacheData.LoadFromStorage(), out planned, out _);
-			coveredCount = valid ? planned.Count : 0;
-			return valid;
-		}
-
-		private static bool TryBuildOriginalPlan(int musicId, MVOnlyDeckCacheData deck, out List<MVPresets.Member> planned,
-			out List<MVOnlyDeckCharacterLocalData> slots)
-		{
-			planned = new List<MVPresets.Member>();
-			slots = new List<MVOnlyDeckCharacterLocalData>();
-			var members = OriginalMembers(musicId).OrderBy(m => m.seq).Take(MaxSlots).ToList();
-			if (members.Count == 0 || members.Count > deck.MVOnlyDeckCharacterDatas.Length || members.Count > deck.MVOnlyDeckCostumeDatas.Length) return false;
-			for (int i = 0; i < members.Count; i++)
+			var plan = new List<(MVOnlyDeckCharacterLocalData, MVPresets.Member)>();
+			int count = System.Math.Min(SlotCount(musicId), System.Math.Min(deck.MVOnlyDeckCharacterDatas.Length, deck.MVOnlyDeckCostumeDatas.Length));
+			foreach (MasterMusicVideoCharacter original in OriginalMembers(musicId).OrderBy(m => m.seq).Take(count))
 			{
-				int unitId = members[i].gameCharacterUnitId;
-				MasterGameCharacter character = M.GetMasterGameCharacter(M.GameCharacterUnitId2GameCharacterId(unitId));
-				MasterCard card = character == null ? null : PickCard(character, M.GameCharacterUnitId2UnitType(unitId));
-				if (card == null) return false;
+				int i = plan.Count;
+				MasterGameCharacter character = M.GetMasterGameCharacter(M.GameCharacterUnitId2GameCharacterId(original.gameCharacterUnitId));
+				MasterCard card = character == null ? null : PickCard(character, M.GameCharacterUnitId2UnitType(original.gameCharacterUnitId));
+				if (card == null)
+				{
+					plan.Add((null, null));
+					continue;
+				}
 				var slot = new MVOnlyDeckCharacterLocalData(i)
 				{
 					characterId = character.id, cardId = card.id, unit = DeckUnit(character, card).ToString()
 				};
 				var costume = new MVOnlyDeckCostumeLocalData(i, UnitType.none);
 				FillCostume(deck, slot, costume);
-				slots.Add(slot);
-				planned.Add(new MVPresets.Member
-				{
-					character = slot.characterId, unit = slot.unit, costume = MVPresets.From(costume), hairSwap = null
-				});
+				plan.Add((slot, new MVPresets.Member { character = slot.characterId, unit = slot.unit, costume = MVPresets.From(costume) }));
 			}
-			return true;
+			return plan;
 		}
 
+		/// <summary>True when 填入原版成员 would change a slot (another member, costume or hair).</summary>
 		public static bool WouldOriginalFillChange(int musicId)
 		{
-			if (!TryBuildOriginalPlan(musicId, out var planned, out int coveredCount)) return false;
-			List<MVPresets.Member> current = CaptureAll(coveredCount);
-			for (int i = 0; i < coveredCount; i++)
-			{
-				if (!MVPresets.SameMember(current[i], planned[i])) return true;
-			}
-			return false;
+			var plan = OriginalPlan(musicId, MVOnlyDeckCacheData.LoadFromStorage());
+			List<MVPresets.Member> current = CaptureAll(plan.Count);
+			return plan.Where((p, i) => p.member != null && !MVPresets.SameMember(current[i], p.member)).Any();
 		}
 
+		/// <summary>
+		/// Fills the slots with the MV's own members (the starting point before the player changes anyone): a character
+		/// that stood in the same slot keeps nothing from the MV before.
+		/// </summary>
 		public static void SetOriginalMembers(int musicId)
 		{
 			MVOnlyDeckCacheData deck = MVOnlyDeckCacheData.LoadFromStorage();
-			if (!TryBuildOriginalPlan(musicId, deck, out var planned, out var slots)) return;
+			var plan = OriginalPlan(musicId, deck);
 			// Clear while everyone still occupies the old slots, so hair cannot follow a partially applied deck.
-			for (int i = 0; i < planned.Count; i++) MVHairSwapStore.ClearSlot(i);
-			for (int i = 0; i < planned.Count; i++)
+			for (int i = 0; i < plan.Count; i++)
 			{
-				deck.MVOnlyDeckCharacterDatas[i] = slots[i];
+				if (plan[i].slot != null) MVHairSwapStore.ClearSlot(i);
+			}
+			for (int i = 0; i < plan.Count; i++)
+			{
+				if (plan[i].slot == null) continue;
+				deck.MVOnlyDeckCharacterDatas[i] = plan[i].slot;
 				var costume = new MVOnlyDeckCostumeLocalData(i, UnitType.none);
-				if (planned[i].costume != null) Put(costume, planned[i].costume);
+				if (plan[i].member.costume != null) Put(costume, plan[i].member.costume);
 				deck.MVOnlyDeckCostumeDatas[i] = costume;
 			}
 			MVOnlyDeckCacheData.SaveToStorage(deck);

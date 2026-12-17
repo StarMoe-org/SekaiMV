@@ -363,9 +363,24 @@ namespace Sekai.MVPlayer
 
 		// The panel's own keys (MVBootDashboard reads them in Start and writes them when a song or switch is picked).
 		public const string PrefMusic = "LAST_MUSIC";
-		public const string PrefVocal = "LAST_VOCAL";
-		public const string PrefOriginal = "ORIGINAL_MEMBER";
 		public const string PrefSlotsMusic = "SLOTS_FOR";
+
+		// The version picked by hand, for the panel when it comes back: neither a restart nor another song keeps it.
+		private static int sessionMusicId;
+		private static int sessionVocalId;
+
+		public static void KeepSessionVocal(int musicId, int vocalId)
+		{
+			sessionMusicId = musicId;
+			sessionVocalId = vocalId;
+		}
+
+		public static int TakeSessionVocal(int musicId)
+		{
+			int id = musicId == sessionMusicId ? sessionVocalId : 0;
+			sessionMusicId = sessionVocalId = 0;
+			return id;
+		}
 
 		/// <summary>
 		/// The game's MV confirm screen starts an MV (MusicVideoConfirmContent.TransitionLive / TransitionLiveForMVOnlyDeck):
@@ -379,7 +394,7 @@ namespace Sekai.MVPlayer
 			try
 			{
 				PlayerPrefs.SetInt(PrefMusic, musicId);
-				PlayerPrefs.SetInt(PrefVocal, vocalId);
+				KeepSessionVocal(musicId, vocalId);
 				// Only a manual change saves the switch: ArchiveEventStory can force it on for one launch.
 				if ((mvOnlyDeck && !(originalMemberShown && originalMember)) || DeckChangedSinceEntry()) KeepDeckFor(musicId);
 				PlayerPrefs.Save();
@@ -426,7 +441,6 @@ namespace Sekai.MVPlayer
 				int id = list != null ? list.SelectedMusicId : 0;
 				if (id <= 0 || id == PlayerPrefs.GetInt(PrefMusic, 0)) return;
 				PlayerPrefs.SetInt(PrefMusic, id);
-				PlayerPrefs.SetInt(PrefVocal, 0); // the panel takes the song's default vocal
 				if (DeckChangedSinceEntry()) KeepDeckFor(id);
 				PlayerPrefs.Save();
 			}

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using CP;
+using Sekai.MVPlayer;
 
 namespace Sekai
 {
@@ -31,34 +32,23 @@ namespace Sekai
 
 		public bool IsCollaboration => MasterMusicCollaboration != null;
 
-		public MusicItemData(int musicId)
+		public MusicItemData(int musicId) : this(musicId, 0)
+		{
+		}
+
+		public MusicItemData(int musicId, int selectedVocalId)
 		{
 			MusicId = musicId;
 			MasterMusicAll masterMusicAll = global::CP.SingletonMonoBehaviour<global::Sekai.MasterDataManager>.Instance.GetMasterMusicAll(MusicId);
 			MusicData = masterMusicAll.music;
 			MusicSettingData = MusicSettingDataList.LoadFromStorage().GetOrCreateSettingData(MusicId);
-			MasterMusicVocalModel masterMusicVocalModel = MusicUtility.GetMasterMusicVocal(new MasterMusicAllModel(masterMusicAll), ApplicationLocalSettings.LoadFromStorage().DefaultMusicType);
-			int vocalId;
-			if (MusicSettingData.VocalId != 0)
+			// The MV list already chose a watchable vocal. Do not replace it with an earlier preview or a default.
+			if (!MVVocalSelection.IsValid(masterMusicAll, selectedVocalId))
 			{
-				if (MusicData == null)
-				{
-					vocalId = masterMusicVocalModel.Id;
-				}
-				else
-				{
-					int num = SpecialSeasonUtility.GetCurrentSpecialSeason()?.id ?? 0;
-					MasterMusicVocal masterMusicVocal = global::CP.SingletonMonoBehaviour<global::Sekai.MasterDataManager>.Instance.GetMasterMusicVocal(MusicSettingData.VocalId);
-					vocalId = (SpecialSeasonUtility.IsAprilFool() ? MusicSettingData.VocalId : ((num != masterMusicVocal.specialSeasonId) ? masterMusicVocalModel.Id : MusicSettingData.VocalId));
-				}
+				selectedVocalId = MVVocalSelection.Resolve(masterMusicAll);
 			}
-			else
-			{
-				vocalId = masterMusicVocalModel.Id;
-			}
-			ChangeMusicVocal(vocalId);
+			if (selectedVocalId > 0) ChangeMusicVocal(selectedVocalId);
 			CreatorName = MusicUtility.GetCreatorInfoStr(masterMusicAll.ArtistName);
-			VocalName = MusicUtility.GetVocalText(VocalData);
 			PublishTime = TimeUtility.TimestampToDateTime(masterMusicAll.music.publishedAt);
 			IsPublished = TimeUtility.IsPassedCurrentTime(masterMusicAll.music.publishedAt);
 			MasterMusicCollaboration = global::CP.SingletonMonoBehaviour<global::Sekai.MasterDataManager>.Instance.GetMasterMusicCollaboration(MusicData.musicCollaborationId);
@@ -96,14 +86,20 @@ namespace Sekai
 
 		public void ChangeMusicVocal(int vocalId)
 		{
-			VocalData = new MasterMusicVocalModel(global::CP.SingletonMonoBehaviour<global::Sekai.MasterDataManager>.Instance.GetMasterMusicVocal(vocalId));
+			MasterMusicVocal vocal = global::CP.SingletonMonoBehaviour<global::Sekai.MasterDataManager>.Instance.GetMasterMusicVocal(vocalId);
+			if (vocal == null || vocal.musicId != MusicId) return;
+			VocalData = new MasterMusicVocalModel(vocal);
+			VocalName = MusicUtility.GetVocalText(VocalData);
 		}
 
 		public void ChangeMusicVocal(DefaultMusicType musicType)
 		{
 			if (MusicSettingData.VocalId == 0 || !IsReleasedMusic)
 			{
-				ChangeMusicVocal(MusicUtility.GetMasterMusicVocal(new MasterMusicAllModel(global::CP.SingletonMonoBehaviour<global::Sekai.MasterDataManager>.Instance.GetMasterMusicAll(MusicId)), musicType).Id);
+				MasterMusicAll music = global::CP.SingletonMonoBehaviour<global::Sekai.MasterDataManager>.Instance.GetMasterMusicAll(MusicId);
+				MasterMusicVocalModel vocal = MusicUtility.GetMasterMusicVocal(new MasterMusicAllModel(music), musicType);
+				int id = vocal?.Id ?? MVVocalSelection.Resolve(music);
+				if (id > 0) ChangeMusicVocal(id);
 			}
 		}
 
@@ -134,11 +130,7 @@ namespace Sekai
 
 		public void UpdateVocalName()
 		{
-			int vocalId = MusicSettingData.VocalId;
-			if (vocalId != 0)
-			{
-				VocalName = MusicUtility.GetVocalText(new MasterMusicVocalModel(global::CP.SingletonMonoBehaviour<global::Sekai.MasterDataManager>.Instance.GetMasterMusicVocal(vocalId)));
-			}
+			if (VocalData != null) VocalName = MusicUtility.GetVocalText(VocalData);
 		}
 
 		public bool ExistsDifficulty(MusicDifficulty difficultyType)
