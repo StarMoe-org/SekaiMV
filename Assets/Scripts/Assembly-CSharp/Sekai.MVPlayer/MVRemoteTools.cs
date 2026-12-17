@@ -39,7 +39,7 @@ namespace ReSekai
 						+ "\"details\":{\"type\":\"boolean\",\"default\":false,\"description\":\"同时列出演唱版本（含 cover）和位置数\"}}"),
 					Description = "在列表页查找有 3D MV 的歌，返回编号和歌名；details 时附演唱版本（编号、名称、歌手）和位置数。" },
 				new Tool { Name = "play_mv", Run = (r, c) => r.PlayMv(c),
-					Schema = Schema("{\"id\":{\"type\":\"integer\",\"description\":\"歌曲编号\"},\"vocal\":{\"type\":\"integer\",\"description\":\"演唱版本编号（list_mvs details），不给用默认\"},"
+					Schema = Schema("{\"id\":{\"type\":\"integer\",\"description\":\"歌曲编号\"},\"vocal\":{\"type\":\"integer\",\"description\":\"演唱版本编号（list_mvs details），不给用上次播放的版本，没播放过的用设置里的默认演唱版本\"},"
 						+ "\"version\":{\"type\":\"string\",\"enum\":[\"sekai\",\"original\"],\"description\":\"成员版本（有两种时）：セカイver. 或 オリジナルver.\"},"
 						+ "\"original_members\":{\"type\":\"boolean\",\"description\":\"用 MV 自带的角色和服装（不用位置上的）\"},"
 						+ "\"special_cuts\":{\"type\":\"boolean\",\"description\":\"有特殊镜头的歌是否播放特殊镜头，不给就沿用列表页上的开关\"},"

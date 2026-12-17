@@ -647,12 +647,8 @@ namespace Sekai
 
 		private void OnApplyOption()
 		{
-			if (!MusicUtility.CheckChangedVocal(itemData.MusicId))
-			{
-				ApplicationLocalSettings applicationLocalSettings = ApplicationLocalSettings.LoadFromStorage();
-				itemData.ChangeMusicVocal(applicationLocalSettings.DefaultMusicType);
-				SetupVocalBgm();
-			}
+			// An option change is not a new selection. Refresh the phone from the actual confirm-page vocal.
+			if (itemData?.VocalData != null) UpdateSelectedDataDisplay();
 		}
 
 		protected override void OnExitStart()

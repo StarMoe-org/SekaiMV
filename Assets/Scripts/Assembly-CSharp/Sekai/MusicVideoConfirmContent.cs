@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Beebyte.Obfuscator;
 using CP;
+using Sekai.MVPlayer;
 using Sekai.Core;
 using Sekai.Extensions;
 using Sekai.UI;
@@ -367,16 +368,20 @@ namespace Sekai
 			MasterMusicAllModel masterMusicAllModel = new MasterMusicAllModel(global::CP.SingletonMonoBehaviour<global::Sekai.MasterDataManager>.Instance.GetMasterMusicAll(contentData.ItemData.MusicId));
 			if (MusicUtility.CheckDifferentDefaultMusic(defaultMusicType))
 			{
-				if (!MusicUtility.CheckChangedVocal(contentData.ItemData.MusicId))
+				if (!MVVocalSelection.IsValid(masterMusicAllModel.MasterMusicAll, ItemData.VocalData?.Id ?? 0))
 				{
-					MasterMusicVocalModel masterMusicVocal = MusicUtility.GetMasterMusicVocal(masterMusicAllModel, ApplicationLocalSettings.LoadFromStorage().DefaultMusicType);
-					contentData.ItemData.ChangeMusicVocal(masterMusicVocal.MusicId);
-					SetupVocalBgm();
+					int id = MVVocalSelection.Resolve(masterMusicAllModel.MasterMusicAll);
+					MasterMusicVocalModel masterMusicVocal = id > 0 ? masterMusicAllModel.GetMusicVocalModel(id) : null;
+					if (masterMusicVocal != null)
+					{
+						ItemData.ChangeMusicVocal(masterMusicVocal.Id);
+						SetupVocalBgm();
+					}
 				}
 				SetupVocalView();
 			}
 			MasterMusicVocalModel vocalData = contentData.ItemData.VocalData;
-			liveModeButton.Setup(masterMusicAllModel.MasterMusicAll, isMVOnly: true, vocalData.Id);
+			if (vocalData != null) liveModeButton.Setup(masterMusicAllModel.MasterMusicAll, isMVOnly: true, vocalData.Id);
 		}
 
 		public void RefreshLiveMode()
