@@ -72,19 +72,9 @@ namespace Sekai.Core
 				if (members != null)
 				{
 					array = new global::Sekai.LiveCharacterModelData[num];
-					global::Sekai.MasterMusic music = liveBootData.MusicData.Music;
-					bool originalMember = liveBootData.LiveModelData.OriginalMember;
-					int id = music.id;
-					if (!originalMember)
-					{
-						{
-							CreateAnotherCutInMembersDeck(id, liveBootData.DeckData.Members, cutInMusicVideoDataArray, array, members, num);
-						}
-					}
-					else
-					{
-						CreateAnotherCutInMembersDeck(id, liveBootData.DeckData.Members, cutInMusicVideoDataArray, array, members, num);
-					}
+					// SekaiMV: assign cut-in members from the per-song special cut slot plan (decoupled from fixed cards/characters).
+					global::Sekai.MVPlayer.MVSpecialCuts.FillAnotherCutInMembers(liveBootData, cutInMusicVideoDataArray, array, members);
+					CreateAnotherCutInMember(cutInMusicVideoDataArray, array, num);
 				}
 				else
 				{

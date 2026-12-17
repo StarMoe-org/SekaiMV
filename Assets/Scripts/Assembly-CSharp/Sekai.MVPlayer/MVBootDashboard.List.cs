@@ -169,7 +169,7 @@ namespace Sekai.MVPlayer
 		private void SearchKeys()
 		{
 			if (Event.current.type != EventType.Layout || searchKeyFrame == Time.frameCount || !ready || launcher.Busy || spinId != 0) return;
-			if (filterOpen || pickSlot >= 0 || wardrobeOpen || lineupsOpen || launcher.Asking || launcher.Page != 0) return;
+			if (filterOpen || pickSlot >= 0 || wardrobeOpen || specialCutsOpen || lineupsOpen || launcher.Asking || launcher.Page != 0) return;
 			if (GUI.GetNameOfFocusedControl() != SearchField || !string.IsNullOrEmpty(Input.compositionString)) return;
 			if (!ReSekaiInput.PressedOnKeyboard(ReSekaiAction.Down)) return;
 			searchKeyFrame = Time.frameCount;
@@ -510,7 +510,7 @@ namespace Sekai.MVPlayer
 		private void TickSpin()
 		{
 			if (spinId == 0) return;
-			if (launcher.Busy || launcher.Page != 0 || pickSlot >= 0 || wardrobeOpen || lineupsOpen || listHeight <= 0f)
+			if (launcher.Busy || launcher.Page != 0 || pickSlot >= 0 || wardrobeOpen || specialCutsOpen || lineupsOpen || listHeight <= 0f)
 			{
 				spinId = 0;
 				return;
