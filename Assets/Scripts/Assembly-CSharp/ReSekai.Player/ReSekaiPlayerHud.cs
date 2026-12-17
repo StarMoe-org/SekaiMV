@@ -1380,8 +1380,11 @@ namespace ReSekai
 			G.Text(new Rect(right - totalW, top + 2f, totalW, 22f), total, 13, G.TextDim, false, TextAnchor.MiddleRight);
 			DrawScrubber(new Rect(left + nowW + 14f, top, right - left - nowW - totalW - 28f, h - 86f), false);
 
-			// Playback at the left: ⏮ ◀ ▶/⏸ ▶ ⏭; at the right the camera switch, the volume and the speed.
-			var row = new G.Row(left, right, panel.yMax - 14f - 48f, 48f, 6f);
+			// Playback at the left: ⏮ ◀ ▶/⏸ ▶ ⏭; at the right the camera switch, the volume, the speed and 关键帧.
+			// A 16:9 phone with the interface enlarged: the camera switch leaves too little, so it says 自由, the volume goes
+			// without its level and the gaps are smaller.
+			bool tight = ReSekaiPlayerApp.HasOriginalCamera && panel.width < TightBarWidth;
+			var row = new G.Row(left, right, panel.yMax - 14f - 48f, 48f, tight ? 4f : 6f);
 			if (ReSekaiPlayerApp.HasChapters)
 			{
 				if (G.Button(row.Left(44f, 44f), null, ReSekaiIcon.ChapterPrev, Look.Soft, tip: "上一章（PageUp）", radius: 22f)) JumpChapter(-1);
@@ -1404,13 +1407,13 @@ namespace ReSekai
 			// The camera: both choices in sight, the one in use lit (the keyframe path and the editor are in the 镜头 drawer).
 			if (ReSekaiPlayerApp.HasOriginalCamera)
 			{
-				string[] modes = compact ? CameraModeShort : CameraModeLabels;
+				string[] modes = tight ? CameraModeTight : compact ? CameraModeShort : CameraModeLabels;
 				int mode = G.Segmented(row.FromRight(G.SegmentedWidth(modes, 13) + 8f, 44f), modes, player.UseOriginalCamera ? 0 : 1, 13, -1, CameraModeTips, true);
 				if (mode >= 0 && (mode == 0) != player.UseOriginalCamera) ToggleOriginalCamera();
 			}
 			// The label stays the same (the button keeps the pad's ring); the level is its small note.
-			string volumeLevel = $"{ReSekaiAudio.Volume * 100f:F0}%";
-			volumeButtonRect = row.FromRight(G.ButtonWidth("音量", ReSekaiIcon.None, 14, 44f, null, ReSekaiIcon.ChevronDown, "100%", false, 14f), 44f);
+			string volumeLevel = tight ? null : $"{ReSekaiAudio.Volume * 100f:F0}%";
+			volumeButtonRect = row.FromRight(G.ButtonWidth("音量", ReSekaiIcon.None, 14, 44f, null, ReSekaiIcon.ChevronDown, tight ? null : "100%", false, 14f), 44f);
 			if (G.Button(volumeButtonRect, "音量", ReSekaiIcon.None, volumeMenuOpen ? Look.Tinted : Look.Line, false, volumeMenuOpen ? null : "音量（↑ ↓；手柄：打开后按左右）", null, 14, ReSekaiIcon.ChevronDown, volumeLevel, null, 22f))
 			{
 				volumeMenuOpen = !volumeMenuOpen;
@@ -1423,9 +1426,23 @@ namespace ReSekai
 				speedMenuOpen = !speedMenuOpen;
 				volumeMenuOpen = false;
 			}
+			// 关键帧: records this shot at the current time, paused or playing. On the bar and not only in the 镜头 drawer, which
+			// covers the side of a phone's screen that turns the camera. A narrow bar shows the mark and the count, or the
+			// mark alone.
+			string keyText = compact ? null : "关键帧";
+			string keyCount = Timeline.Keyframes.Count.ToString();
+			if (compact && KeyButtonWidth(null, keyCount, false) > row.Free) keyCount = null;
+			if (KeyButton(row.FromRight(KeyButtonWidth(keyText, keyCount, false), 44f), keyText, keyCount, false, "在当前时间记录机位（K）；右侧是已有关键帧的数量"))
+			{
+				CaptureAndSelect();
+			}
 		}
 
+		/// <summary>A play bar narrower than this has no room for its controls at their usual width (SekaiMV).</summary>
+		private const float TightBarWidth = 690f;
+
 		private static readonly string[] CameraModeShort = { "原镜头", "自由镜头" };
+		private static readonly string[] CameraModeTight = { "原镜头", "自由" };
 		private static readonly string[] CameraModeTips =
 		{
 			ReSekaiPlayer.Words(ReSekaiPlayerApp.Noun, "自带的运镜（C 切换）"), "自己操作的镜头，或关键帧路径（C 切换）"
