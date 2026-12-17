@@ -108,6 +108,10 @@ namespace Sekai.Core.Live
 			global::Sekai.LiveTransitioner.SafeFinish();
 			base.OnMusicStart();
 			liveViews.MusicStart(currentAudioLatencyMusicTimeMs);
+			if (BootData?.MusicData?.Music != null && BootData.MusicData.Vocal != null && BootData.LivePlayMode == LivePlayMode.MusicVideo)
+			{
+				global::Sekai.MVPlayer.MVPresets.RememberPlayedVocal(BootData.MusicData.Music.id, BootData.MusicData.Vocal.id);
+			}
 		}
 
 		protected override void OnRhythmGameStart()

@@ -105,6 +105,15 @@ namespace Sekai.MVPlayer
 			}
 		}
 
+		/// <summary>A snapshot without the Slots getter's wearer reconciliation or write-back, even on first load.</summary>
+		public static MVHairSwapSpec PeekSlot(int index)
+		{
+			if (index < 0 || index >= SlotCount) return null;
+			if (slots == null) slots = Load();
+			MVHairSwapSpec spec = slots[index];
+			return spec != null && spec.IsActive ? spec.Clone() : null;
+		}
+
 		/// <summary>The hair a slot borrows, or null.</summary>
 		public static MVHairSwapSpec GetSlot(int slot)
 		{

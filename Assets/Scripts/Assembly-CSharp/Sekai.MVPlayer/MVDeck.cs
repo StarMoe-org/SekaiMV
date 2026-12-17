@@ -145,28 +145,30 @@ namespace Sekai.MVPlayer
 				{
 					continue;
 				}
-				MVPresets.Costume kept = MVPresets.WornBy(slot.characterId, slot.unit);
-				if (kept != null)
-				{
-					Put(costume, kept);
-					dirty = true;
-					continue;
-				}
-				UserCharacterCostume3D worn = DefaultWorn(deck, slot);
-				if (worn == null)
-				{
-					continue;
-				}
-				costume.bodyCostume3dId = worn.bodyCostume3dId;
-				costume.headCostume3dId = worn.headCostume3dId;
-				costume.hairCostume3dId = worn.hairCostume3dId;
-				costume.SetUnitType(worn.UnitType);
-				dirty = true;
+				if (FillCostume(deck, slot, costume)) dirty = true;
 			}
 			if (dirty)
 			{
 				MVOnlyDeckCacheData.SaveToStorage(deck);
 			}
+		}
+
+		// The preview and the actual fill must agree, including the fixed costume unit for virtual singers.
+		private static bool FillCostume(MVOnlyDeckCacheData deck, MVOnlyDeckCharacterLocalData slot, MVOnlyDeckCostumeLocalData costume)
+		{
+			MVPresets.Costume kept = MVPresets.WornBy(slot.characterId, slot.unit);
+			if (kept != null)
+			{
+				Put(costume, kept);
+				return true;
+			}
+			UserCharacterCostume3D worn = DefaultWorn(deck, slot);
+			if (worn == null) return false;
+			costume.bodyCostume3dId = worn.bodyCostume3dId;
+			costume.headCostume3dId = worn.headCostume3dId;
+			costume.hairCostume3dId = worn.hairCostume3dId;
+			costume.SetUnitType(worn.UnitType);
+			return true;
 		}
 
 		/// <summary>The costume the character wears in the game's own setup for the slot's costume unit version.</summary>
@@ -208,15 +210,27 @@ namespace Sekai.MVPlayer
 		/// <summary>The first <paramref name="count"/> slots with a card, as preset members.</summary>
 		public static List<MVPresets.Member> Capture(int count)
 		{
+			return CaptureAll(count).TakeWhile(m => m != null).ToList();
+		}
+
+		/// <summary>Read-only snapshot: a gap must not hide differences in later slots.</summary>
+		private static List<MVPresets.Member> CaptureAll(int count)
+		{
 			MVOnlyDeckCacheData deck = MVOnlyDeckCacheData.LoadFromStorage();
 			var members = new List<MVPresets.Member>();
-			for (int i = 0; i < count && i < deck.MVOnlyDeckCharacterDatas.Length; i++)
+			for (int i = 0; i < count; i++)
 			{
-				MVOnlyDeckCharacterLocalData slot = deck.MVOnlyDeckCharacterDatas[i];
-				if (slot.cardId == 0) break;
+				MVOnlyDeckCharacterLocalData slot = i < deck.MVOnlyDeckCharacterDatas.Length ? deck.MVOnlyDeckCharacterDatas[i] : null;
+				if (slot == null || slot.cardId == 0)
+				{
+					members.Add(null);
+					continue;
+				}
 				MVOnlyDeckCostumeLocalData costume = i < deck.MVOnlyDeckCostumeDatas.Length ? deck.MVOnlyDeckCostumeDatas[i] : null;
-				MVHairSwapSpec swap = MVHairSwapStore.GetSlot(i);
-				members.Add(new MVPresets.Member { character = slot.characterId, unit = slot.unit, costume = MVPresets.From(costume), hairSwap = swap?.Clone() });
+				members.Add(new MVPresets.Member
+				{
+					character = slot.characterId, unit = slot.unit, costume = MVPresets.From(costume), hairSwap = MVHairSwapStore.PeekSlot(i)
+				});
 			}
 			return members;
 		}
@@ -245,23 +259,64 @@ namespace Sekai.MVPlayer
 		}
 
 		/// <summary>
-		/// Fills the slots with the MV's own members (the starting point before the player changes anyone), each in the
-		/// costume picked for that character before or else its default: a character that stood in the same slot keeps
-		/// nothing from the MV before.
+		/// What 填入原版成员 puts into the first slots: the MV's own members, each in the costume picked for that character
+		/// before or else its default. Null where a member has no card: that slot stays as it is.
+		/// </summary>
+		private static List<(MVOnlyDeckCharacterLocalData slot, MVPresets.Member member)> OriginalPlan(int musicId, MVOnlyDeckCacheData deck)
+		{
+			var plan = new List<(MVOnlyDeckCharacterLocalData, MVPresets.Member)>();
+			int count = System.Math.Min(SlotCount(musicId), System.Math.Min(deck.MVOnlyDeckCharacterDatas.Length, deck.MVOnlyDeckCostumeDatas.Length));
+			foreach (MasterMusicVideoCharacter original in OriginalMembers(musicId).OrderBy(m => m.seq).Take(count))
+			{
+				int i = plan.Count;
+				MasterGameCharacter character = M.GetMasterGameCharacter(M.GameCharacterUnitId2GameCharacterId(original.gameCharacterUnitId));
+				MasterCard card = character == null ? null : PickCard(character, M.GameCharacterUnitId2UnitType(original.gameCharacterUnitId));
+				if (card == null)
+				{
+					plan.Add((null, null));
+					continue;
+				}
+				var slot = new MVOnlyDeckCharacterLocalData(i)
+				{
+					characterId = character.id, cardId = card.id, unit = DeckUnit(character, card).ToString()
+				};
+				var costume = new MVOnlyDeckCostumeLocalData(i, UnitType.none);
+				FillCostume(deck, slot, costume);
+				plan.Add((slot, new MVPresets.Member { character = slot.characterId, unit = slot.unit, costume = MVPresets.From(costume) }));
+			}
+			return plan;
+		}
+
+		/// <summary>True when 填入原版成员 would change a slot (another member, costume or hair).</summary>
+		public static bool WouldOriginalFillChange(int musicId)
+		{
+			var plan = OriginalPlan(musicId, MVOnlyDeckCacheData.LoadFromStorage());
+			List<MVPresets.Member> current = CaptureAll(plan.Count);
+			return plan.Where((p, i) => p.member != null && !MVPresets.SameMember(current[i], p.member)).Any();
+		}
+
+		/// <summary>
+		/// Fills the slots with the MV's own members (the starting point before the player changes anyone): a character
+		/// that stood in the same slot keeps nothing from the MV before.
 		/// </summary>
 		public static void SetOriginalMembers(int musicId)
 		{
-			List<MasterMusicVideoCharacter> members = OriginalMembers(musicId).OrderBy(m => m.seq).ToList();
-			int count = SlotCount(musicId);
-			for (int i = 0; i < count && i < members.Count; i++)
+			MVOnlyDeckCacheData deck = MVOnlyDeckCacheData.LoadFromStorage();
+			var plan = OriginalPlan(musicId, deck);
+			// Clear while everyone still occupies the old slots, so hair cannot follow a partially applied deck.
+			for (int i = 0; i < plan.Count; i++)
 			{
-				int characterId = M.GameCharacterUnitId2GameCharacterId(members[i].gameCharacterUnitId);
-				UnitType unit = M.GameCharacterUnitId2UnitType(members[i].gameCharacterUnitId);
-				SetSlot(i, characterId, unit);
-				MVOnlyDeckCacheData.ResetMVOnlyDeckCostumeForMember(i);
-				MVHairSwapStore.ClearSlot(i);
+				if (plan[i].slot != null) MVHairSwapStore.ClearSlot(i);
 			}
-			FillCostumes();
+			for (int i = 0; i < plan.Count; i++)
+			{
+				if (plan[i].slot == null) continue;
+				deck.MVOnlyDeckCharacterDatas[i] = plan[i].slot;
+				var costume = new MVOnlyDeckCostumeLocalData(i, UnitType.none);
+				if (plan[i].member.costume != null) Put(costume, plan[i].member.costume);
+				deck.MVOnlyDeckCostumeDatas[i] = costume;
+			}
+			MVOnlyDeckCacheData.SaveToStorage(deck);
 		}
 
 		/// <summary>True when every slot the MV plays has a card (MusicVideoLiveBootData only builds LiveModelData from slots with a card).</summary>
