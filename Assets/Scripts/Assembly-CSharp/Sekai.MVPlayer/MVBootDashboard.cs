@@ -18,7 +18,6 @@ namespace Sekai.MVPlayer
 	{
 		private const float RowHeight = 62f;
 		private const string PrefMusic = "LAST_MUSIC";
-		private const string PrefOriginal = "ORIGINAL_MEMBER";
 		private const string PrefSlotsMusic = "SLOTS_FOR";
 
 		/// <summary>Bundles the OutGame screens load synchronously; fetched before entering (SekaiCP's list without the profile ones).</summary>
@@ -101,12 +100,12 @@ namespace Sekai.MVPlayer
 				LeftCards = s =>
 				{
 					ReSekai.ReSekaiPlayerSettings.DrawSettingsPageCards(s);
-					DrawVocalSettings(s);
+					DrawSelectionSettings(s);
 				}
 			});
 		}
 
-		private void DrawVocalSettings(ReSekaiLauncher.Sheet s)
+		private void DrawSelectionSettings(ReSekaiLauncher.Sheet s)
 		{
 			s.Section("MV 选曲");
 			s.Begin("mv-selection", "演唱版本");
@@ -120,6 +119,13 @@ namespace Sekai.MVPlayer
 			}
 			s.Note("未播放过的歌曲优先选择此版本，不影响 MV 成员版本表。");
 			s.End();
+			s.Begin("mv-lineup-guard", "舞台成员");
+			bool guard = MVSelectionSettings.ConfirmFillOriginal;
+			if (G.SwitchButton(s.Take(G.LargeControlHeight, 0f), "防误触「填入原版成员」", guard, G.Look.Panel, 13, "重置未保存的自定义阵容前先弹出确认框", 14f))
+			{
+				MVSelectionSettings.ConfirmFillOriginal = !guard;
+			}
+			s.End();
 		}
 
 		private void Start()
@@ -130,7 +136,7 @@ namespace Sekai.MVPlayer
 			// A version picked here before leaving for the MV or the game's screens; EnsureVocal checks it against the song.
 			vocalId = MVLaunch.TakeSessionVocal(musicId);
 			vocalPickedManually = vocalId > 0;
-			originalMember = PlayerPrefs.GetInt(PrefOriginal, 1) == 1;
+			originalMember = MVSelectionSettings.OriginalMember;
 			if (started && MVCdn.IsReady)
 			{
 				// Back from OutGame or the MV: everything is still loaded.
@@ -412,8 +418,7 @@ namespace Sekai.MVPlayer
 				launcher.SetStatus(empty, false);
 				return empty;
 			}
-			PlayerPrefs.SetInt(PrefOriginal, originalMember ? 1 : 0);
-			PlayerPrefs.Save();
+			SetOriginalMember(originalMember);
 			Leave(() => MVLaunch.RequestPlay(musicId, vocalId, originalMember));
 			return null;
 		}
@@ -521,6 +526,7 @@ namespace Sekai.MVPlayer
 		/// <summary>The panel's own steps: pick the MV, the version, the vocal and the members, then play. Null when it starts.</summary>
 		public string RemotePlay(int id, int? vocal, DefaultMusicType? type, bool? original, IList<(int character, UnitType? unit)> members, IList<MVHairSwapSpec> hairSwaps = null)
 		{
+			if (launcher.Asking) return "正在忙：请先处理当前确认弹窗";
 			if (!ready || launcher.Busy)
 			{
 				return launcher.Busy ? "正在忙：" + launcher.Status : "列表还没准备好（等同步完成）";
@@ -584,13 +590,19 @@ namespace Sekai.MVPlayer
 			}
 			if (original.HasValue)
 			{
-				originalMember = original.Value;
+				SetOriginalMember(original.Value);
 			}
 			else if (members != null)
 			{
 				UseSlots();
 			}
 			return Play();
+		}
+
+		private void SetOriginalMember(bool value)
+		{
+			originalMember = value;
+			MVSelectionSettings.SetOriginalMember(value);
 		}
 
 		private void OpenCostume(int slot, CostumePartType startPart = CostumePartType.body)
@@ -609,11 +621,9 @@ namespace Sekai.MVPlayer
 		/// </summary>
 		private void UseSlots()
 		{
-			if (!originalMember) return;
-			originalMember = false;
-			PlayerPrefs.SetInt(PrefOriginal, 0);
-			PlayerPrefs.Save();
-			Notice("已关闭「原版成员」：播放时使用此处的角色和服装", ReSekaiToastKind.Info);
+			bool wasOriginal = originalMember;
+			SetOriginalMember(false);
+			if (wasOriginal) Notice("已关闭「原版成员」：播放时使用此处的角色和服装", ReSekaiToastKind.Info);
 		}
 
 		// The entries to the game's own screens: one label and one tip each, wherever they are drawn.
@@ -1082,6 +1092,30 @@ namespace Sekai.MVPlayer
 			return rects;
 		}
 
+		private void FillOriginalMembers()
+		{
+			int count = MVDeck.SlotCount(musicId);
+			bool needConfirm = MVSelectionSettings.ConfirmFillOriginal && MVDeck.WouldOriginalFillChange(musicId)
+				&& !MVPresets.ContainsLineup(MVDeck.Capture(count), count);
+			int targetMusicId = musicId;
+			string targetKey = SlotsKey;
+			void Fill(bool dontAskAgain)
+			{
+				if (musicId != targetMusicId || SlotsKey != targetKey) return;
+				MVPresets.ForgetSong(targetKey);
+				MVDeck.SetOriginalMembers(targetMusicId);
+				if (dontAskAgain) MVSelectionSettings.ConfirmFillOriginal = false;
+				Notice("已填入原版成员", ReSekaiToastKind.Success);
+			}
+
+			if (!needConfirm)
+			{
+				Fill(false);
+				return;
+			}
+			launcher.AskWithCheck("填入原版成员", "你当前设置的阵容还没有保存，确定重置阵容吗？", "下次不再提醒", "确认", true, Fill, "取消");
+		}
+
 		/// <summary>
 		/// The stage members: who stands where and what they wear; returns where the column ends. <paramref name="tight"/>: a
 		/// low one-column panel, with the head on one line and shorter rows.
@@ -1109,7 +1143,8 @@ namespace Sekai.MVPlayer
 				G.Line(new Rect(head.x, head.y + 24f, headText, 20f), headNote, 12, G.TextDim);
 			}
 			G.Text(new Rect(toggle.x - 10f - labelWidth, toggle.y, labelWidth, 24f), switchLabel, 13, G.TextDim, false, TextAnchor.MiddleRight);
-			originalMember = G.Switch(toggle, originalMember, 0x7D01, "打开：使用 MV 自带的角色和服装；关闭：使用下面各位置的设定");
+			bool wanted = G.Switch(toggle, originalMember, 0x7D01, "打开：使用 MV 自带的角色和服装；关闭：使用下面各位置的设定");
+			if (wanted != originalMember) SetOriginalMember(wanted);
 			DrawSpecialCuts(ref col, tight);
 
 			// What concerns all the slots, above them, so it is seen without scrolling.
@@ -1134,9 +1169,7 @@ namespace Sekai.MVPlayer
 			}
 			if (G.Button(tools[1], resetLabel, ReSekaiIcon.Undo, G.Look.Panel, false, "把 MV 自带的角色放回各个位置，这首 MV 不再记住改动；角色穿各自设定的服装", null, 13))
 			{
-				MVPresets.ForgetSong(SlotsKey);
-				MVDeck.SetOriginalMembers(musicId);
-				Notice("已填入原版成员", ReSekaiToastKind.Success);
+				FillOriginalMembers();
 			}
 			if (G.Button(tools[2], WardrobeLabel, ReSekaiIcon.Pencil, G.Look.Panel, false, WardrobeTip, null, 13))
 			{

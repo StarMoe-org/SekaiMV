@@ -394,6 +394,7 @@ namespace Sekai
 		private void OnChangeOriginalMv(bool isOn)
 		{
 			isOriginalMember = isOn;
+			if (ComeFrom != ScreenComeFrom.ArchiveEventStory) MVSelectionSettings.SetOriginalMember(isOn);
 		}
 
 		public void SetCheckedTransitionLive(bool checkedTransitionLive)

@@ -2275,8 +2275,8 @@ namespace Sekai
 					}
 				}
 				committedHairSwap = workingHairSwap != null ? workingHairSwap.Clone() : null;
-				global::Sekai.MVPlayer.MVPresets.KeepSong();
 				mVOnlyDeckCostumeLocalData.SetUnitType(selectUnitType);
+				global::Sekai.MVPlayer.MVPresets.KeepSong();
 				SubWindowDialog subWindowDialog = ScreenManager.Instance.ShowSubWindowDialog<SubWindowDialog>(WordingManager.Get("MSG_COSTUME_CHANGE_COMPLETE"));
 				userCharacterCostume3D = GetMVOnlyCharacterCostume3D();
 				global::System.Collections.IEnumerator enumerator = global::CP.SystemUtility.DelayCall(this, RefreshScreen, 0.01f);
