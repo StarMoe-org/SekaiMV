@@ -126,6 +126,15 @@ namespace Sekai.MVPlayer
 				MVSelectionSettings.ConfirmFillOriginal = !guard;
 			}
 			s.End();
+			s.Begin("mv-spoilers", "剧透内容");
+			bool spoilers = MVSelectionSettings.ShowSpoilers;
+			if (G.SwitchButton(s.Take(G.LargeControlHeight, 6f), "显示未上线内容（剧透）", spoilers, G.Look.Panel, 13, "显示已写入主数据但未到公开时间的 3D 服装、发型与歌曲", 14f))
+			{
+				MVSelectionSettings.ShowSpoilers = !spoilers;
+				if (ready) BuildMusicList();
+			}
+			s.Note("开启后显示已写入主数据但未到公开时间的 3D 服装、发型与歌曲；默认关闭。");
+			s.End();
 		}
 
 		private void Start()
@@ -314,8 +323,11 @@ namespace Sekai.MVPlayer
 		/// <summary>Songs that have a 3D MV (MusicCategory.mv), newest first.</summary>
 		private void BuildMusicList()
 		{
+			long currentAt = TimeUtility.GetCurrentTimestamp();
 			musics = Master.GetMasterMusicAllMap().Values
-				.Where(m => m.music != null && m.music.Categories != null && m.music.Categories.Contains(MusicCategory.mv))
+				.Where(m => m.music != null
+					&& MVSelectionSettings.IsPublished(m.music.publishedAt, currentAt)
+					&& m.music.Categories != null && m.music.Categories.Contains(MusicCategory.mv))
 				.OrderByDescending(m => m.music.publishedAt).ThenByDescending(m => m.id).ToList();
 			musicTags = new Dictionary<int, HashSet<MusicTag>>();
 			foreach (KeyValuePair<MusicTag, MasterMusicTag[]> pair in Master.GetMasterMusicTagsMap() ?? new Dictionary<MusicTag, MasterMusicTag[]>())

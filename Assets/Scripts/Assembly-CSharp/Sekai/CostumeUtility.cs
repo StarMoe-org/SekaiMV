@@ -380,7 +380,7 @@ namespace Sekai
 			global::System.Collections.Generic.List<global::Sekai.MasterCostume3D> list = new global::System.Collections.Generic.List<global::Sekai.MasterCostume3D>();
 			long currentAt = TimeUtility.GetCurrentTimestamp();
 			foreach (MasterCostume3D item in from x in global::CP.SingletonMonoBehaviour<global::Sekai.MasterDataManager>.Instance.GetMasterCostume3DMap().Values
-				where TimeUtility.IsPassedTime(currentAt, x.publishedAt)
+				where global::Sekai.MVPlayer.MVSelectionSettings.IsCostumePublished(x, currentAt)
 				orderby x.costume3dGroupId, x.seq
 				select x)
 			{

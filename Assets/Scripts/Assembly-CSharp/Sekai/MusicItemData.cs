@@ -24,7 +24,7 @@ namespace Sekai
 
 		public global::System.DateTime PublishTime { get; private set; }
 
-		public bool IsPublished { get; private set; }
+		public bool IsPublished => MVSelectionSettings.IsPublished(MusicData != null ? MusicData.publishedAt : 0L);
 
 		public bool IsReleasedMusic { get; private set; }
 
@@ -50,7 +50,6 @@ namespace Sekai
 			if (selectedVocalId > 0) ChangeMusicVocal(selectedVocalId);
 			CreatorName = MusicUtility.GetCreatorInfoStr(masterMusicAll.ArtistName);
 			PublishTime = TimeUtility.TimestampToDateTime(masterMusicAll.music.publishedAt);
-			IsPublished = TimeUtility.IsPassedCurrentTime(masterMusicAll.music.publishedAt);
 			MasterMusicCollaboration = global::CP.SingletonMonoBehaviour<global::Sekai.MasterDataManager>.Instance.GetMasterMusicCollaboration(MusicData.musicCollaborationId);
 			CheckReleasedMusic();
 			InitializePlayLevelTable();
