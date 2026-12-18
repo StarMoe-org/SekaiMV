@@ -85,8 +85,9 @@ namespace Sekai.MVPlayer
 			bool isVirtualSinger = character != null && character.SupportUnitType == SupportUnitType.full;
 			var seenBundles = new HashSet<string>(StringComparer.Ordinal);
 
+			long currentAt = TimeUtility.GetCurrentTimestamp();
 			IEnumerable<MasterCostume3D> hairs = map.Values
-				.Where(c => c != null && c.characterId == characterId && c.CostumePartType == CostumePartType.hair)
+				.Where(c => c != null && c.characterId == characterId && c.CostumePartType == CostumePartType.hair && MVSelectionSettings.IsCostumePublished(c, currentAt))
 				.OrderBy(c => c.costume3dType == "default" ? 0 : 1)
 				.ThenBy(c => c.seq)
 				.ThenBy(c => c.id);
@@ -163,8 +164,9 @@ namespace Sekai.MVPlayer
 			AssetBundleManager abm = CP.SingletonMonoBehaviour<AssetBundleManager>.Instance;
 			var seenBundles = new HashSet<string>(StringComparer.Ordinal);
 
+			long currentAt = TimeUtility.GetCurrentTimestamp();
 			IEnumerable<MasterCostume3D> heads = map.Values
-				.Where(c => c != null && c.characterId == donorCharacterId && c.CostumePartType == CostumePartType.head)
+				.Where(c => c != null && c.characterId == donorCharacterId && c.CostumePartType == CostumePartType.head && MVSelectionSettings.IsCostumePublished(c, currentAt))
 				.OrderBy(c => c.seq)
 				.ThenBy(c => c.colorId)
 				.ThenBy(c => c.id);

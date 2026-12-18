@@ -178,7 +178,7 @@ namespace Sekai.UI
 		{
 			global::System.Collections.Generic.Dictionary<int, global::Sekai.MasterCostume3D> masterCostume3DMap = global::CP.SingletonMonoBehaviour<global::Sekai.MasterDataManager>.Instance.GetMasterCostume3DMap();
 			long currentAt = global::Sekai.TimeUtility.GetCurrentTimestamp();
-			return from x in global::System.Linq.Enumerable.Where(masterCostume3DMap.Values, (global::Sekai.MasterCostume3D x) => global::Sekai.TimeUtility.IsPassedTime(currentAt, x.publishedAt) && x.characterId == characterId && global::CP.SingletonMonoBehaviour<global::Sekai.MasterDataManager>.Instance.GetMasterCostume3DModel(x.id, availableUnit) != null)
+			return from x in global::System.Linq.Enumerable.Where(masterCostume3DMap.Values, (global::Sekai.MasterCostume3D x) => global::Sekai.MVPlayer.MVSelectionSettings.IsCostumePublished(x, currentAt) && x.characterId == characterId && global::CP.SingletonMonoBehaviour<global::Sekai.MasterDataManager>.Instance.GetMasterCostume3DModel(x.id, availableUnit) != null)
 				orderby x.costume3dGroupId, x.seq
 				select x;
 		}
