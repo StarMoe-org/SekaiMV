@@ -427,7 +427,7 @@ namespace ReSekai
 					GUIUtility.keyboardControl = 0;
 				}
 				bool on = Page == i;
-				if (on) G.Round(t, tabHeight / 2f, G.SlateDeep);
+				if (on) G.Round(t, tabHeight / 2f, G.TabOnColor);
 				else if (hover) G.Round(t, tabHeight / 2f, G.Colors.Hover);
 				G.Text(t, pages[i], 14, on ? Color.white : G.TextColor, on, TextAnchor.MiddleCenter, false, tabFont);
 			}
@@ -883,6 +883,14 @@ namespace ReSekai
 			int picked = G.Segmented(s.Take(G.LargeControlHeight + 4f), G.SizeNames, G.SizeIndex, 14);
 			if (picked >= 0 && picked != G.SizeIndex) G.SizeIndex = picked;
 			s.Note("按钮和文字的大小，所有页面和播放界面立即生效。");
+			s.End();
+
+			s.Begin("theme", "界面颜色");
+			int theme = G.Segmented(s.Take(G.LargeControlHeight + 4f), G.ThemeNames, G.ThemeIndex, 14);
+			if (theme >= 0 && theme != G.ThemeIndex) G.ThemeIndex = theme;
+			string themeNote = G.ThemeIndex == G.ThemeSystem ? "随系统的深色模式切换，立即生效。" : "立即生效。";
+			if (!Application.isMobilePlatform && !ReSekaiWeb.Active) themeNote += "本机所有 ReSekai 程序共用这个设置。";
+			s.Note(themeNote);
 			s.End();
 		}
 

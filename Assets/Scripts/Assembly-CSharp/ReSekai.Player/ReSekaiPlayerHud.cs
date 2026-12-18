@@ -1110,9 +1110,9 @@ namespace ReSekai
 				if (has) width += topWidths[i] + 4f;
 			}
 			Rect group = Claim(new Rect(shot.x - 12f - width, y, width, 48f));
-			// A white pill with its low shadow and a lavender edge (a bright frame must not swallow it); the open tab is slate.
+			// A pill of the page panel (white, or 深紫灰) with its low shadow and an edge (a bright frame must not swallow it); the open tab is slate.
 			G.Drop(group, 24f, 3f, new Color(0f, 0f, 0f, 0.18f));
-			G.Round(group, 24f, Color.white);
+			G.Round(group, 24f, G.Page.Panel);
 			G.RoundOutline(group, 24f, 1.5f, G.Colors.Edge);
 			float x = group.x + 4f;
 			for (int i = 0; i < TopLabels.Length; i++)
@@ -1529,7 +1529,7 @@ namespace ReSekai
 			Rect menu = Claim(VolumeMenuRect);
 			if (Event.current.type != EventType.Repaint) return;
 			G.Drop(menu, 16f, 3f, new Color(0f, 0f, 0f, 0.2f));
-			G.Round(menu, 16f, Color.white);
+			G.Round(menu, 16f, G.Page.Panel);
 			float volume = ReSekaiAudio.Volume;
 			G.Text(new Rect(menu.x + 22f, menu.y + 12f, 120f, 24f), "音量", 13, G.TextDim);
 			G.Text(new Rect(menu.xMax - 22f - 80f, menu.y + 12f, 80f, 24f), $"{volume * 100f:F0}%", 13, G.TextColor, false, TextAnchor.MiddleRight);
@@ -1577,7 +1577,7 @@ namespace ReSekai
 		{
 			Rect menu = Claim(SpeedMenuRect);
 			G.Drop(menu, 16f, 3f, new Color(0f, 0f, 0f, 0.2f));
-			G.Round(menu, 16f, Color.white);
+			G.Round(menu, 16f, G.Page.Panel);
 			for (int k = 0; k < Speeds.Length; k++)
 			{
 				float speed = Speeds[Speeds.Length - 1 - k];
@@ -1775,9 +1775,9 @@ namespace ReSekai
 				Vector2 at = GUIUtility.GUIToScreenPoint(new Vector2(box.x + box.width * 0.3f, box.y + 84f));
 				G.NavStart(new Vector2(at.x / Screen.width, at.y / Screen.height));
 			}
-			// A white panel (solid: the stage or the bottom panel must not show through), its title on a slate band.
+			// A page panel (solid: the stage or the bottom panel must not show through), its title on a slate band.
 			G.Drop(box, 20f, 4f, new Color(0f, 0f, 0f, 0.2f));
-			G.Round(box, 20f, Color.white);
+			G.Round(box, 20f, G.Page.Panel);
 			G.HeaderBand(new Rect(box.x, box.y, box.width, 52f), 20f);
 			using (G.Slate())
 			{

@@ -831,10 +831,10 @@ namespace Sekai.MVPlayer
 			string number = "No. " + music.id;
 			string credits = Credits(music.music);
 			float tagWidth = G.TagWidth(number, 12);
-			// The jacket in a white frame, flat (no shadow).
+			// The jacket in a white frame (深色: a faint light one), flat (no shadow).
 			Rect jacketRect = new Rect(hero.x + pad, hero.y + (heroHeight - jacketSize) / 2f, jacketSize, jacketSize);
 			float frame = compact ? 2f : 3f, jacketRadius = compact ? 10f : 14f;
-			G.Round(new Rect(jacketRect.x - frame, jacketRect.y - frame, jacketSize + frame * 2f, jacketSize + frame * 2f), jacketRadius + frame, Color.white);
+			G.Round(new Rect(jacketRect.x - frame, jacketRect.y - frame, jacketSize + frame * 2f, jacketSize + frame * 2f), jacketRadius + frame, G.FrameColor);
 			DrawJacket(jacketRect, music, true, jacketRadius);
 			using (G.Slate())
 			{
@@ -868,8 +868,8 @@ namespace Sekai.MVPlayer
 			float inner = rect.width - pad * 2f;
 			PlayBar bar = MeasurePlayBar(inner, compact);
 			Rect barRect = new Rect(rect.x + pad, rect.yMax - bar.Height, inner, bar.Height);
-			// The bar is a shade off the panel's white, under a hairline that runs the panel's width.
-			G.RoundCorners(new Rect(rect.x, barRect.y, rect.width, bar.Height), new Vector4(0f, 0f, 20f, 20f), G.Hex(0xFAFAFE));
+			// The bar is a shade off the panel (G.FootColor), under a hairline that runs the panel's width.
+			G.RoundCorners(new Rect(rect.x, barRect.y, rect.width, bar.Height), new Vector4(0f, 0f, 20f, 20f), G.FootColor);
 			G.Fill(new Rect(rect.x, barRect.y, rect.width, 1.5f), G.Hairline);
 			float barPad = compact ? 10f : 14f;
 			Rect actions = new Rect(barRect.x, barRect.y + barPad, barRect.width, bar.Height - barPad * 2f);
@@ -1212,7 +1212,7 @@ namespace Sekai.MVPlayer
 				if (hairSwapRaw != null && hairSwapRaw.IsActive && !originalMember) G.RoundOutline(row, 14f, 1f, G.Accent(0.45f));
 				// The position: a slate disc with its number.
 				Rect tile = new Rect(row.x + 12f, row.center.y - 14f, 28f, 28f);
-				G.Round(tile, 14f, G.SlateDeep);
+				G.Round(tile, 14f, G.TabOnColor);
 				G.Text(tile, (i + 1).ToString(), 12, Color.white, true, TextAnchor.MiddleCenter);
 
 				var buttons = new G.Row(row.x, row.xMax - 10f, row.y, row.height, 6f);
@@ -1460,7 +1460,7 @@ namespace Sekai.MVPlayer
 			MVOnlyDeckCharacterLocalData[] slots = MVDeck.Slots;
 			MasterGameCharacter now = !wardrobeOpen && pickSlot < slots.Length && slots[pickSlot].characterId != 0 ? Master.GetMasterGameCharacter(slots[pickSlot].characterId) : null;
 			Rect tile = new Rect(box.x + 24f, box.y + 26f, 36f, 36f);
-			G.Round(tile, 18f, G.SlateDeep);
+			G.Round(tile, 18f, G.TabOnColor);
 			if (wardrobeOpen)
 			{
 				G.Text(tile, "衣", 15, Color.white, true, TextAnchor.MiddleCenter);
