@@ -475,6 +475,7 @@ namespace ReSekai
 			// A run-up lets the song and the clock find each other before the first recorded sample.
 			double startSec = startMs / 1000.0;
 			double endSec = endMs / 1000.0;
+			(player as IReSekaiVoiceSource)?.BeginVoices(audioCapture, startSec);
 			long runUpMs = (long)Math.Round(PrerollStart(startMs, AudioPrerollSec) * 1000.0);
 			if (!player.SeekInternal(runUpMs, true)) throw new InvalidOperationException("无法跳到起点");
 			yield return null;
@@ -497,6 +498,7 @@ namespace ReSekai
 				StatusText = $"第 1 步 录音（实时播放） {ReSekaiClock.FormatClock((long)((now - startSec) * 1000.0))} / {ReSekaiClock.FormatClock(endMs - startMs)}";
 			}
 			audioCapture.EndFile(endSec - startSec);
+			(player as IReSekaiVoiceSource)?.EndVoices();
 			Debug.Log($"[ReSekaiOfflineRecorder] audio done, peak {audioCapture.Peak:F2}, {audioCapture.CorrectedFrames} samples corrected");
 			audioCapture.Dispose();
 			audioCapture = null;
@@ -778,6 +780,7 @@ namespace ReSekai
 			{
 				audioCapture.Dispose();
 				audioCapture = null;
+				(player as IReSekaiVoiceSource)?.EndVoices();
 			}
 			if (sink != null)
 			{

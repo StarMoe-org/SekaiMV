@@ -397,6 +397,7 @@ namespace Sekai
 					if (list.Count == 26)
 					{
 						CreateMembersMaxCharacter(array, liveBootData.LiveModelData.Members, list);
+						global::Sekai.MVPlayer.MVStage.Arrange(music.id, array, list); // SekaiMV: the other twenty from their slots
 						liveBootData.LiveModelData.Members = array;
 					}
 					else

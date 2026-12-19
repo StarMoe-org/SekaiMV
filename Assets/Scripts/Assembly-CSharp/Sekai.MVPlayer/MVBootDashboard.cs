@@ -167,9 +167,10 @@ namespace Sekai.MVPlayer
 		private void Update()
 		{
 			TickSpin();
-			bool online = launcher.Net == ReSekaiLauncher.NetState.Online;
+			bool online = Online;
 			if (ready && !launcher.Busy) jackets.Tick(online);
 			preview.Tick(PreviewVocal(), online);
+			if (ready && !launcher.Busy && !MVCdn.Closed) TickStage(online);
 			// A gamepad moves the focus ring through the list and the panels (south presses); east goes back like Escape.
 			bool pad = ReSekaiGamepad.Connected;
 			if (pad)
@@ -384,27 +385,22 @@ namespace Sekai.MVPlayer
 			EnsureSlots();
 		}
 
-		private string SlotsKey => $"{musicId}:{(int)MusicType}";
+		private string SlotsKey => MVDeck.SongKey(musicId);
 
-		/// <summary>
-		/// A new MV (or member table) gets the members and costumes the player left on it before (MVPresets), else starts
-		/// from its own members; the slots stay as the player left them otherwise.
-		/// </summary>
+		/// <summary>The slots were laid before it was known who is on stage beside the line-up (MVStage).</summary>
+		private bool stageUnknown;
+
 		private void EnsureSlots()
 		{
-			int count = MVDeck.SlotCount(musicId);
-			if (PlayerPrefs.GetString(PrefSlotsMusic, string.Empty) != SlotsKey || !MVDeck.IsComplete(musicId))
-			{
-				List<MVPresets.Member> kept = MVPresets.SongMembers(SlotsKey);
-				if (kept == null || kept.Count < count || MVDeck.ApplyMembers(kept, count) != null)
-				{
-					MVDeck.SetOriginalMembers(musicId);
-				}
-				PlayerPrefs.SetString(PrefSlotsMusic, SlotsKey);
-				PlayerPrefs.Save();
-			}
-			MVPresets.SetCurrent(SlotsKey, count);
-			MVDeck.FillCostumes();
+			stageUnknown = !MVStage.Knows(musicId);
+			MVDeck.LoadSlots(musicId);
+		}
+
+		private void TickStage(bool online)
+		{
+			if (!stageUnknown) return;
+			MVStage.Tick(musicId, online);
+			if (MVStage.Knows(musicId)) EnsureSlots();
 		}
 
 		/// <summary>Null when the MV starts, otherwise why not.</summary>
@@ -469,6 +465,8 @@ namespace Sekai.MVPlayer
 		public bool IsBusy => launcher.Busy;
 
 		public bool IsReady => ready;
+
+		public bool Online => launcher.Net == ReSekaiLauncher.NetState.Online;
 
 		public bool HasMusic(int id) => musics.Any(m => m.id == id);
 
@@ -562,11 +560,18 @@ namespace Sekai.MVPlayer
 			if (members != null)
 			{
 				int slots = MVDeck.SlotCount(id);
-				if (members.Count != slots)
+				// Five also for an MV with fewer: what callers from before its real number sent.
+				// The line-up alone will do where everybody is on stage: the others stay, and make room.
+				int lineup = MVDeck.LineupCount(id);
+				if (members.Count != slots && members.Count != lineup && (members.Count != 5 || slots > 5))
 				{
-					return $"这首 MV 有 {slots} 个位置，members 要给 {slots} 个";
+					return $"这首 MV 有 {slots} 个位置，members 要给 {slots} 个{(slots > lineup ? $"（或前 {lineup} 个）" : string.Empty)}";
 				}
-				for (int i = 0; i < members.Count; i++)
+				if (slots > lineup && members.Count == slots && members.Select(m => m.character).Distinct().Count() < slots)
+				{
+					return $"这首 MV 的 {slots} 个位置上每人只出现一次，members 里有重复的角色";
+				}
+				for (int i = 0; i < slots && i < members.Count; i++)
 				{
 					MasterGameCharacter character = Master.GetMasterGameCharacter(members[i].character);
 					if (character == null)
@@ -588,6 +593,7 @@ namespace Sekai.MVPlayer
 						MVHairSwapStore.SetSlot(i, hairSwaps[i]);
 					}
 				}
+				MVStage.Settle(id);
 				MVPresets.KeepSong();
 			}
 			if (original.HasValue)
@@ -660,6 +666,8 @@ namespace Sekai.MVPlayer
 			wardrobeOpen = true;
 		}
 
+		private bool EverybodyOnStage => MVStage.Of(musicId).Others.Length > 0;
+
 		private void ClosePicker()
 		{
 			pickSlot = -1;
@@ -687,6 +695,9 @@ namespace Sekai.MVPlayer
 				Leave(() => MVLaunch.RequestWardrobe(character.id, unit));
 				return;
 			}
+			// With everybody on stage whoever is picked stands somewhere already: the two change places.
+			int there = EverybodyOnStage ? System.Array.IndexOf(MVDeck.Characters(musicId), character.id) : -1;
+			if (there >= 0 && MVDeck.Slots[pickSlot].characterId != character.id) MVDeck.Swap(pickSlot, there);
 			if (!MVDeck.SetSlot(pickSlot, character.id, unit))
 			{
 				Notice($"出错：{CharacterName(character)}（{UnitName(unit)}）没有可用的卡", ReSekaiToastKind.Error);
@@ -1157,7 +1168,7 @@ namespace Sekai.MVPlayer
 			// What concerns all the slots, above them, so it is seen without scrolling.
 			const string lineupLabel = "阵容预设", resetLabel = "填入原版成员";
 			const float toolHeight = 40f;
-			bool anyHairSwap = MVHairSwapStore.Any;
+			bool anyHairSwap = MVHairSwapStore.Any(MVDeck.SlotCount(musicId));
 			float[] widths =
 			{
 				G.ButtonWidth(lineupLabel, ReSekaiIcon.List, 13, toolHeight, null, ReSekaiIcon.None, null, false, 14f),
@@ -1192,6 +1203,7 @@ namespace Sekai.MVPlayer
 			MVOnlyDeckCharacterLocalData[] slots = MVDeck.Slots;
 			MVOnlyDeckCostumeLocalData[] costumes = MVDeck.Costumes;
 			int count = MVDeck.SlotCount(musicId);
+			bool low = tight || count > 6;
 			// Two buttons a row, with their icons; on a narrow column the icons alone (the label becomes the tip).
 			const float buttonHeight = 40f;
 			float swapWidth = G.ButtonWidth("换角色", ReSekaiIcon.Refresh, 13, buttonHeight, null, ReSekaiIcon.None, null, false, 12f);
@@ -1207,7 +1219,7 @@ namespace Sekai.MVPlayer
 				MVOnlyDeckCharacterLocalData slot = slots[i];
 				MasterGameCharacter c = slot.characterId != 0 ? Master.GetMasterGameCharacter(slot.characterId) : null;
 				MVHairSwapSpec hairSwapRaw = MVHairSwapStore.GetSlotRaw(i);
-				Rect row = col.Take(tight ? TightRowHeight : DetailRowHeight, tight ? 4f : 6f);
+				Rect row = col.Take(low ? TightRowHeight : DetailRowHeight, low ? 4f : 6f);
 				G.Round(row, 14f, G.Raised);
 				if (hairSwapRaw != null && hairSwapRaw.IsActive && !originalMember) G.RoundOutline(row, 14f, 1f, G.Accent(0.45f));
 				// The position: a slate disc with its number.
@@ -1435,11 +1447,12 @@ namespace Sekai.MVPlayer
 		{
 			int count = MVDeck.SlotCount(musicId);
 			string error = MVDeck.ApplyMembers(lineup.members, count);
+			MVStage.Settle(musicId);
 			UseSlots();
 			MVPresets.KeepSong();
 			lineupsOpen = false;
 			if (error != null) Notice($"出错：阵容「{lineup.name}」未能全部套用：{error}", ReSekaiToastKind.Error);
-			else if (lineup.members.Count < count) Notice($"已套用「{lineup.name}」：只有 {lineup.members.Count} 人，其余位置不变", ReSekaiToastKind.Warn);
+			else if (lineup.members.Count < count) Notice($"已套用「{lineup.name}」：只有 {lineup.members.Count} 人，其余位置不变{(EverybodyOnStage ? "（和他们重复的已换人）" : string.Empty)}", ReSekaiToastKind.Warn);
 			else if (lineup.members.Count > count) Notice($"已套用「{lineup.name}」的前 {count} 人（这首 MV 只有 {count} 个位置）", ReSekaiToastKind.Warn);
 			else Notice($"已套用阵容「{lineup.name}」", ReSekaiToastKind.Success);
 		}
@@ -1457,8 +1470,9 @@ namespace Sekai.MVPlayer
 			Rect box = new Rect(area.center.x - w / 2f, area.center.y - h / 2f, w, h);
 			G.FloatingPanel(box, 22f);
 
-			MVOnlyDeckCharacterLocalData[] slots = MVDeck.Slots;
-			MasterGameCharacter now = !wardrobeOpen && pickSlot < slots.Length && slots[pickSlot].characterId != 0 ? Master.GetMasterGameCharacter(slots[pickSlot].characterId) : null;
+			int nowId = PickedNow();
+			MasterGameCharacter now = nowId != 0 ? Master.GetMasterGameCharacter(nowId) : null;
+			int number = pickSlot + 1;
 			Rect tile = new Rect(box.x + 24f, box.y + 26f, 36f, 36f);
 			G.Round(tile, 18f, G.TabOnColor);
 			if (wardrobeOpen)
@@ -1469,9 +1483,10 @@ namespace Sekai.MVPlayer
 			}
 			else
 			{
-				G.Text(tile, (pickSlot + 1).ToString(), 15, Color.white, true, TextAnchor.MiddleCenter);
-				G.Line(new Rect(tile.xMax + 14f, box.y + 18f, w - 150f, 28f), $"位置 {pickSlot + 1} · 换角色", 18, G.TextColor, true);
-				G.Line(new Rect(tile.xMax + 14f, box.y + 47f, w - 150f, 22f), now != null ? $"现在是{CharacterName(now)}，点击一个角色即可替换" : "点击一个角色放到这个位置", 12, G.TextDim);
+				G.Text(tile, number.ToString(), 15, Color.white, true, TextAnchor.MiddleCenter);
+				G.Line(new Rect(tile.xMax + 14f, box.y + 18f, w - 150f, 28f), $"位置 {number} · 换角色", 18, G.TextColor, true);
+				G.Line(new Rect(tile.xMax + 14f, box.y + 47f, w - 150f, 22f), now == null ? "点击一个角色放到这个位置"
+					: $"现在是{CharacterName(now)}，点击一个角色{(EverybodyOnStage ? "，两人互换位置" : "即可替换")}", 12, G.TextDim);
 			}
 			if (G.Button(new Rect(box.xMax - 24f - 44f, box.y + 22f, 44f, 44f), null, ReSekaiIcon.Close, G.Look.Panel, false, "关闭", null, 0, ReSekaiIcon.None, null, null, 22f))
 			{
@@ -1482,6 +1497,13 @@ namespace Sekai.MVPlayer
 			G.BeginScroll(31, view, ref pickerScroll, content);
 			LayoutPicker(inner, true);
 			G.EndScroll();
+		}
+
+		/// <summary>Who stands now where the picker puts someone; 0 for nobody.</summary>
+		private int PickedNow()
+		{
+			MVOnlyDeckCharacterLocalData[] slots = MVDeck.Slots;
+			return !wardrobeOpen && pickSlot >= 0 && pickSlot < slots.Length ? slots[pickSlot].characterId : 0;
 		}
 
 		/// <summary>Height of a character's cell in the picker.</summary>
@@ -1500,8 +1522,7 @@ namespace Sekai.MVPlayer
 			float gridWidth = width - gridX;
 			int perRow = wide ? 6 : Mathf.Max(2, (int)(gridWidth / 120f));
 			float cell = (gridWidth - 8f * (perRow - 1)) / perRow;
-			MVOnlyDeckCharacterLocalData[] slots = draw ? MVDeck.Slots : null;
-			int currentId = draw && !wardrobeOpen && pickSlot >= 0 && pickSlot < slots.Length ? slots[pickSlot].characterId : 0;
+			int currentId = draw ? PickedNow() : 0;
 			float y = 0f;
 			MasterGameCharacter applyCharacter = null;
 			UnitType applyUnit = UnitType.none;

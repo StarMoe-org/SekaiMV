@@ -495,7 +495,7 @@ namespace Sekai.MVPlayer
 		/// </summary>
 		private static void KeepDeckFor(int musicId)
 		{
-			PlayerPrefs.SetString(PrefSlotsMusic, $"{musicId}:{(int)ApplicationLocalSettings.LoadFromStorage().DefaultMusicType}");
+			PlayerPrefs.SetString(PrefSlotsMusic, MVDeck.SongKey(musicId));
 		}
 
 		// ------------------------------------------------------------------ keyboard and pad on the game's screens (A9)

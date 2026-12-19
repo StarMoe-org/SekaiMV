@@ -31,6 +31,8 @@ namespace ReSekai
 		public const bool PushesShaderTime = false;
 		/// <summary>Runs after everything else that places the MV camera in LateUpdate.</summary>
 		public const int FreeCameraOrder = 30000;
+		/// <summary>The picture is rendered with more than 8 bits, so HDR display and HDR video make sense.</summary>
+		public static readonly bool HasHdr = true;
 
 		/// <summary>
 		/// Leaving goes back to the game's own MV list (原版界面), not the start panel: the MV was started on the game's MV

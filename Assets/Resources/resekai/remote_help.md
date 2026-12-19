@@ -89,7 +89,7 @@ print(call("status"))
   - `time`、`duration`、`paused`、`speed`
   - `audio_time`：播放中歌声实际的位置（和 time 应只差几十毫秒以内）
   - `characters`（人数）
-  - `cast [{n,id,name}]`
+  - `cast [{n,id,name,shown?}]`：台上的每个人（26 人都上场的 MV 是 26 个），`shown` 为 false 是这时不在台上
   - `cut_in`：正在显示第几段插入镜头（从 1 开始），0 表示主舞台
   - `camera {position,forward,fov,follow,mode,keyframes,use_keyframes,track,track_view?,track_distance?}`
   - `practice {mirror,loop {enabled,active,gap,start,end},counting_down,bookmarks [{index,time,label}],member,solo,stickers,has_stickers,effects,hidden_renderers,blur,blur_removed,blur_now,map}`
@@ -98,7 +98,7 @@ print(call("status"))
 
 ### list_mvs `{query?, limit?=30, details?=false}`
 返回 `{total, shown, mvs:[{id, title, vocals?, slots?, special_cuts?}]}`，新歌在前。query 可以是歌名、读音或编号的一部分。
-details 时：`vocals [{id, name}]` 是演唱版本（セカイ版、原曲版、Another Vocal、cover 等，name 含歌手），`slots` 是位置数，`special_cuts` 是这首歌有特殊镜头的角色编号（没有就不返回）。
+details 时：`vocals [{id, name}]` 是演唱版本（セカイ版、原曲版、Another Vocal、cover 等，name 含歌手），`slots` 是位置数（台上有几人就是几：1–6，585 和 730 是 26），`special_cuts` 是这首歌有特殊镜头的角色编号（没有就不返回）。
 
 ### play_mv `{id, vocal?, version?, original_members?, special_cuts?, members?}` / exit_mv `{}`
 从列表页播放或退出 MV，调用后立刻返回，用 status 查看进度。
@@ -106,7 +106,7 @@ details 时：`vocals [{id, name}]` 是演唱版本（セカイ版、原曲版�
 - `version`：`sekai` 或 `original`，只对有两套成员的 MV 有效（游戏的「楽曲の初期設定」）。换版本会把位置重置成那一版的原版成员。
 - `original_members`：true 时用 MV 自带的角色和服装，不用位置上的。给了 `members` 又没给它时，用 members 里的角色。
 - `special_cuts`：有特殊镜头的歌是否播放特殊镜头，不给就沿用列表页上的开关（默认开）。成员里要有对应的角色才会出现；自由镜头下不切换。
-- `members`：按位置顺序给每个位置的角色，个数要等于位置数，例如 `[{"character":1},{"character":21,"unit":"light_sound"},{"character":22}]`。character 是角色编号（1 一歌 … 21 初音未来 … 26 KAITO）；初音未来可以给 unit（piapro、light_sound、idol、street、theme_park、school_refusal），其余角色不用给（和游戏的 MV 编队一样，只有初音未来跟着卡的团体换模型）。服装用这个角色当前的服装，换服装只能在界面里做。
+- `members`：按位置顺序给每个位置的角色，个数要等于位置数（位置数是 26 时给 26 个不重复的角色，或只给前 6 个，其余的人自动让位），例如 `[{"character":1},{"character":21,"unit":"light_sound"},{"character":22}]`。character 是角色编号（1 一歌 … 21 初音未来 … 26 KAITO）；初音未来可以给 unit（piapro、light_sound、idol、street、theme_park、school_refusal），其余角色不用给（和游戏的 MV 编队一样，只有初音未来跟着卡的团体换模型）。服装用这个角色当前的服装，换服装只能在界面里做。
 - 借用其他角色的发型（可选，写在 members 的每一项里；不给就是自己的发型），例如 `{"character":1,"hair_character":5}`：
   - `hair_character`：来源角色编号。
   - `hair_costume_id`：发型的 costume3d 编号，不给就用默认发型。来源是虚拟歌手时可以再给 `hair_unit`（团体）。
