@@ -6587,8 +6587,7 @@ namespace Sekai
 				long currentTime = TimeUtility.GetCurrentTimestamp();
 				return global::System.Linq.Enumerable.Where(value, (global::Sekai.ApiData.MasterMusicCategory x) =>
 				{
-					long publishedAt = x.publishedAt;
-					return publishedAt == 0L || publishedAt <= currentTime;
+					return global::Sekai.MVPlayer.MVSelectionSettings.IsPublished(x.publishedAt, currentTime);
 				}).ToArray();
 			}
 			return global::System.Array.Empty<global::Sekai.ApiData.MasterMusicCategory>();

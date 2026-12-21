@@ -51,7 +51,8 @@ namespace Sekai.MVPlayer
 			vocal = null;
 			string error = dashboard.RemotePlay(id, wanted, null, null, null);
 			if (error != null && wanted.HasValue && dashboard.HasMusic(id)) error = dashboard.RemotePlay(id, null, null, null, null);
-			if (error != null) dashboard.ShowNotice(dashboard.HasMusic(id) ? $"没能打开编号 {id} 的歌：{error}" : $"编号 {id} 的歌没有 3D MV（或这份数据里还没有它）");
+			if (error != null && dashboard.IsHiddenSpoiler(id)) dashboard.ShowNotice(error);
+			else if (error != null) dashboard.ShowNotice(dashboard.HasMusic(id) ? $"没能打开编号 {id} 的歌：{error}" : $"编号 {id} 的歌没有 3D MV（或这份数据里还没有它）");
 		}
 
 		private static int? IntAfter(string[] args, string name)

@@ -174,11 +174,11 @@ namespace Sekai.UI
 			}
 		}
 
-		public global::System.Collections.Generic.IEnumerable<global::Sekai.MasterCostume3D> GetFilteredMasterCostume3D(int characterId, global::Sekai.UnitType availableUnit)
+		public global::System.Collections.Generic.IEnumerable<global::Sekai.MasterCostume3D> GetFilteredMasterCostume3D(int characterId, global::Sekai.UnitType availableUnit, global::System.Collections.Generic.HashSet<int> worn)
 		{
 			global::System.Collections.Generic.Dictionary<int, global::Sekai.MasterCostume3D> masterCostume3DMap = global::CP.SingletonMonoBehaviour<global::Sekai.MasterDataManager>.Instance.GetMasterCostume3DMap();
 			long currentAt = global::Sekai.TimeUtility.GetCurrentTimestamp();
-			return from x in global::System.Linq.Enumerable.Where(masterCostume3DMap.Values, (global::Sekai.MasterCostume3D x) => global::Sekai.TimeUtility.IsPassedTime(currentAt, x.publishedAt) && x.characterId == characterId && global::CP.SingletonMonoBehaviour<global::Sekai.MasterDataManager>.Instance.GetMasterCostume3DModel(x.id, availableUnit) != null)
+			return from x in global::System.Linq.Enumerable.Where(masterCostume3DMap.Values, (global::Sekai.MasterCostume3D x) => (worn.Contains(x.id) || global::Sekai.MVPlayer.MVSelectionSettings.IsCostumePublished(x, currentAt)) && x.characterId == characterId && global::CP.SingletonMonoBehaviour<global::Sekai.MasterDataManager>.Instance.GetMasterCostume3DModel(x.id, availableUnit) != null)
 				orderby x.costume3dGroupId, x.seq
 				select x;
 		}

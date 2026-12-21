@@ -47,7 +47,7 @@ namespace Sekai
 
 		public long PublishedAt => MasterMusicAll?.Music.PublishedAt ?? 0L;
 
-		public bool IsPublished => TimeUtility.IsPassedCurrentTime(PublishedAt);
+		public bool IsPublished => global::Sekai.MVPlayer.MVSelectionSettings.IsPublished(PublishedAt);
 
 		private global::System.Collections.Generic.Dictionary<global::Sekai.MusicDifficulty, global::Sekai.MusicClearStatus> ClearStatusTable { get; set; }
 

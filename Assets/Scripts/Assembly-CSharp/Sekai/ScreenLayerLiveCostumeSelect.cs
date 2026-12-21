@@ -232,6 +232,17 @@ namespace Sekai
 			StartCoroutine(CreateCostumeAllMap(selectUnitType, ScreenBootDone));
 		}
 
+		/// <summary>
+		/// What the slot wears now. It stays in the lists when 显示未上线内容 was turned off after it was put on: this screen
+		/// takes the first costume of a list for one it cannot find there, and the decide button would save that.
+		/// </summary>
+		private global::System.Collections.Generic.HashSet<int> WornCostumeIds()
+		{
+			UserCharacterCostume3D worn = LoadWornCostume();
+			return worn == null ? new global::System.Collections.Generic.HashSet<int>()
+				: new global::System.Collections.Generic.HashSet<int> { worn.headCostume3dId, worn.hairCostume3dId, worn.bodyCostume3dId };
+		}
+
 		private global::System.Collections.IEnumerator CreateCostumeAllMap(UnitType availableUnit, global::System.Action onFinished)
 		{
 			bodyAllMap = new global::System.Collections.Generic.Dictionary<int, global::Sekai.CostumeSelectCell.ViewData>();
@@ -240,7 +251,7 @@ namespace Sekai
 			LoadSlotHairSwapState();
 			int index = 0;
 			MasterGameCharacter masterGameCharacter = masterCharacter;
-			foreach (MasterCostume3D item in viewUseCase.GetFilteredMasterCostume3D(masterGameCharacter.id, availableUnit))
+			foreach (MasterCostume3D item in viewUseCase.GetFilteredMasterCostume3D(masterGameCharacter.id, availableUnit, WornCostumeIds()))
 			{
 				CostumePartType costumePartType = item.CostumePartType;
 				if (costumePartType != CostumePartType.head)
@@ -315,7 +326,7 @@ namespace Sekai
 				return;
 			}
 			int donorCharId = workingHairSwap.donorCharacterId;
-			global::System.Collections.Generic.List<global::Sekai.MVPlayer.MVDonorHairOption> opts = global::Sekai.MVPlayer.MVHairCatalog.ListHairOptions(donorCharId);
+			global::System.Collections.Generic.List<global::Sekai.MVPlayer.MVDonorHairOption> opts = global::Sekai.MVPlayer.MVHairCatalog.ListHairOptions(donorCharId, workingHairSwap.donorHairCostume3dId);
 			if (opts == null || opts.Count == 0)
 			{
 				return;
@@ -379,7 +390,8 @@ namespace Sekai
 			global::System.Collections.Generic.List<global::Sekai.MVPlayer.MVDonorHeadOption> heads = global::Sekai.MVPlayer.MVHairCatalog.ListDedicatedHeadOptions(
 				workingHairSwap.donorCharacterId,
 				workingHairSwap.donorHairCostume3dId,
-				workingHairSwap.DonorUnitType);
+				workingHairSwap.DonorUnitType,
+				committedHairSwap != null ? committedHairSwap.donorHeadCostume3dId : 0);
 			if (heads == null || heads.Count == 0)
 			{
 				return;
@@ -570,7 +582,8 @@ namespace Sekai
 			global::System.Collections.Generic.List<global::Sekai.MVPlayer.MVDonorHeadOption> heads = global::Sekai.MVPlayer.MVHairCatalog.ListDedicatedHeadOptions(
 				workingHairSwap.donorCharacterId,
 				workingHairSwap.donorHairCostume3dId,
-				workingHairSwap.DonorUnitType);
+				workingHairSwap.DonorUnitType,
+				chosenColor.Id);
 			global::Sekai.MVPlayer.MVDonorHeadOption match = heads.FirstOrDefault((global::Sekai.MVPlayer.MVDonorHeadOption h) => h.Costume3dId == chosenColor.Id);
 			if (match != null)
 			{
@@ -984,25 +997,20 @@ namespace Sekai
 			RefreshList();
 		}
 
-		private void InitializeModelCostume()
+		/// <summary>The costume saved for the slot, or the character's own when the slot has none.</summary>
+		private UserCharacterCostume3D LoadWornCostume()
 		{
 			if (_bootData.IsMVOnlyDeckEdit)
 			{
-				this.userCharacterCostume3D = GetMVOnlyCharacterCostume3D();
-				UserCharacterCostume3D userCharacterCostume3D = this.userCharacterCostume3D;
-				if (userCharacterCostume3D == null || userCharacterCostume3D.bodyCostume3dId == 0 || userCharacterCostume3D.hairCostume3dId == 0)
-				{
-					UserDataManager instance = global::CP.SingletonMonoBehaviour<global::Sekai.UserDataManager>.Instance;
-					MasterGameCharacter masterGameCharacter = masterCharacter;
-					this.userCharacterCostume3D = instance.GetCharacterCostume3D(masterGameCharacter.id, selectUnitType);
-				}
+				UserCharacterCostume3D slot = GetMVOnlyCharacterCostume3D();
+				if (slot != null && slot.bodyCostume3dId != 0 && slot.hairCostume3dId != 0) return slot;
 			}
-			else
-			{
-				UserDataManager instance2 = global::CP.SingletonMonoBehaviour<global::Sekai.UserDataManager>.Instance;
-				MasterGameCharacter masterGameCharacter2 = masterCharacter;
-				this.userCharacterCostume3D = instance2.GetCharacterCostume3D(masterGameCharacter2.id, selectUnitType);
-			}
+			return global::CP.SingletonMonoBehaviour<global::Sekai.UserDataManager>.Instance.GetCharacterCostume3D(masterCharacter.id, selectUnitType);
+		}
+
+		private void InitializeModelCostume()
+		{
+			this.userCharacterCostume3D = LoadWornCostume();
 			UserCharacterCostume3D userCharacterCostume3D2 = this.userCharacterCostume3D;
 			if (userCharacterCostume3D2 != null)
 			{

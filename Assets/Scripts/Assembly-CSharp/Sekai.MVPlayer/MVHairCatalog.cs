@@ -71,8 +71,9 @@ namespace Sekai.MVPlayer
 
 		/// <summary>
 		/// A character's hairstyles, the default ones first. A virtual singer's differ by unit: each unit's is listed.
+		/// <paramref name="wornId"/>, the one already in use, is listed even before its release.
 		/// </summary>
-		public static List<MVDonorHairOption> ListHairOptions(int characterId)
+		public static List<MVDonorHairOption> ListHairOptions(int characterId, int wornId = 0)
 		{
 			var result = new List<MVDonorHairOption>();
 			MasterDataManager master = CP.SingletonMonoBehaviour<MasterDataManager>.Instance;
@@ -85,8 +86,10 @@ namespace Sekai.MVPlayer
 			bool isVirtualSinger = character != null && character.SupportUnitType == SupportUnitType.full;
 			var seenBundles = new HashSet<string>(StringComparer.Ordinal);
 
+			long currentAt = TimeUtility.GetCurrentTimestamp();
 			IEnumerable<MasterCostume3D> hairs = map.Values
-				.Where(c => c != null && c.characterId == characterId && c.CostumePartType == CostumePartType.hair)
+				.Where(c => c != null && c.characterId == characterId && c.CostumePartType == CostumePartType.hair
+					&& (c.id == wornId || MVSelectionSettings.IsCostumePublished(c, currentAt)))
 				.OrderBy(c => c.costume3dType == "default" ? 0 : 1)
 				.ThenBy(c => c.seq)
 				.ThenBy(c => c.id);
@@ -130,8 +133,9 @@ namespace Sekai.MVPlayer
 
 		/// <summary>
 		/// The headgear made for a hairstyle: the game's head_and_hair costumes that name this hair or are of its set.
+		/// <paramref name="wornId"/>, the one already in use, is listed even before its release.
 		/// </summary>
-		public static List<MVDonorHeadOption> ListDedicatedHeadOptions(int donorCharacterId, int donorHairCostume3dId, UnitType donorUnit)
+		public static List<MVDonorHeadOption> ListDedicatedHeadOptions(int donorCharacterId, int donorHairCostume3dId, UnitType donorUnit, int wornId = 0)
 		{
 			var result = new List<MVDonorHeadOption>();
 			MasterDataManager master = CP.SingletonMonoBehaviour<MasterDataManager>.Instance;
@@ -163,8 +167,10 @@ namespace Sekai.MVPlayer
 			AssetBundleManager abm = CP.SingletonMonoBehaviour<AssetBundleManager>.Instance;
 			var seenBundles = new HashSet<string>(StringComparer.Ordinal);
 
+			long currentAt = TimeUtility.GetCurrentTimestamp();
 			IEnumerable<MasterCostume3D> heads = map.Values
-				.Where(c => c != null && c.characterId == donorCharacterId && c.CostumePartType == CostumePartType.head)
+				.Where(c => c != null && c.characterId == donorCharacterId && c.CostumePartType == CostumePartType.head
+					&& (c.id == wornId || MVSelectionSettings.IsCostumePublished(c, currentAt)))
 				.OrderBy(c => c.seq)
 				.ThenBy(c => c.colorId)
 				.ThenBy(c => c.id);

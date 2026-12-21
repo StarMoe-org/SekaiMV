@@ -1299,8 +1299,7 @@ namespace Sekai
 					}
 					global::Sekai.ApiData.MasterMusicCategory current = enumerator.Current;
 					global::System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(MusicUtility).TypeHandle);
-					long publishedAt = current.publishedAt;
-					if ((publishedAt == 0L || publishedAt <= currentTimestamp) && current.musicAssetVariantId != 0 && global::System.Enum.TryParse<MusicCategory>(current.musicCategoryName, out var result) && result == category)
+					if (global::Sekai.MVPlayer.MVSelectionSettings.IsPublished(current.publishedAt, currentTimestamp) && current.musicAssetVariantId != 0 && global::System.Enum.TryParse<MusicCategory>(current.musicCategoryName, out var result) && result == category)
 					{
 						MasterDataManager instance = global::CP.SingletonMonoBehaviour<global::Sekai.MasterDataManager>.Instance;
 						int musicAssetVariantId = current.musicAssetVariantId;
@@ -1332,8 +1331,7 @@ namespace Sekai
 
 		private static bool IsPublishedMusicCategory(global::Sekai.ApiData.MasterMusicCategory category, long currentTimestamp)
 		{
-			long publishedAt = category.publishedAt;
-			return (publishedAt == 0L) | (publishedAt <= currentTimestamp);
+			return global::Sekai.MVPlayer.MVSelectionSettings.IsPublished(category.publishedAt, currentTimestamp);
 		}
 
 		public static bool HasCommonMusicCategory(int musicId, MusicCategory category)
@@ -1357,8 +1355,7 @@ namespace Sekai
 					}
 					global::Sekai.ApiData.MasterMusicCategory current = enumerator.Current;
 					global::System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(MusicUtility).TypeHandle);
-					long publishedAt = current.publishedAt;
-					if ((publishedAt == 0L || publishedAt <= currentTimestamp) && current.musicAssetVariantId == 0 && global::System.Enum.TryParse<MusicCategory>(current.musicCategoryName, out var result) && result == category)
+					if (global::Sekai.MVPlayer.MVSelectionSettings.IsPublished(current.publishedAt, currentTimestamp) && current.musicAssetVariantId == 0 && global::System.Enum.TryParse<MusicCategory>(current.musicCategoryName, out var result) && result == category)
 					{
 						goto IL_0189;
 					}
@@ -1419,8 +1416,7 @@ namespace Sekai
 					}
 					global::Sekai.ApiData.MasterMusicCategory current = enumerator.Current;
 					global::System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(MusicUtility).TypeHandle);
-					long publishedAt = current.publishedAt;
-					if ((publishedAt == 0L || publishedAt <= currentTimestamp) && current.musicAssetVariantId != 0 && global::System.Enum.TryParse<MusicCategory>(current.musicCategoryName, out var result) && result == MusicCategory.mv_2d)
+					if (global::Sekai.MVPlayer.MVSelectionSettings.IsPublished(current.publishedAt, currentTimestamp) && current.musicAssetVariantId != 0 && global::System.Enum.TryParse<MusicCategory>(current.musicCategoryName, out var result) && result == MusicCategory.mv_2d)
 					{
 						goto IL_0187;
 					}
@@ -2618,7 +2614,7 @@ namespace Sekai
 
 		public static bool IsValidRandomPickMusic([global::JetBrains.Annotations.NotNullAttribute] MasterMusicAll musicAll, long currentTime)
 		{
-			if (TimeUtility.IsPassedTime(currentTime, musicAll.music.publishedAt))
+			if (global::Sekai.MVPlayer.MVSelectionSettings.IsPublished(musicAll.music.publishedAt, currentTime))
 			{
 				if (musicAll.isLimitedTimeMusic)
 				{
