@@ -572,7 +572,7 @@ namespace Sekai
 		{
 			cellPhone.PlayTapEffect();
 			MVOnlyDeckCacheData mVOnlyDeckCacheData = MVOnlyDeckCacheData.LoadFromStorage();
-			mVOnlyDeckCacheData.MVOnlyDeckCharacterDatas = _mvOnlyDeckListEditController.CurrentDeckData.ConvertMVOnlyDeckCharacterLocalData();
+			mVOnlyDeckCacheData.MVOnlyDeckCharacterDatas = global::Sekai.MVPlayer.MVDeck.WithOthers(_mvOnlyDeckListEditController.CurrentDeckData.ConvertMVOnlyDeckCharacterLocalData(), mVOnlyDeckCacheData.MVOnlyDeckCharacterDatas); // SekaiMV: the slots after the six stay
 			MVOnlyDeckCacheData.SaveToStorage(mVOnlyDeckCacheData);
 			ScreenManager.Instance.DisableTapScreen(this);
 			await cellPhone.PlayTransitionEffect(this.GetCancellationTokenOnDestroy());
@@ -623,7 +623,7 @@ namespace Sekai
 			if (!DeckListData.DisabledSaveDeck() && _mvOnlyDeckListEditController.CurrentDeckData.EnabledSaveDeck())
 			{
 				StartChangeUIScreen().Forget();
-				mVOnlyDeckCacheData.MVOnlyDeckCharacterDatas = _mvOnlyDeckListEditController.CurrentDeckData.ConvertMVOnlyDeckCharacterLocalData();
+				mVOnlyDeckCacheData.MVOnlyDeckCharacterDatas = global::Sekai.MVPlayer.MVDeck.WithOthers(_mvOnlyDeckListEditController.CurrentDeckData.ConvertMVOnlyDeckCharacterLocalData(), mVOnlyDeckCacheData.MVOnlyDeckCharacterDatas); // SekaiMV: the slots after the six stay
 				MVOnlyDeckCacheData.SaveToStorage(mVOnlyDeckCacheData);
 			}
 			else

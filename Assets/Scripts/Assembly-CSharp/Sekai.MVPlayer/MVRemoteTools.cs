@@ -37,13 +37,13 @@ namespace ReSekai
 				new Tool { Name = "list_mvs", Run = (r, c) => r.ListMvs(c),
 					Schema = Schema("{\"query\":{\"type\":\"string\",\"description\":\"歌名、读音或编号的一部分\"},\"limit\":{\"type\":\"integer\",\"default\":30},"
 						+ "\"details\":{\"type\":\"boolean\",\"default\":false,\"description\":\"同时列出演唱版本（含 cover）和位置数\"}}"),
-					Description = "在列表页查找有 3D MV 的歌，返回编号和歌名；details 时附演唱版本（编号、名称、歌手）和位置数。" },
+					Description = "在列表页查找有 3D MV 的歌，返回编号和歌名；details 时附演唱版本（编号、名称、歌手）和位置数（26 人都上场的 MV 是 26）。" },
 				new Tool { Name = "play_mv", Run = (r, c) => r.PlayMv(c),
 					Schema = Schema("{\"id\":{\"type\":\"integer\",\"description\":\"歌曲编号\"},\"vocal\":{\"type\":\"integer\",\"description\":\"演唱版本编号（list_mvs details），不给用上次播放的版本，没播放过的用设置里的默认演唱版本\"},"
 						+ "\"version\":{\"type\":\"string\",\"enum\":[\"sekai\",\"original\"],\"description\":\"成员版本（有两种时）：セカイver. 或 オリジナルver.\"},"
 						+ "\"original_members\":{\"type\":\"boolean\",\"description\":\"用 MV 自带的角色和服装（不用位置上的）\"},"
 						+ "\"special_cuts\":{\"type\":\"boolean\",\"description\":\"有特殊镜头的歌是否播放特殊镜头，不给就沿用列表页上的开关\"},"
-						+ "\"members\":{\"type\":\"array\",\"items\":{\"type\":\"object\"},\"description\":\"每个位置的角色，按位置顺序 [{character: 角色编号, unit: 团体（piapro、light_sound、idol、street、theme_park、school_refusal，虚拟歌手可选）}]，个数要等于位置数。想换上其他角色的发型时再加：hair_character 来源角色编号，hair_costume_id 发型的 costume3d 编号（不给用默认发型），hair_unit 来源是虚拟歌手时的团体，hair_head_id 该发型专用头饰的 costume3d 编号，match_color 染成本人的发色（默认 true），strip_acc 去掉自带发饰（默认 true），auto_fit 贴合头型（默认 true），forehead_mode 额头上的刘海阴影：rebake 新刘海（默认）、clean 不要阴影、raw 保持原样\"}}", "id"),
+						+ "\"members\":{\"type\":\"array\",\"items\":{\"type\":\"object\"},\"description\":\"每个位置的角色，按位置顺序 [{character: 角色编号, unit: 团体（piapro、light_sound、idol、street、theme_park、school_refusal，虚拟歌手可选）}]，个数要等于位置数（26 人都上场的 MV 给 26 个不重复的角色，或只给前 6 个）。想换上其他角色的发型时再加：hair_character 来源角色编号，hair_costume_id 发型的 costume3d 编号（不给用默认发型），hair_unit 来源是虚拟歌手时的团体，hair_head_id 该发型专用头饰的 costume3d 编号，match_color 染成本人的发色（默认 true），strip_acc 去掉自带发饰（默认 true），auto_fit 贴合头型（默认 true），forehead_mode 额头上的刘海阴影：rebake 新刘海（默认）、clean 不要阴影、raw 保持原样\"}}", "id"),
 					Description = "从列表页播放 3D MV（缺资源会先下载）。立刻返回，用 status 看进度，screen 变成 mv 且 phase 为 Ready 即可操作。" },
 				new Tool { Name = "exit_mv", Run = (r, c) => r.ExitMv(c), Schema = Schema("{}"), Description = "退出 MV，回到列表页。" },
 				new Tool { Name = "timelines", Run = (r, c) => r.Timelines(c), Schema = Schema("{}"),
@@ -158,6 +158,7 @@ namespace ReSekai
 				var o = new JObject { ["id"] = m.id, ["title"] = m.music.title };
 				if (details)
 				{
+					yield return ReadStage(d, m.id);
 					o["vocals"] = new JArray((m.musicVocals ?? new MasterMusicVocal[0]).OrderBy(v => v.seq)
 						.Select(v => (object)new JObject { ["id"] = v.id, ["name"] = MVBootDashboard.DescribeVocal(v) }).ToArray());
 					o["slots"] = MVDeck.SlotCount(m.id);
@@ -168,6 +169,17 @@ namespace ReSekai
 			}
 			c.Json(new JObject { ["total"] = found.Count, ["shown"] = list.Count, ["mvs"] = list });
 			yield break;
+		}
+
+		/// <summary>Until it is known how many are on stage in an MV (a few KB, once); at most ten seconds.</summary>
+		private static IEnumerator ReadStage(MVBootDashboard d, int musicId)
+		{
+			float until = Time.realtimeSinceStartup + 10f;
+			while (d.HasMusic(musicId) && !MVStage.Knows(musicId) && Time.realtimeSinceStartup < until)
+			{
+				MVStage.Tick(musicId, d.Online);
+				yield return null;
+			}
 		}
 
 		private IEnumerator PlayMv(Call c)
@@ -203,6 +215,7 @@ namespace ReSekai
 					hairSwaps.Add(item.Type == JTokenType.Object ? ReadHair((JObject)item) : null);
 				}
 			}
+			if (members != null) yield return ReadStage(d, (int)c.Args["id"]);
 			if ((bool?)c.Args["special_cuts"] is bool cuts) MVSpecialCuts.Enabled = cuts;
 			string error = d.RemotePlay((int)c.Args["id"], (int?)c.Args["vocal"], type, (bool?)c.Args["original_members"], members, hairSwaps);
 			if (error != null) throw new InvalidOperationException(error);

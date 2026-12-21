@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using ReSekai;
 using Sekai.Core.Live;
 using UnityEngine;
@@ -14,7 +15,7 @@ namespace Sekai.MVPlayer
 	/// fixed-step video rendering), the camera (the MV's own, free, or a keyframe path), picture quality and the end.
 	/// The on-screen controls live in <see cref="ReSekaiPlayerHud"/>, video output in <see cref="ReSekaiOfflineRecorder"/>.
 	/// </summary>
-	public class MVPlayerController : MonoBehaviour, IReSekaiPlayer
+	public class MVPlayerController : MonoBehaviour, IReSekaiPlayer, IReSekaiCast
 	{
 		/// <summary>Who places the camera.</summary>
 		public enum CameraMode { Original, Free }
@@ -148,20 +149,80 @@ namespace Sekai.MVPlayer
 			}
 		}
 
-		public int CharacterCount => Characters.Length;
+		// Every person on stage with their models. mv_data lists the members first, then whom the MV adds (isInsertCharacter):
+		// in 32 songs doubles of the line-up for another set, in ペンタトニック and エメラルド the other twenty characters.
+		private Sekai.Core.CharacterModel[] castOf;
+		private Sekai.Core.CharacterModel[][] cast = new Sekai.Core.CharacterModel[0][];
+
+		private Sekai.Core.CharacterModel[][] Cast
+		{
+			get
+			{
+				Sekai.Core.CharacterModel[] list = Characters;
+				if (list == castOf) return cast;
+				// The list is there before its models are: kept once everybody has come.
+				castOf = Phase == ReSekaiPlayerPhase.Ready || Array.IndexOf(list, null) < 0 ? list : null;
+				Sekai.Core.CharacterInfo[] infos = Sekai.Live.Model.MusicVideoModel.Instance?.MainCharacterModel?.CharacterInfoList;
+				var people = new List<List<Sekai.Core.CharacterModel>>();
+				var ids = new List<int>();
+				for (int i = 0; i < list.Length; i++)
+				{
+					bool added = infos != null && i < infos.Length && infos[i].IsInsertCharacter;
+					if (list[i] == null && (added || list.Skip(i).All(x => x == null))) continue;
+					int id = infos != null && i < infos.Length ? infos[i].Id : 0;
+					int own = added ? ids.IndexOf(id) : -1;
+					if (own >= 0)
+					{
+						people[own].Add(list[i]);
+						continue;
+					}
+					people.Add(new List<Sekai.Core.CharacterModel> { list[i] });
+					ids.Add(id);
+				}
+				return cast = people.Select(p => p.ToArray()).ToArray();
+			}
+		}
+
+		public int CharacterCount => Cast.Length;
+
+		public IReadOnlyList<Sekai.Core.CharacterModel> ModelsOf(int index)
+		{
+			return index >= 0 && index < Cast.Length ? Cast[index] : Array.Empty<Sekai.Core.CharacterModel>();
+		}
 
 		public Sekai.Core.CharacterModel GetCharacterAtIndex(int index)
 		{
-			Sekai.Core.CharacterModel[] list = Characters;
-			return index >= 0 && index < list.Length ? list[index] : null;
+			return index >= 0 && index < Cast.Length ? Cast[index][0] : null;
 		}
 
-		/// <summary>A cut-in has models of its own and the stage's are off: the one of the same character, null when it is not in the shot.</summary>
+		/// <summary>Of a member and their doubles, the one on stage; with several there, the one in the picture, else the nearest to the camera.</summary>
+		private Sekai.Core.CharacterModel OnStage(Sekai.Core.CharacterModel[] models)
+		{
+			if (models.Length == 1) return models[0];
+			Sekai.Core.CharacterModel best = null;
+			float least = float.MaxValue;
+			bool seen = ReSekaiStageMap.TryReadCamera(this, out ReSekaiStageMap.View camera);
+			foreach (Sekai.Core.CharacterModel model in models)
+			{
+				if (!ReSekaiStageMap.TryPlace(model, out Vector2 at)) continue;
+				float away = seen ? (at - camera.At).sqrMagnitude : at.sqrMagnitude;
+				if (seen && !ReSekaiStageMap.InPicture(camera, at.x, at.y)) away += 1e6f;
+				if (away >= least) continue;
+				least = away;
+				best = model;
+			}
+			return best != null ? best : models[0];
+		}
+
+		/// <summary>
+		/// On stage the member's model on the set in the picture. A cut-in has models of its own and the stage's are off: the
+		/// one of the same character, null when it is not in the shot.
+		/// </summary>
 		public Sekai.Core.CharacterModel GetShownCharacterAtIndex(int index)
 		{
 			Sekai.Core.CharacterModel member = GetCharacterAtIndex(index);
-			int cutIn = CutIn;
-			if (member == null || cutIn == 0) return member;
+			if (member == null) return null;
+			if (CutIn == 0) return OnStage(Cast[index]);
 			foreach (Sekai.Live.Model.MusicVideoCharacterModel shot in Sekai.Live.Model.MusicVideoModel.Instance.CutInCharacterModels)
 			{
 				foreach (Sekai.Core.CharacterModel model in shot?.CharacterModelList ?? Array.Empty<Sekai.Core.CharacterModel>())
@@ -172,7 +233,7 @@ namespace Sekai.MVPlayer
 			return null;
 		}
 
-		/// <summary>The MV's characters are the CharacterModels of MusicVideoModel (SekaiVL wraps them in PerformerModel).</summary>
+		/// <summary>The MV's characters are the CharacterModels of MusicVideoModel (SekaiVL wraps them in PerformerModel); a double counts for itself here.</summary>
 		public int CharacterIndexOf(Component motion)
 		{
 			var character = motion.GetComponentInParent<Sekai.Core.CharacterModel>();

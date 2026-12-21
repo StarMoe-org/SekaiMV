@@ -296,7 +296,7 @@ namespace ReSekai
 				m["on_stage"] = ReSekaiStageMap.TryRead(p, i, out Vector2 at, out Vector2 facing);
 				m["x"] = Math.Round(at.x, 2);
 				m["y"] = Math.Round(at.y, 2);
-				m["in_picture"] = (bool)m["on_stage"] && seen && ReSekaiStageMap.Inside(camera, centre.x + at.x, centre.y + at.y) > 0f;
+				m["in_picture"] = (bool)m["on_stage"] && seen && ReSekaiStageMap.InPicture(camera, centre.x + at.x, centre.y + at.y);
 				m["facing"] = facing == Vector2.zero ? null : (JToken)Mathf.RoundToInt(Mathf.Atan2(facing.x, -facing.y) * Mathf.Rad2Deg);
 				members.Add(m);
 			}
@@ -343,7 +343,10 @@ namespace ReSekai
 			for (int i = 0; i < p.CharacterCount; i++)
 			{
 				Sekai.Core.CharacterModel ch = p.GetCharacterAtIndex(i);
-				if (ch != null) list.Add(new JObject { ["n"] = i + 1, ["id"] = ch.CharacterDataId, ["name"] = CharacterName(ch.CharacterDataId) });
+				if (ch == null) continue;
+				var member = new JObject { ["n"] = i + 1, ["id"] = ch.CharacterDataId, ["name"] = CharacterName(ch.CharacterDataId) };
+				if (!ReSekaiStageMap.IsShown(p.GetShownCharacterAtIndex(i))) member["shown"] = false;
+				list.Add(member);
 			}
 			return list;
 		}
@@ -816,9 +819,11 @@ namespace ReSekai
 			var people = new JArray();
 			for (int i = 0; i < p.CharacterCount; i++)
 			{
-				Sekai.Core.CharacterModel ch = p.GetCharacterAtIndex(i);
+				Sekai.Core.CharacterModel ch = p.ModelToFollow(i);
 				if (ch == null || !ch.gameObject.activeInHierarchy) continue;
-				people.Add(DescribeCharacter(i, ch, main, width, height));
+				JObject person = DescribeCharacter(i, ch, main, width, height);
+				if (!ReSekaiStageMap.IsShown(ch)) person["shown"] = false;
+				people.Add(person);
 			}
 			c.Image(jpg);
 			c.Json(new JObject
@@ -890,9 +895,11 @@ namespace ReSekai
 			var people = new JArray();
 			for (int i = 0; i < p.CharacterCount; i++)
 			{
-				Sekai.Core.CharacterModel ch = p.GetCharacterAtIndex(i);
+				Sekai.Core.CharacterModel ch = p.ModelToFollow(i);
 				if (ch == null || !ch.gameObject.activeInHierarchy) continue;
-				people.Add(DescribeCharacter(i, ch, main, width, height));
+				JObject person = DescribeCharacter(i, ch, main, width, height);
+				if (!ReSekaiStageMap.IsShown(ch)) person["shown"] = false;
+				people.Add(person);
 			}
 			return new JObject
 			{
@@ -1251,6 +1258,7 @@ namespace ReSekai
 				q.frameRate = rate;
 				changed = true;
 			}
+			if (!ReSekaiPlayerApp.HasHdr && ((a["hdr"] != null && (int)a["hdr"] > 0) || (a["hdr_display"] != null && (bool)a["hdr_display"]))) throw new ArgumentException("这个应用的画面没有 HDR");
 			if (a["hdr"] != null && forRecording) { q.hdr = Mathf.Clamp((int)a["hdr"], 0, 3); changed = true; }
 			if (a["hdr_peak"] != null) { q.hdrPeak = Mathf.Clamp((int)a["hdr_peak"], 250, 1000); changed = true; }
 			if (a["hdr_display"] != null && !forRecording) { q.hdrDisplay = (bool)a["hdr_display"]; changed = true; }

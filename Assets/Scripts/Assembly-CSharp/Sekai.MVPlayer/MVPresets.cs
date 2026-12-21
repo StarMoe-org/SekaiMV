@@ -218,6 +218,9 @@ namespace Sekai.MVPlayer
 			if (string.IsNullOrEmpty(CurrentSong) || CurrentSlots <= 0) return;
 			List<Member> members = MVDeck.Capture(CurrentSlots);
 			if (members.Count == 0) return;
+			// Members beyond the slots shown (an MV with everybody on stage whose data is not read yet) stay.
+			List<Member> kept = SongMembers(CurrentSong);
+			if (kept != null) members.AddRange(kept.Skip(members.Count));
 			Data.songs.RemoveAll(s => s.key == CurrentSong);
 			Data.songs.Add(new Song { key = CurrentSong, members = members });
 			Save();

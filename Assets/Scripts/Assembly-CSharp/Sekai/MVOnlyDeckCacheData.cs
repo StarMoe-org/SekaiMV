@@ -44,6 +44,7 @@ namespace Sekai
 			{
 				MVOnlyDeckFixCostume = new MVOnlyDeckFixCostumeLocalData(UnitType.none);
 			}
+			global::Sekai.MVPlayer.MVDeck.Widen(this); // SekaiMV: slots for the MVs with everybody on stage
 		}
 
 		public static MVOnlyDeckCharacterLocalData[] SetupMVOnlyDeckCharacterDatas()

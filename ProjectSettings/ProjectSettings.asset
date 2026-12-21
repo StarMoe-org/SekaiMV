@@ -140,7 +140,7 @@ PlayerSettings:
   loadStoreDebugModeEnabled: 0
   visionOSBundleVersion: "1.0"
   tvOSBundleVersion: "1.0"
-  bundleVersion: 2.5.3
+  bundleVersion: 2.5.4
   preloadedAssets:
   - {fileID: 0}
   - {fileID: 0}
@@ -171,7 +171,7 @@ PlayerSettings:
   applicationIdentifier:
     Android: "com.metamiku.resekai.musicvideo"
   overrideDefaultApplicationIdentifier: 1
-  AndroidBundleVersionCode: 16
+  AndroidBundleVersionCode: 17
   AndroidMinSdkVersion: 23
   scriptingBackend:
     Android: 1

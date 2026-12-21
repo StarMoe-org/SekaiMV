@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using G = global::ReSekai.ReSekaiGui;
 
@@ -35,9 +36,13 @@ namespace ReSekai
 		private float mapScale;
 		private readonly List<MapMember> mapMembers = new List<MapMember>();
 		private static Texture2D mapBeak;
-		private Texture2D mapViewTexture;
-		/// <summary>At the corners of a coarse grid: metres inside the picture, and the strength of the colour there.</summary>
-		private Vector2[] mapViewNodes = Array.Empty<Vector2>();
+		/// <summary>With more on stage the names would cover the dots: then those in the picture are named, if they are no more than this.</summary>
+		private const int MapNamesAtMost = 10;
+		private static Material mapLight;
+		private static readonly int MapSidesId = Shader.PropertyToID("_MapSides"), MapAreaId = Shader.PropertyToID("_MapArea");
+		private static readonly int MapPixelsId = Shader.PropertyToID("_MapPixels"), MapColorId = Shader.PropertyToID("_MapColor");
+		private readonly Vector3[] mapLit = new Vector3[ReSekaiStageMap.MaxSides];
+		private readonly Vector4[] mapLitSides = new Vector4[ReSekaiStageMap.MaxSides];
 
 		private class MapMember
 		{
@@ -47,6 +52,7 @@ namespace ReSekai
 			public float Yaw = float.NaN;
 			/// <summary>The name is on the audience's side of the dot: the beak points the other way.</summary>
 			public bool NameInFront;
+			public bool Named;
 		}
 
 		private bool MapVisible => ReSekaiStageMap.Shown && !editMode && !player.IsRecorderBusy;
@@ -102,7 +108,9 @@ namespace ReSekai
 			mapRect = LayOutMap(area);
 			bool top = ReSekaiStageMap.AudienceAtTop(practice.Mirror);
 			Rect view = new Rect(mapRect.x + MapPad, mapRect.y + (top ? MapStrip : MapPad), mapRect.width - MapPad * 2f, mapRect.height - MapPad - MapStrip);
-			bool seen = ReSekaiStageMap.TryReadCamera(player, out ReSekaiStageMap.View camera) && ReSekaiStageMap.CameraShown;
+			bool seen = ReSekaiStageMap.TryReadCamera(player, out ReSekaiStageMap.View camera);
+			NameMapMembers(seen, camera);
+			seen &= ReSekaiStageMap.CameraShown;
 			G.Round(mapRect, 16f, G.Alpha(G.SlatePalette.Ground, 0.92f));
 			if (seen) DrawMapPicture(camera, view, top);
 			DrawMapFloor(view, top);
@@ -153,6 +161,18 @@ namespace ReSekai
 			mapHalfY = Mathf.MoveTowards(mapHalfY, needY, Time.unscaledDeltaTime * 6f);
 		}
 
+		private void NameMapMembers(bool seen, in ReSekaiStageMap.View camera)
+		{
+			int onStage = mapMembers.Count(m => m.OnStage), inPicture = 0;
+			foreach (MapMember m in mapMembers)
+			{
+				m.Named = m.OnStage && (onStage <= MapNamesAtMost || seen && ReSekaiStageMap.InPicture(camera, m.At.x + ReSekaiStageMap.Centre.x, m.At.y + ReSekaiStageMap.Centre.y));
+				if (m.Named) inPicture++;
+			}
+			if (inPicture <= MapNamesAtMost) return;
+			foreach (MapMember m in mapMembers) m.Named = false;
+		}
+
 		private Rect LayOutMap(Rect area)
 		{
 			float h = area.height * (area.height < 520f ? MapSharesLow : MapShares)[ReSekaiStageMap.Size];
@@ -190,53 +210,33 @@ namespace ReSekai
 			G.Text(new Rect(mapRect.x, top ? mapRect.y : mapRect.yMax - MapStrip, mapRect.width, MapStrip), ReSekaiStageMap.Centre == Vector2.zero ? "观众" : "观众（另一处布景）", 11, G.TextColor, false, TextAnchor.MiddleCenter);
 		}
 
-		/// <summary>The part of the stage that is in the picture: lit, with a brighter edge.</summary>
+		/// <summary>
+		/// The part of the stage that is in the picture: lit, with a brighter edge. The shader draws it from its straight sides
+		/// at the screen's own pixels, so the sides stay sharp on every screen and in shots a few degrees wide.
+		/// </summary>
 		private void DrawMapPicture(in ReSekaiStageMap.View camera, Rect view, bool top)
 		{
-			float density = Mathf.Min(G.Scale, (Application.isMobilePlatform ? 192f : 288f) / Mathf.Max(view.width, view.height));
-			int w = Mathf.Max(8, Mathf.RoundToInt(view.width * density)), h = Mathf.Max(8, Mathf.RoundToInt(view.height * density));
-			if (mapViewTexture == null || mapViewTexture.width != w || mapViewTexture.height != h)
+			int count = ReSekaiStageMap.Lit(camera, mapLit);
+			if (count < 0) return;
+			if (mapLight == null)
 			{
-				if (mapViewTexture != null) Destroy(mapViewTexture);
-				mapViewTexture = new Texture2D(w, h, TextureFormat.RGBA32, false) { hideFlags = HideFlags.HideAndDontSave, wrapMode = TextureWrapMode.Clamp };
+				Shader shader = Resources.Load<Shader>("resekai/stagemap");
+				if (shader == null || !shader.isSupported) return;
+				mapLight = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
 			}
-			// Worked out every 5 pixels and straight in between: the edges are nearly straight, and a phone has the time for it.
-			const int step = 5;
-			int across = w / step + 2, up = h / step + 2;
-			if (mapViewNodes.Length < across * up) mapViewNodes = new Vector2[across * up];
-			float metres = 1f / (mapScale * density), flip = top ? -1f : 1f;
-			for (int j = 0; j < up; j++)
+			Vector2 centre = ReSekaiStageMap.Centre, eye = camera.At - centre;
+			for (int i = 0; i < mapLitSides.Length; i++)
 			{
-				float y = ((j * step + 0.5f) - h / 2f) * metres * flip;
-				for (int i = 0; i < across; i++)
-				{
-					float x = ((i * step + 0.5f) - w / 2f) * metres * flip;
-					Vector2 spot = ReSekaiStageMap.Centre + new Vector2(x, y);
-					float away = (spot - camera.At).magnitude;
-					mapViewNodes[j * across + i] = new Vector2(ReSekaiStageMap.Inside(camera, spot.x, spot.y) / metres, 0.2f + 0.16f * Mathf.Exp(-away / 5f));
-				}
+				Vector3 side = i < count ? mapLit[i] : new Vector3(0f, 0f, 1e4f);
+				mapLitSides[i] = new Vector4(side.x, side.y, side.z + side.x * centre.x + side.y * centre.y, 0f);
 			}
-			float line = Mathf.Max(1f, density);
-			Unity.Collections.NativeArray<Color32> pixels = mapViewTexture.GetRawTextureData<Color32>();
-			Color32 color = G.SlatePalette.Key;
-			for (int y = 0; y < h; y++)
-			{
-				int row = y / step * across;
-				float fy = y % step / (float)step;
-				for (int x = 0; x < w; x++)
-				{
-					int n = row + x / step;
-					float fx = x % step / (float)step;
-					Vector2 low = mapViewNodes[n] + (mapViewNodes[n + 1] - mapViewNodes[n]) * fx;
-					Vector2 high = mapViewNodes[n + across] + (mapViewNodes[n + across + 1] - mapViewNodes[n + across]) * fx;
-					Vector2 at = low + (high - low) * fy;
-					float edge = 0.85f * Mathf.Clamp01(1.5f - Mathf.Abs(at.x - 0.7f * line) / line);
-					color.a = (byte)(255f * Mathf.Clamp01(at.x + 0.5f) * Mathf.Max(at.y, edge));
-					pixels[y * w + x] = color;
-				}
-			}
-			mapViewTexture.Apply(false);
-			GUI.DrawTexture(view, mapViewTexture, ScaleMode.StretchToFill, true, 0f, G.Tint(Color.white), 0f, 0f);
+			float flip = top ? -1f : 1f;
+			mapLight.SetVectorArray(MapSidesId, mapLitSides);
+			mapLight.SetVector(MapAreaId, new Vector4(view.width / mapScale * flip, view.height / mapScale * flip, eye.x, eye.y));
+			// Pixels a metre, and how wide the edge is in pixels.
+			mapLight.SetVector(MapPixelsId, new Vector4(mapScale * G.Scale, Mathf.Max(1f, G.Scale), 0f, 0f));
+			mapLight.SetVector(MapColorId, G.Tint(G.SlatePalette.Key));
+			Graphics.DrawTexture(view, Texture2D.whiteTexture, mapLight);
 		}
 
 		/// <summary>
@@ -303,7 +303,7 @@ namespace ReSekai
 			bool dimmed = practice.Member >= 0 && !chosen;
 			if (dimmed) color = Color.Lerp(color, G.SlatePalette.Ground, 0.4f);
 			// The name on the side away from the audience, where the beak points least, unless it does now; and inside the map.
-			string name = !nameOnly || mapScale < 30f ? null : ReSekaiStageMap.MemberName(ch);
+			string name = !nameOnly || mapScale < 30f || !(m.Named || chosen) ? null : ReSekaiStageMap.MemberName(ch);
 			if (name != null)
 			{
 				int size = Mathf.Clamp(Mathf.RoundToInt(mapScale * 0.32f), 11, 14);

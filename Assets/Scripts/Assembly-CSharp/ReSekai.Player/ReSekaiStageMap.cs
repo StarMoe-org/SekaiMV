@@ -132,7 +132,7 @@ namespace ReSekai
 					least = away;
 					nearest = at;
 				}
-				if (!seen || Inside(camera, at.x, at.y) <= 0f) continue;
+				if (!seen || !InPicture(camera, at.x, at.y)) continue;
 				sum += at;
 				count++;
 			}
@@ -157,7 +157,7 @@ namespace ReSekai
 		}
 
 		/// <summary>From the middle of the main stage.</summary>
-		private static bool TryPlace(Sekai.Core.CharacterModel ch, out Vector2 at)
+		public static bool TryPlace(Sekai.Core.CharacterModel ch, out Vector2 at)
 		{
 			at = Vector2.zero;
 			if (!IsShown(ch)) return false;
@@ -226,34 +226,65 @@ namespace ReSekai
 			}
 		}
 
-		/// <summary>How far inside the picture a person standing at a spot is, in metres (negative: outside): the best of the heights up to the head.</summary>
-		public static float Inside(in View view, float x, float y)
+		/// <summary>The most sides the lit area can have.</summary>
+		public const int MaxSides = 9;
+		private const float Head = 1.7f;
+		private static readonly Vector4[] conditions = new Vector4[6];
+		private static readonly Vector3[] ownSides = new Vector3[MaxSides];
+
+		/// <summary>
+		/// Where a person, from the floor to the head, is in the picture: the straight sides of that area, each as the
+		/// direction inwards (x, y) and an offset, in metres. Returns how many; -1 when there is no such place.
+		/// A spot is in when one height between 0 and the head lies within all four sides of the picture. Taking the height out
+		/// of these six conditions (each that sets a least height against each that sets a greatest) leaves conditions on
+		/// the spot alone, so the area is exact however narrow the shot is.
+		/// </summary>
+		public static int Lit(in View view, Vector3[] sides)
 		{
-			const float head = 1.7f;
-			// Each side is a straight line over the height: the highest point of the lowest of the four lies at an end or where two meet.
-			float best = Mathf.Max(At(view, x, y, 0f), At(view, x, y, head));
-			float l = view.Left.x * x + view.Left.y * y + view.Left.w, r = view.Right.x * x + view.Right.y * y + view.Right.w;
-			float b = view.Low.x * x + view.Low.y * y + view.Low.w, t = view.High.x * x + view.High.y * y + view.High.w;
-			best = Meet(view, x, y, l, view.Left.z, r, view.Right.z, best);
-			best = Meet(view, x, y, b, view.Low.z, t, view.High.z, best);
-			best = Meet(view, x, y, l, view.Left.z, b, view.Low.z, best);
-			best = Meet(view, x, y, l, view.Left.z, t, view.High.z, best);
-			best = Meet(view, x, y, r, view.Right.z, b, view.Low.z, best);
-			return Meet(view, x, y, r, view.Right.z, t, view.High.z, best);
-
-			static float At(in View view, float x, float y, float h)
+			conditions[0] = view.Left;
+			conditions[1] = view.Right;
+			conditions[2] = view.Low;
+			conditions[3] = view.High;
+			conditions[4] = new Vector4(0f, 0f, 1f, 0f);
+			conditions[5] = new Vector4(0f, 0f, -1f, Head);
+			int count = 0;
+			bool none = false;
+			for (int i = 0; i < conditions.Length; i++)
 			{
-				return Mathf.Min(Mathf.Min(view.Left.x * x + view.Left.y * y + view.Left.z * h + view.Left.w, view.Right.x * x + view.Right.y * y + view.Right.z * h + view.Right.w),
-					Mathf.Min(view.Low.x * x + view.Low.y * y + view.Low.z * h + view.Low.w, view.High.x * x + view.High.y * y + view.High.z * h + view.High.w));
+				Vector4 least = conditions[i];
+				if (Mathf.Abs(least.z) < 1e-5f)
+				{
+					Add(least.x, least.y, least.w);
+					continue;
+				}
+				if (least.z < 0f) continue;
+				for (int j = 0; j < conditions.Length; j++)
+				{
+					Vector4 most = conditions[j];
+					if (most.z <= -1e-5f) Add(most.x * least.z - least.x * most.z, most.y * least.z - least.y * most.z, most.w * least.z - least.w * most.z);
+				}
 			}
+			return none ? -1 : count;
 
-			static float Meet(in View view, float x, float y, float a, float slopeA, float b, float slopeB, float best)
+			void Add(float x, float y, float offset)
 			{
-				float d = slopeA - slopeB;
-				if (d > -1e-4f && d < 1e-4f) return best;
-				float h = (b - a) / d;
-				return h <= 0f || h >= head ? best : Mathf.Max(best, At(view, x, y, h));
+				float length = Mathf.Sqrt(x * x + y * y);
+				// The same everywhere on the floor: always so, or never.
+				if (length < 1e-5f) none |= offset < 0f;
+				else if (count < sides.Length) sides[count++] = new Vector3(x, y, offset) / length;
 			}
+		}
+
+		/// <summary>A person standing there is in the picture.</summary>
+		public static bool InPicture(in View view, float x, float y)
+		{
+			int count = Lit(view, ownSides);
+			if (count < 0) return false;
+			for (int i = 0; i < count; i++)
+			{
+				if (ownSides[i].x * x + ownSides[i].y * y + ownSides[i].z <= 0f) return false;
+			}
+			return true;
 		}
 
 		// ------------------------------------------------------------------ looks
@@ -286,15 +317,18 @@ namespace ReSekai
 		}
 
 		/// <summary>The given name (咲希), short enough for a dot; null when the game's table is not loaded.</summary>
-		public static string MemberName(Sekai.Core.CharacterModel ch)
+		public static string MemberName(Sekai.Core.CharacterModel ch) => MemberName(ch.CharacterDataId);
+
+		public static string MemberName(int characterDataId)
 		{
-			if (names.TryGetValue(ch.CharacterDataId, out string known)) return known;
+			if (characterDataId <= 0) return null;
+			if (names.TryGetValue(characterDataId, out string known)) return known;
 			try
 			{
-				Sekai.MasterGameCharacter m = Master?.GetMasterGameCharacter(ch.CharacterDataId);
+				Sekai.MasterGameCharacter m = Master?.GetMasterGameCharacter(characterDataId);
 				string name = m == null ? null : !string.IsNullOrEmpty(m.givenName) ? m.givenName : m.firstName;
 				if (string.IsNullOrEmpty(name)) return null;
-				return names[ch.CharacterDataId] = name;
+				return names[characterDataId] = name;
 			}
 			catch (Exception)
 			{

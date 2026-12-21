@@ -15,7 +15,7 @@ namespace Sekai.MVPlayer
 	/// </summary>
 	public static class MVHairSwapStore
 	{
-		public const int SlotCount = 6;
+		private const int SlotCount = MVStage.Everybody;
 
 		private sealed class SaveData
 		{
@@ -159,11 +159,15 @@ namespace Sekai.MVPlayer
 
 		public static void ClearSlot(int slot) => SetSlot(slot, null);
 
-		public static bool Any => Array.Exists(Slots, s => s != null);
+		/// <summary>Any in the first slots: the rest belong to another MV.</summary>
+		public static bool Any(int count) => Slots.Take(count).Any(s => s != null);
+
+		/// <summary>After the deck changed: to where the wearers stand now (<see cref="PeekSlot"/> does not look).</summary>
+		public static void Follow() => GetSlotRaw(0);
 
 		public static void ClearAll()
 		{
-			if (!Any) return;
+			if (!Any(SlotCount)) return;
 			slots = new MVHairSwapSpec[SlotCount];
 			Save();
 		}

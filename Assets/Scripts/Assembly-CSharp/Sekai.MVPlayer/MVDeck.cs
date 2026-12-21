@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using UnityEngine;
 
 namespace Sekai.MVPlayer
 {
@@ -33,10 +34,43 @@ namespace Sekai.MVPlayer
 			return OriginalMembers(musicId).Count > 5;
 		}
 
-		public static int SlotCount(int musicId)
+		/// <summary>The game's deck has six slots; here it has one for everybody (<see cref="MVStage"/>). The game's own screens show the first six.</summary>
+		private const int GameSlots = 6;
+
+		/// <summary>As many slots as the MV has people on stage: one to six, or all 26 characters (the deck of the game's own screens always has five or six).</summary>
+		public static int SlotCount(int musicId) => LineupCount(musicId) + MVStage.Of(musicId).Others.Length;
+
+		/// <summary>Those of them the master data names.</summary>
+		public static int LineupCount(int musicId)
 		{
-			return Is6MemberMv(musicId) ? 6 : 5;
+			int members = OriginalMembers(musicId).Count;
+			return members == 0 ? 5 : System.Math.Min(members, GameSlots);
 		}
+
+		/// <summary>The deck as loaded: slots for everybody (MVOnlyDeckCacheData.SetDefaultValueIfNeeded).</summary>
+		public static void Widen(MVOnlyDeckCacheData deck)
+		{
+			deck.MVOnlyDeckCharacterDatas = WithOthers(deck.MVOnlyDeckCharacterDatas, null);
+			MVOnlyDeckCostumeLocalData[] costumes = deck.MVOnlyDeckCostumeDatas;
+			if (costumes.Length >= MVStage.Everybody) return;
+			deck.MVOnlyDeckCostumeDatas = costumes.Concat(Enumerable.Range(costumes.Length, MVStage.Everybody - costumes.Length).Select(i => new MVOnlyDeckCostumeLocalData(i, UnitType.none))).ToArray();
+		}
+
+		/// <summary>The six slots a screen of the game hands back, with the others as they were.</summary>
+		public static MVOnlyDeckCharacterLocalData[] WithOthers(MVOnlyDeckCharacterLocalData[] six, MVOnlyDeckCharacterLocalData[] before)
+		{
+			return six.Concat(Enumerable.Range(six.Length, System.Math.Max(0, MVStage.Everybody - six.Length))
+				.Select(i => before != null && i < before.Length ? before[i] : new MVOnlyDeckCharacterLocalData(i))).ToArray();
+		}
+
+		/// <summary>Who stands in the MV's slots, 0 for nobody.</summary>
+		public static int[] Characters(int musicId)
+		{
+			return Slots.Take(SlotCount(musicId)).Select(s => s.cardId != 0 ? s.characterId : 0).ToArray();
+		}
+
+		/// <summary>What the player set up on an MV is kept by its number and member table.</summary>
+		public static string SongKey(int musicId) => $"{musicId}:{(int)ApplicationLocalSettings.LoadFromStorage().DefaultMusicType}";
 
 		public static MVOnlyDeckCharacterLocalData[] Slots => MVOnlyDeckCacheData.LoadFromStorage().MVOnlyDeckCharacterDatas;
 
@@ -112,6 +146,27 @@ namespace Sekai.MVPlayer
 			}
 			FillCostumes();
 			return true;
+		}
+
+		/// <summary>Characters into slots, each as they come: own unit version, the costume picked for them before or else their default.</summary>
+		public static void Fill(IReadOnlyDictionary<int, int> characters)
+		{
+			if (characters.Count == 0) return;
+			ApplyMembers(characters.ToDictionary(p => p.Key, p => new MVPresets.Member { character = p.Value }));
+		}
+
+		/// <summary>Two change places, each dressed as they are; borrowed hair follows its wearer.</summary>
+		public static void Swap(int a, int b)
+		{
+			MVOnlyDeckCacheData deck = MVOnlyDeckCacheData.LoadFromStorage();
+			MVOnlyDeckCharacterLocalData[] slots = deck.MVOnlyDeckCharacterDatas;
+			MVOnlyDeckCostumeLocalData[] costumes = deck.MVOnlyDeckCostumeDatas;
+			(slots[a], slots[b]) = (slots[b], slots[a]);
+			(costumes[a], costumes[b]) = (costumes[b], costumes[a]);
+			slots[a].memberIndex = costumes[a].memberIndex = a;
+			slots[b].memberIndex = costumes[b].memberIndex = b;
+			MVOnlyDeckCacheData.SaveToStorage(deck);
+			MVHairSwapStore.Follow();
 		}
 
 		/// <summary>DeckView.ConvertMVOnlyDeckCharacterLocalData: card.SupportUnitType for a virtual singer, else the character's unit.</summary>
@@ -241,21 +296,38 @@ namespace Sekai.MVPlayer
 		/// </summary>
 		public static string ApplyMembers(IList<MVPresets.Member> members, int count)
 		{
-			for (int i = 0; i < count && i < members.Count; i++)
+			return ApplyMembers(Enumerable.Range(0, System.Math.Min(count, members.Count)).ToDictionary(i => i, i => members[i]));
+		}
+
+		/// <summary>The deck is written once for all of them, not once for each of 26.</summary>
+		private static string ApplyMembers(Dictionary<int, MVPresets.Member> members)
+		{
+			MVOnlyDeckCacheData deck = MVOnlyDeckCacheData.LoadFromStorage();
+			var done = new List<int>();
+			string error = null;
+			foreach (int i in members.Keys.OrderBy(i => i))
 			{
 				MVPresets.Member m = members[i];
 				MasterGameCharacter character = M.GetMasterGameCharacter(m.character);
-				if (character == null) return $"没有编号为 {m.character} 的角色";
 				UnitType unit = CP.TextUtility.StringToEnum(m.unit, UnitType.none);
-				if (!Units(character).Contains(unit)) unit = character.UnitType;
-				if (!SetSlot(i, character.id, unit)) return "没有可用的卡";
-				MVHairSwapStore.SetSlot(i, m.hairSwap);
-				if (m.costume == null) continue;
-				MVOnlyDeckCacheData deck = MVOnlyDeckCacheData.LoadFromStorage();
-				Put(deck.MVOnlyDeckCostumeDatas[i], m.costume);
-				MVOnlyDeckCacheData.SaveToStorage(deck);
+				if (character != null && !Units(character).Contains(unit)) unit = character.UnitType;
+				MasterCard card = character == null ? null : PickCard(character, unit);
+				if (card == null)
+				{
+					error = character == null ? $"没有编号为 {m.character} 的角色" : "没有可用的卡";
+					break;
+				}
+				var slot = new MVOnlyDeckCharacterLocalData(i) { characterId = character.id, cardId = card.id, unit = DeckUnit(character, card).ToString() };
+				var costume = new MVOnlyDeckCostumeLocalData(i, UnitType.none);
+				if (m.costume != null) Put(costume, m.costume);
+				else FillCostume(deck, slot, costume);
+				deck.MVOnlyDeckCharacterDatas[i] = slot;
+				deck.MVOnlyDeckCostumeDatas[i] = costume;
+				done.Add(i);
 			}
-			return null;
+			MVOnlyDeckCacheData.SaveToStorage(deck);
+			foreach (int i in done) MVHairSwapStore.SetSlot(i, members[i].hairSwap);
+			return error;
 		}
 
 		/// <summary>
@@ -265,12 +337,12 @@ namespace Sekai.MVPlayer
 		private static List<(MVOnlyDeckCharacterLocalData slot, MVPresets.Member member)> OriginalPlan(int musicId, MVOnlyDeckCacheData deck)
 		{
 			var plan = new List<(MVOnlyDeckCharacterLocalData, MVPresets.Member)>();
-			int count = System.Math.Min(SlotCount(musicId), System.Math.Min(deck.MVOnlyDeckCharacterDatas.Length, deck.MVOnlyDeckCostumeDatas.Length));
-			foreach (MasterMusicVideoCharacter original in OriginalMembers(musicId).OrderBy(m => m.seq).Take(count))
+			IEnumerable<int> lineup = OriginalMembers(musicId).OrderBy(m => m.seq).Take(LineupCount(musicId)).Select(m => m.gameCharacterUnitId);
+			foreach (int id in lineup.Concat(MVStage.Of(musicId).Others))
 			{
 				int i = plan.Count;
-				MasterGameCharacter character = M.GetMasterGameCharacter(M.GameCharacterUnitId2GameCharacterId(original.gameCharacterUnitId));
-				MasterCard card = character == null ? null : PickCard(character, M.GameCharacterUnitId2UnitType(original.gameCharacterUnitId));
+				MasterGameCharacter character = M.GetMasterGameCharacter(M.GameCharacterUnitId2GameCharacterId(id));
+				MasterCard card = character == null ? null : PickCard(character, M.GameCharacterUnitId2UnitType(id));
 				if (card == null)
 				{
 					plan.Add((null, null));
@@ -317,6 +389,48 @@ namespace Sekai.MVPlayer
 				deck.MVOnlyDeckCostumeDatas[i] = costume;
 			}
 			MVOnlyDeckCacheData.SaveToStorage(deck);
+		}
+
+		/// <summary>The slots hold what the player has for this MV, not for another one.</summary>
+		public static bool IsFor(int musicId) => PlayerPrefs.GetString(MVLaunch.PrefSlotsMusic, string.Empty) == SongKey(musicId);
+
+		/// <summary>
+		/// A new MV (or member table) gets the members and costumes the player left on it before (MVPresets), else starts
+		/// from its own members; the slots stay as the player left them otherwise.
+		/// </summary>
+		public static void LoadSlots(int musicId)
+		{
+			int count = SlotCount(musicId);
+			if (!IsFor(musicId) || !IsComplete(musicId))
+			{
+				List<MVPresets.Member> kept = MVPresets.SongMembers(SongKey(musicId));
+				if (kept != null && kept.Count < LineupCount(musicId)) kept = null;
+				// Kept before the others had slots of their own: those start from the MV's.
+				if (kept == null || kept.Count < count) SetOriginalMembers(musicId);
+				if (kept != null && ApplyMembers(kept, count) != null) SetOriginalMembers(musicId);
+				// Not yet known who else is on stage: the slots are laid again then.
+				if (MVStage.Knows(musicId))
+				{
+					PlayerPrefs.SetString(MVLaunch.PrefSlotsMusic, SongKey(musicId));
+					PlayerPrefs.Save();
+				}
+			}
+			MVStage.Settle(musicId);
+			MVPresets.SetCurrent(SongKey(musicId), count);
+			FillCostumes();
+		}
+
+		/// <summary>What a slot puts on stage, as MusicVideoLiveBootData makes it for the first six.</summary>
+		public static LiveCharacterModelData Model(int index)
+		{
+			MVOnlyDeckCacheData deck = MVOnlyDeckCacheData.LoadFromStorage();
+			MVOnlyDeckCharacterLocalData slot = deck.MVOnlyDeckCharacterDatas[index];
+			MVOnlyDeckCostumeLocalData costume = deck.MVOnlyDeckCostumeDatas[index];
+			UnitType unit = deck.GetMVOnlyDeckFixCostumeUnitType(M.GetMasterGameCharacter(slot.characterId), M.GetMasterCard(slot.cardId));
+			return new LiveCharacterModelData(slot.characterId, unit, costume.bodyCostume3dId, costume.hairCostume3dId, costume.headCostume3dId, cardId: slot.cardId)
+			{
+				HairSwap = MVHairSwapStore.GetSlot(index)?.Clone()
+			};
 		}
 
 		/// <summary>True when every slot the MV plays has a card (MusicVideoLiveBootData only builds LiveModelData from slots with a card).</summary>

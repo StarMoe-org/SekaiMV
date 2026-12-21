@@ -1229,8 +1229,19 @@ namespace Sekai
 				}
 				if (!global::CP.SingletonMonoBehaviour<global::Sekai.AssetBundleManager>.Instance.CheckNeedsDownload(currentDownloadElement.BundleName))
 				{
-					currentDownloadElement.LoadStatus = BundleElementLoadStatus.Success;
-					CallOnDownloadFinished();
+					if (currentDownloadElement.Mode == BundleElementLoadMode.OnlyDownload)
+					{
+						currentDownloadElement.LoadStatus = BundleElementLoadStatus.Success;
+						CallOnDownloadFinished();
+					}
+					else
+					{
+						// ReSekai: somebody waits for a picture out of a bundle an earlier request of this queue just fetched
+						// (38 costume thumbnails, one bundle). The game reports success here, without the picture: the
+						// cells were white until LoadMain had it, minutes when the bundle is converted for desktop GPUs first.
+						// LoadMain makes the one call, as for the request that did the download.
+						currentDownloadElement.LoadStatus = BundleElementLoadStatus.Downloded;
+					}
 					if (!UpdateDownloadQueue())
 					{
 						break;
