@@ -105,6 +105,8 @@ namespace Sekai.MVPlayer
 			});
 		}
 
+		private const string SpoilersLabel = "显示未上线内容（剧透）";
+
 		private void DrawSelectionSettings(ReSekaiLauncher.Sheet s)
 		{
 			s.Section("MV 选曲");
@@ -128,10 +130,10 @@ namespace Sekai.MVPlayer
 			s.End();
 			s.Begin("mv-spoilers", "剧透内容");
 			bool spoilers = MVSelectionSettings.ShowSpoilers;
-			if (G.SwitchButton(s.Take(G.LargeControlHeight, 6f), "显示未上线内容（剧透）", spoilers, G.Look.Panel, 13, "显示已写入主数据但未到公开时间的 3D 服装、发型与歌曲", 14f))
+			if (G.SwitchButton(s.Take(G.LargeControlHeight, 6f), SpoilersLabel, spoilers, G.Look.Panel, 13, null, 14f))
 			{
 				MVSelectionSettings.ShowSpoilers = !spoilers;
-				if (ready) BuildMusicList();
+				if (ready) BuildMusicList();   // while the first files download, SyncCore does it at the end
 			}
 			s.Note("开启后显示已写入主数据但未到公开时间的 3D 服装、发型与歌曲；默认关闭。");
 			s.End();
@@ -293,6 +295,8 @@ namespace Sekai.MVPlayer
 			{
 				await PreloadAsync(ct);
 			}
+			// The settings page works during the download: 显示未上线内容 may have changed since the list was built.
+			if (listedSpoilers != MVSelectionSettings.ShowSpoilers) BuildMusicList();
 			ready = true;
 			// The state the page and the chip already show is no message (LOOK-3): the job ends with an empty line, which
 			// Run does not toast, and SyncAsync sets the status line afterwards.
@@ -321,9 +325,13 @@ namespace Sekai.MVPlayer
 			}, ct);
 		}
 
+		/// <summary>显示未上线内容 as it was when the list was built.</summary>
+		private bool listedSpoilers;
+
 		/// <summary>Songs that have a 3D MV (MusicCategory.mv), newest first.</summary>
 		private void BuildMusicList()
 		{
+			listedSpoilers = MVSelectionSettings.ShowSpoilers;
 			long currentAt = TimeUtility.GetCurrentTimestamp();
 			musics = Master.GetMasterMusicAllMap().Values
 				.Where(m => m.music != null
@@ -482,6 +490,12 @@ namespace Sekai.MVPlayer
 
 		public bool HasMusic(int id) => musics.Any(m => m.id == id);
 
+		/// <summary>The song has a 3D MV in the data that the list leaves out: its release is still ahead and 显示未上线内容 is off.</summary>
+		public bool IsHiddenSpoiler(int id)
+		{
+			return !MVSelectionSettings.ShowSpoilers && !HasMusic(id) && Master.GetMusicCategoryEntries(id).Any(c => c.musicCategoryName == nameof(MusicCategory.mv));
+		}
+
 		/// <summary>A message in the status line and as a toast (MVLaunchArgs: a song another app asked for).</summary>
 		public void ShowNotice(string text)
 		{
@@ -546,7 +560,7 @@ namespace Sekai.MVPlayer
 			MasterMusicAll music = musics.FirstOrDefault(m => m.id == id);
 			if (music == null)
 			{
-				return $"没有编号为 {id} 的 3D MV（用 list_mvs 查）";
+				return IsHiddenSpoiler(id) ? $"编号 {id} 的歌还没上线，要播放请先在设置页「MV 选曲」打开「{SpoilersLabel}」" : $"没有编号为 {id} 的 3D MV（用 list_mvs 查）";
 			}
 			if (musicId != id)
 			{
