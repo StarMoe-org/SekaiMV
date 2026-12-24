@@ -52,7 +52,7 @@ namespace Sekai.MVPlayer
 			string error = dashboard.RemotePlay(id, wanted, null, null, null);
 			if (error != null && wanted.HasValue && dashboard.HasMusic(id)) error = dashboard.RemotePlay(id, null, null, null, null);
 			if (error != null && dashboard.IsHiddenSpoiler(id)) dashboard.ShowNotice(error);
-			else if (error != null) dashboard.ShowNotice(dashboard.HasMusic(id) ? $"没能打开编号 {id} 的歌：{error}" : $"编号 {id} 的歌没有 3D MV（或这份数据里还没有它）");
+			else if (error != null) dashboard.ShowNotice(dashboard.HasMusic(id) ? $"无法打开编号为 {id} 的歌曲：{error}" : $"编号为 {id} 的歌曲没有 3D MV（或当前数据中尚未收录）");
 		}
 
 		private static int? IntAfter(string[] args, string name)
@@ -110,7 +110,7 @@ namespace Sekai.MVPlayer
 				if (player == null || player.Phase != ReSekaiPlayerPhase.Ready) return;
 				if (player.IsRecorderBusy)
 				{
-					FindObjectOfType<ReSekaiPlayerHud>()?.Toast($"正在录制：没有打开编号 {music} 的歌");
+					FindObjectOfType<ReSekaiPlayerHud>()?.Toast($"正在录制，未打开编号为 {music} 的歌曲");
 					music = null;
 					vocal = null;
 					return;

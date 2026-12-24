@@ -540,6 +540,8 @@ namespace Sekai
 
 		private global::UnityEngine.UI.Image favoriteBadge;
 
+		private global::TMPro.TMP_Text serverBadge;
+
 		[global::UnityEngine.SerializeField]
 		private UIPartsSwitchFadeController uiPartsSwitchFadeController;
 
@@ -636,6 +638,28 @@ namespace Sekai
 			icon.SetUp(viewData7.Icons);
 			SetupFade();
 			SetFavoriteBadge();
+			SetServerBadge();
+		}
+
+		/// <summary>The region's name on a costume Japan has not (own feature, see <see cref="global::Sekai.MVPlayer.MVServerFilter"/>).</summary>
+		private void SetServerBadge()
+		{
+			global::Sekai.MVPlayer.MVServer server = viewData.DefautCostume != null ? global::Sekai.MVPlayer.MVServers.Of(viewData.DefautCostume.Id) : null;
+			if (serverBadge == null)
+			{
+				if (server == null)
+				{
+					return;
+				}
+				global::UnityEngine.UI.Image capsule = GetComponentsInChildren<global::UnityEngine.UI.Image>(true).FirstOrDefault((global::UnityEngine.UI.Image x) => x.sprite != null && x.sprite.name == "bg_base_round_h28_wh");
+				serverBadge = global::Sekai.MVPlayer.MVServerFilter.CreateBadge(thumbnailRoot.parent, capsule != null ? capsule.sprite : null, infoView.GetComponentInChildren<global::TMPro.TMP_Text>(true));
+			}
+			if (server != null)
+			{
+				serverBadge.text = server.Name;
+			}
+			serverBadge.transform.parent.SetAsLastSibling();
+			serverBadge.transform.parent.gameObject.SetActive(server != null);
 		}
 
 		/// <summary>Star on a starred cell (own feature, see <see cref="global::Sekai.MVPlayer.CostumeFavorites"/>).</summary>

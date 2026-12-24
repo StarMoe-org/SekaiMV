@@ -27,6 +27,10 @@ namespace ReSekai
 		private string bookmarkNameInput = string.Empty;
 		private string[] memberLabels;
 		private readonly bool[] loopButtonsEnabled = { true, true, true };
+		// The bookmark rows (and the rename row under them) as the last layout pass made them: a bookmark added or picked
+		// by a click shows from the next pass, so the rows after it ask GUILayout for no more places than that pass made.
+		private int bookmarkRowsLaidOut;
+		private bool renameRowLaidOut;
 
 		// ------------------------------------------------------------------ keys
 
@@ -312,9 +316,15 @@ namespace ReSekai
 		private void DrawBookmarkSection()
 		{
 			var marks = practice.Bookmarks;
+			if (Event.current.type == EventType.Layout)
+			{
+				if (selectedBookmark >= marks.Count) selectedBookmark = -1;
+				bookmarkRowsLaidOut = marks.Count;
+				renameRowLaidOut = selectedBookmark >= 0;
+			}
 			G.LHeading($"分段书签 {marks.Count}", Application.isMobilePlatform ? null : "按 B 在当前时间加");
 			if (G.LButton("在当前时间加书签", ReSekaiIcon.Plus)) AddBookmarkHere();
-			if (marks.Count == 0)
+			if (bookmarkRowsLaidOut == 0)
 			{
 				G.LCaption("按段落（前奏、A 段、副歌等）加书签；点击跳转，右侧按钮循环该段。");
 				return;
@@ -327,7 +337,9 @@ namespace ReSekai
 			}
 			if (selectedBookmark >= marks.Count) selectedBookmark = -1;
 			int remove = -1, loop = -1;
-			for (int i = 0; i < marks.Count; i++)
+			// Fewer rows than laid out (one removed in this event) only leave places unused.
+			int rows = Math.Min(bookmarkRowsLaidOut, marks.Count);
+			for (int i = 0; i < rows; i++)
 			{
 				var mark = marks[i];
 				Rect r = GUILayoutUtility.GetRect(10f, 40f, GUIStyle.none, GUILayout.ExpandWidth(true), GUILayout.Height(40f));
@@ -355,7 +367,7 @@ namespace ReSekai
 				if (selectedBookmark == remove) selectedBookmark = -1;
 				else if (selectedBookmark > remove) selectedBookmark--;
 			}
-			if (selectedBookmark >= 0 && selectedBookmark < marks.Count)
+			if (renameRowLaidOut && selectedBookmark >= 0 && selectedBookmark < marks.Count)
 			{
 				GUILayout.Space(2f);
 				var row = new G.Row(G.LRect(40f), 6f);
@@ -396,11 +408,11 @@ namespace ReSekai
 			ReSekaiFreeCamera cam = player.FreeCamera;
 			if (NobodyToPick())
 			{
-				G.LHeading("看谁");
-				G.LCaption("现在台上没有演出者", (Color?)null);
+				G.LHeading("练习成员");
+				G.LCaption("当前台上没有演出者", (Color?)null);
 				return;
 			}
-			G.LHeading("看谁", "只看一人、镜头跟拍");
+			G.LHeading("练习成员", "只看一人、镜头跟拍");
 			string[] labels = MemberLabels();
 			int pick = Crowd ? DrawCrowd(contentWidth, labels[0], practice.Member) : G.LSegmented(labels, practice.Member + 1);
 			if (pick >= 0 && pick - 1 != practice.Member)
@@ -421,15 +433,17 @@ namespace ReSekai
 			bool enabled = GUI.enabled;
 			GUI.enabled = enabled && practice.Member >= 0;
 			bool solo = G.LSwitchRow("只显示这个成员", practice.Solo, "其他成员不显示，录制时也一样", false, true);
+			// The state before the switch is drawn decides the rows under it (as 走位图's): switching tracking on adds them
+			// from the next layout pass, not within its own event.
 			bool tracking = cam.TrackCharacterIndex >= 0;
 			bool track = G.LSwitchRow("镜头跟拍", tracking, "镜头跟随成员，方向固定朝向舞台", true);
 			GUI.enabled = enabled;
 			if (solo != practice.Solo) practice.SetMember(practice.Member, solo);
 			if (track != tracking) SetTracking(track);
-			if (cam.TrackCharacterIndex < 0) return;
+			if (!tracking) return;
 			GUILayout.Space(4f);
 			int view = G.LSegmented(ReSekaiFreeCamera.TrackViewLabels, (int)cam.TrackViewMode);
-			if (view >= 0)
+			if (view >= 0 && cam.TrackCharacterIndex >= 0)
 			{
 				cam.StartTracking(cam.TrackCharacterIndex, (ReSekaiFreeCamera.TrackView)view);
 				cam.ResetTrackAngle();

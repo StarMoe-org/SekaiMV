@@ -115,7 +115,7 @@ namespace ReSekai
 			ReSekaiUpdate.CheckIfDue();
 			updateStep = ReSekaiUpdate.Phase;
 			string failed = ReSekaiInstaller.TakeLastFailure();
-			if (failed != null) Say("更新失败，还是原来的版本：" + failed);
+			if (failed != null) Say("更新失败，仍为原版本：" + (ReSekaiErrors.Describe(failed) ?? failed));
 			if (pageAsked) return;
 			// -page <n>: the page to start on, for testing.
 			pageAsked = true;
@@ -134,13 +134,21 @@ namespace ReSekai
 			set
 			{
 				status = value ?? string.Empty;
+				statusQuiet = false;
 				if (!busy) Say(status);
 			}
 		}
 
+		/// <summary>The status line was last set without a message (<see cref="SetStatus"/> with false).</summary>
+		public bool StatusQuiet => statusQuiet;
+		private bool statusQuiet;
+
 		// ------------------------------------------------------------------ jobs
 
-		/// <summary>One job at a time; its error or its last line ends up as a message and the busy flag always comes back.</summary>
+		/// <summary>
+		/// One job at a time; its error or its last line ends up as a message and the busy flag always comes back. A last
+		/// line set without a message (<see cref="SetStatus"/> with false: 就绪 after the sync of a start) is not said.
+		/// </summary>
 		public async UniTask Run(string title, bool isSync, Func<CancellationToken, UniTask> job, string[] steps = null)
 		{
 			if (busy) return;
@@ -159,12 +167,14 @@ namespace ReSekai
 			catch (OperationCanceledException)
 			{
 				status = "已取消";
+				statusQuiet = false;
 			}
 			catch (Exception ex)
 			{
 				// The exception in full goes to the log; the user reads what it means.
 				Debug.LogException(ex);
-				status = "出错：" + ReSekaiErrors.Describe(ex);
+				status = "失败：" + ReSekaiErrors.Describe(ex);
+				statusQuiet = false;
 				if (isSync) Net = NetState.Failed;
 			}
 			finally
@@ -172,7 +182,7 @@ namespace ReSekai
 				busy = false;
 				Progress = 0f;
 				Steps = null;
-				Say(status);
+				if (!statusQuiet) Say(status);
 			}
 		}
 
@@ -213,6 +223,7 @@ namespace ReSekai
 				return;
 			}
 			status = text ?? string.Empty;
+			statusQuiet = true;
 		}
 
 		/// <summary>
@@ -451,7 +462,7 @@ namespace ReSekai
 			}
 			else if (Net == NetState.Failed)
 			{
-				text = compact ? "同步出错" : "同步出错 · 点这里重试";
+				text = compact ? "同步失败" : "同步失败 · 点击重试";
 				ink = G.DangerText;
 				edge = G.Alpha(G.CutColor, 0.55f);
 				fill = G.Colors.DangerFill;
@@ -459,7 +470,7 @@ namespace ReSekai
 			}
 			else if (Net == NetState.Offline)
 			{
-				text = compact ? "离线" : "离线 · 只能用已下载的";
+				text = compact ? "离线" : "离线 · 仅可使用已下载内容";
 				ink = G.WarnColor;
 				edge = G.Alpha(G.WarnColor, 0.5f);
 				fill = G.Colors.WarnFill;
@@ -590,6 +601,12 @@ namespace ReSekai
 
 		private void OfferInstall()
 		{
+			// The restart ends the app: not in the middle of a sync or a download, which it would cut off without a word.
+			if (busy && ReSekaiInstaller.Restarts)
+			{
+				Say("正在处理其他任务，请在任务完成后再重启更新。");
+				return;
+			}
 			if (!ReSekaiInstaller.Restarts) ReSekaiUpdate.Install();
 			else Ask("重启更新到 " + ReSekaiUpdate.Latest + "？", "程序会关闭，换好文件后自动重新打开，设置和数据保留。", "重启更新", false, ReSekaiUpdate.Install);
 		}
@@ -683,7 +700,9 @@ namespace ReSekai
 			}
 			// Return answers yes while no ring shows (with the ring, Return presses the button it is on). Not in the frame
 			// the question opened: the press that opened it must not answer it.
-			bool enter = Event.current.type == EventType.Layout && askFrame != Time.frameCount && !G.NavShown && !ReSekaiInput.Typing
+			// Not for a question whose answer destroys something (clearing the cache, stopping a job): Return on a keyboard
+			// in use for something else answered those at once; they take a click, or the ring moved onto the button.
+			bool enter = Event.current.type == EventType.Layout && askFrame != Time.frameCount && !G.NavShown && !ReSekaiInput.Typing && !askDanger
 				&& ReSekaiInput.PressedOnKeyboard(ReSekaiAction.Confirm);
 			if (enter) askFrame = Time.frameCount;   // once, whatever passes follow in this frame
 			if (G.Button(yes, askYes, ReSekaiIcon.None, askDanger ? G.Look.Destructive : G.Look.Accent, false, null, null, 14) || enter)
@@ -923,16 +942,25 @@ namespace ReSekai
 						ReSekaiShared.Follow(ReSekaiShared.MasterUrl, typed.Trim().EndsWith("/") ? typed.Trim() : typed.Trim() + "/");
 					}
 				}
-				s.Explain("下次同步时生效，连不上时自动换用其他来源。", "连不上或太慢时自动换用其他几个来源；自己填写的地址不会被替换。", ReSekaiWeb.Active ? 12f : 18f);
+				s.Explain("下次同步时生效，无法连接时自动换用其他来源。", "无法连接或速度过慢时自动换用其他来源；自行填写的地址不会被替换。", ReSekaiWeb.Active ? 12f : 18f);
 			}
 			if (!ReSekaiWeb.Active)
 			{
 				s.Label("游戏资源");
-				int picked = G.Segmented(s.Take(G.LargeControlHeight + 4f, 8f), ReSekaiSource.Names, ReSekaiSource.Index, 14);
-				if (picked >= 0 && picked != ReSekaiSource.Index) ReSekaiSource.Index = picked;
-				if (ReSekaiSource.FellBack) s.Note("镜像这次连不上或尚未更新，已改用官方；下次同步会先试镜像。", G.WarnColor);
-				else if (ReSekaiSource.Mirror) s.Explain("从 MoeSekai 镜像下载，不连接官方服务器。", "速度可能不稳定；连不上或尚未更新时自动改用官方。两边下载的文件通用，下次同步时生效。");
-				else s.Explain("从官方服务器下载。", "两边下载的文件通用，下次同步时生效。");
+				if (!ReSekaiSource.Offered)
+				{
+					// A Mac takes the iOS files, which only the official servers have. The choice was shown there all the same:
+					// 镜像 could be picked and stayed lit while every download went to the official servers (2026-12-16).
+					s.Explain("从官方服务器下载。", "Mac 版使用的游戏资源，MoeSekai 镜像尚未提供，因此固定从官方服务器下载。");
+				}
+				else
+				{
+					int picked = G.Segmented(s.Take(G.LargeControlHeight + 4f, 8f), ReSekaiSource.Names, ReSekaiSource.Index, 14);
+					if (picked >= 0 && picked != ReSekaiSource.Index) ReSekaiSource.Index = picked;
+					if (ReSekaiSource.FellBack) s.Note("镜像暂不可用或尚未更新，本次已改用官方服务器；下次同步时会优先尝试镜像。", G.WarnColor);
+					else if (ReSekaiSource.Mirror) s.Explain("从 MoeSekai 镜像下载，不连接官方服务器。", "速度可能不稳定；无法连接或尚未更新时自动改用官方服务器。两处下载的文件通用，下次同步时生效。");
+					else s.Explain("从官方服务器下载。", "两边下载的文件通用，下次同步时生效。");
+				}
 			}
 			s.End();
 			GUI.enabled = was;
@@ -975,21 +1003,20 @@ namespace ReSekai
 			float px = size.x + 18f + nw + 8f + uw + 18f;
 			Rect rootRect = new Rect(px, size.y, size.xMax - px - 14f, size.height);
 			string root = ReSekaiCache.Root;
-			if (G.Measure(root, 12, false, ReSekaiFont.Mono) > rootRect.width && G.Hover(rootRect)) G.SetTip(root);
-			G.Line(rootRect, root, 12, G.TextDim, false, TextAnchor.MiddleLeft, ReSekaiFont.Mono);
+			G.PathLine(rootRect, root, 12, G.TextDim);
 
 			s.Label("缓存位置");
 			var row = new G.Row(s.Take(G.LargeControlHeight, 10f), 8f);
 			Rect reset = row.FromRight(G.ButtonWidth("恢复默认", ReSekaiIcon.None, 14, 44f, null, ReSekaiIcon.None, null, false, 16f));
 			Rect save = row.FromRight(G.ButtonWidth("保存位置", ReSekaiIcon.None, 14, 44f, null, ReSekaiIcon.None, null, true, 16f));
-			cacheRootInput = G.TextField(row.Rest(), "rs-cache-root", cacheRootInput, 260, "留空为默认", ReSekaiIcon.None, ReSekaiFont.Mono, false, TextAnchor.MiddleLeft, 12);
+			cacheRootInput = G.TextField(row.Rest(), "rs-cache-root", cacheRootInput, 260, "留空为默认", ReSekaiIcon.None, ReSekaiFont.Mono, false, TextAnchor.MiddleLeft, 12, true);
 			if (G.Button(save, "保存位置", ReSekaiIcon.None, G.Look.Panel, false, null, null, 14, ReSekaiIcon.None, null, true)) ApplyCacheRoot(cacheRootInput);
 			if (G.Button(reset, "恢复默认", ReSekaiIcon.None, G.Look.Line, false, null, null, 14))
 			{
 				cacheRootInput = string.Empty;
 				ApplyCacheRoot(string.Empty);
 			}
-			s.Note("所有程序下次启动时生效，原来的文件不会搬过去。", null, string.IsNullOrEmpty(cacheMessage) ? 14f : 6f);
+			s.Note("所有程序下次启动时生效，原位置的文件不会迁移。", null, string.IsNullOrEmpty(cacheMessage) ? 14f : 6f);
 			if (!string.IsNullOrEmpty(cacheMessage))
 			{
 				s.Note(cacheMessage, cacheMessage.StartsWith("已") ? G.OutlineText : G.DangerText, 14f);
@@ -1017,7 +1044,7 @@ namespace ReSekai
 			try
 			{
 				ReSekaiCache.SetRoot(folder);
-				cacheMessage = "已保存，重启后生效。";
+				cacheMessage = "已保存，下次启动时生效。";
 			}
 			catch (Exception ex)
 			{
@@ -1121,7 +1148,7 @@ namespace ReSekai
 			}
 			s.Y -= 4f;
 			s.Explain("让 AI 助手通过 HTTP 控制本程序，不用时请关闭。",
-				$"开启后，拿到下面这句提示词的 AI 助手（任何能发 HTTP 请求的都行）可以控制本程序：{host.RemoteCan}。令牌只能操作本程序，不能执行命令。", 14f);
+				$"开启后，拿到下面这句提示词的 AI 助手（支持任意可发送 HTTP 请求的工具）可以控制本程序：{host.RemoteCan}。令牌只能操作本程序，不能执行命令。", 14f);
 			if (!string.IsNullOrEmpty(ReSekaiRemote.LastError)) s.Note(ReSekaiRemote.LastError, G.DangerText, 14f, 13);
 
 			// Addresses, token and the network switch share one raised group.
@@ -1141,8 +1168,8 @@ namespace ReSekai
 			Rect lanSwitch = new Rect(group.xMax - 14f - 44f, y + 12f, 44f, 24f);
 			float lanWidth = G.Measure("允许局域网访问", 13, true);
 			G.Text(new Rect(group.x + 14f, y, lanWidth + 4f, 48f), "允许局域网访问", 13, G.TextColor, true);
-			G.Line(new Rect(group.x + 14f + lanWidth + 10f, y, lanSwitch.x - group.x - lanWidth - 34f, 48f), "手机不连 USB、用 Wi-Fi 时需要", 12, G.TextFaint);
-			if (G.Switch(lanSwitch, lan, 0x4E02, "手机不连 USB、用 Wi-Fi 时需要") != lan)
+			G.Line(new Rect(group.x + 14f + lanWidth + 10f, y, lanSwitch.x - group.x - lanWidth - 34f, 48f), "手机通过 Wi-Fi 连接时需开启", 12, G.TextFaint);
+			if (G.Switch(lanSwitch, lan, 0x4E02, "手机通过 Wi-Fi 连接时需开启") != lan)
 			{
 				ReSekaiRemote.LanPreference = !lan;
 				if (ReSekaiRemote.IsRunning) ReSekaiRemote.Start(ReSekaiRemote.Port, null, !lan);
@@ -1175,7 +1202,7 @@ namespace ReSekai
 		{
 			G.Text(new Rect(group.x + 14f, y, 52f, 48f), "令牌", 13, G.TextDim);
 			var row = new G.Row(new Rect(group.x + 66f, y + 6f, group.width - 66f - 8f, 36f), 4f);
-			float renewWidth = G.ButtonWidth("换令牌", ReSekaiIcon.None, 13, 36f, null, ReSekaiIcon.None, null, true, 14f);
+			float renewWidth = G.ButtonWidth("更换令牌", ReSekaiIcon.None, 13, 36f, null, ReSekaiIcon.None, null, true, 14f);
 			Rect renew = row.FromRight(renewWidth);
 			Rect copy = row.FromRight(G.ButtonWidth("复制", ReSekaiIcon.Copy, 13, 36f, null, ReSekaiIcon.None, null, false, 12f));
 			string showText = tokenShown ? "隐藏" : "显示";
@@ -1187,7 +1214,7 @@ namespace ReSekai
 				GUIUtility.systemCopyBuffer = ReSekaiRemote.Token;
 				Say("已复制令牌", ReSekaiToastKind.Success);
 			}
-			if (G.Button(renew, "换令牌", ReSekaiIcon.None, G.Look.Panel, false, "旧令牌立刻失效", null, 13, ReSekaiIcon.None, null, true))
+			if (G.Button(renew, "更换令牌", ReSekaiIcon.None, G.Look.Panel, false, "旧令牌立刻失效", null, 13, ReSekaiIcon.None, null, true))
 			{
 				ReSekaiRemote.NewToken();
 				Say("已换新令牌，旧令牌已失效", ReSekaiToastKind.Success);

@@ -1,0 +1,221 @@
+# Sampler states written in the game's shaders, for glsl2hlsl.py. Made by mksamplers.py from the Android app; do not edit.
+Area/Post	passes	7
+Area/Post	0	0	F	_BlitTexture	sampler_LinearClamp
+Area/Post	0	1	F	_BlitTexture	sampler_LinearClamp
+Area/Post	0	2	F	_BlitTexture	sampler_LinearClamp
+Area/Post	0	3	F	_BlitTexture	sampler_LinearClamp
+Area/Post	0	4	F	_BlitTexture	sampler_LinearClamp
+Hidden/AfterPostProcess/FadeOutBlend	passes	1
+Hidden/AfterPostProcess/FadeOutBlend	0	0	F	_BlitTexture	sampler_LinearClamp
+Hidden/CP/PostEffect/BoxBlur	passes	4
+Hidden/CP/PostEffect/BoxBlur	0	0	F	_BlitTexture	sampler_LinearClamp
+Hidden/CP/PostEffect/BoxBlur	0	1	F	_BlitTexture	sampler_LinearClamp
+Hidden/CP/PostEffect/BoxBlur	0	2	F	_BlitTexture	sampler_LinearClamp
+Hidden/CP/PostEffect/BoxBlur	0	3	F	_BlitTexture	sampler_LinearClamp
+Hidden/CP/PostEffect/UIEffect	passes	2
+Hidden/CP/PostEffect/UIEffect	0	0	F	_BlitTexture	sampler_LinearClamp
+Hidden/CP/PostEffect/UIEffect	0	1	F	_BlitTexture	sampler_LinearClamp
+Hidden/Mysekai/Bloom	passes	3
+Hidden/Mysekai/Bloom	0	0	F	_SourceTex	sampler_LinearClamp
+Hidden/Mysekai/Bloom	0	1	F	_SourceTex	sampler_LinearClamp
+Hidden/Mysekai/Bloom	0	2	F	_SourceTex	sampler_LinearClamp
+Hidden/Mysekai/Bloom	0	2	F	_SourceTexLowMip	sampler_LinearClamp
+Hidden/Mysekai/CoreBlit	passes	23
+Hidden/Mysekai/CoreBlit	0	0	F	_BlitTexture	sampler_PointClamp
+Hidden/Mysekai/CoreBlit	0	1	F	_BlitTexture	sampler_LinearClamp
+Hidden/Mysekai/CoreBlit	0	2	F	_BlitTexture	sampler_PointClamp
+Hidden/Mysekai/CoreBlit	0	3	F	_BlitTexture	sampler_LinearClamp
+Hidden/Mysekai/CoreBlit	0	4	F	_BlitTexture	sampler_PointClamp
+Hidden/Mysekai/CoreBlit	0	5	F	_BlitTexture	sampler_LinearClamp
+Hidden/Mysekai/CoreBlit	0	6	F	_BlitTexture	sampler_PointRepeat
+Hidden/Mysekai/CoreBlit	0	7	F	_BlitTexture	sampler_LinearRepeat
+Hidden/Mysekai/CoreBlit	0	8	F	_BlitTexture	sampler_LinearRepeat
+Hidden/Mysekai/CoreBlit	0	9	F	_BlitTexture	sampler_PointClamp
+Hidden/Mysekai/CoreBlit	0	10	F	_BlitTexture	sampler_LinearClamp
+Hidden/Mysekai/CoreBlit	0	11	F	_BlitTexture	sampler_PointRepeat
+Hidden/Mysekai/CoreBlit	0	12	F	_BlitTexture	sampler_LinearRepeat
+Hidden/Mysekai/CoreBlit	0	13	F	_BlitTexture	sampler_LinearRepeat
+Hidden/Mysekai/CoreBlit	0	14	F	_BlitCubeTexture	sampler_LinearRepeat
+Hidden/Mysekai/CoreBlit	0	15	F	_BlitCubeTexture	sampler_LinearRepeat
+Hidden/Mysekai/CoreBlit	0	16	F	_BlitCubeTexture	sampler_LinearRepeat
+Hidden/Mysekai/CoreBlit	0	17	F	_BlitCubeTexture	sampler_LinearRepeat
+Hidden/Mysekai/CoreBlit	0	18	F	_BlitTexture	sampler_LinearRepeat
+Hidden/Mysekai/CoreBlit	0	19	F	_BlitTexture	sampler_LinearRepeat
+Hidden/Mysekai/CoreBlit	0	20	F	_BlitTexture	sampler_LinearRepeat
+Hidden/Mysekai/CoreBlit	0	21	F	_BlitCubeTexture	sampler_PointRepeat
+Hidden/Mysekai/CoreBlit	0	22	F	_BlitCubeTexture	sampler_LinearRepeat
+Hidden/Mysekai/Diffusion	passes	3
+Hidden/Mysekai/Diffusion	0	0	F	_SourceTex	sampler_LinearClamp
+Hidden/Mysekai/Diffusion	0	1	F	_SourceTex	sampler_LinearClamp
+Hidden/Mysekai/Diffusion	0	2	F	_SourceTex	sampler_LinearClamp
+Hidden/Mysekai/Diffusion	0	2	F	_SourceTexLowMip	sampler_LinearClamp
+Hidden/Mysekai/FinalPost	passes	1
+Hidden/Mysekai/FinalPost	0	0	F	_BlitTexture	=sampler_LinearClamp;_FXAA3_11_CONSOLE=sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp;_FXAA3_11_CONSOLE+_POINT_SAMPLING=sampler_PointClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp;_FXAA3_11_PC_HIGH=sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp;_FXAA3_11_PC_HIGH+_POINT_SAMPLING=sampler_PointClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp;_FXAA3_11_PC_LOW=sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp;_FXAA3_11_PC_LOW+_POINT_SAMPLING=sampler_PointClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp;_FXAA3_11_PC_MEDIUM=sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp;_FXAA3_11_PC_MEDIUM+_POINT_SAMPLING=sampler_PointClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp;_POINT_SAMPLING=sampler_PointClamp
+Hidden/Mysekai/PostProcess/Sampling	passes	1
+Hidden/Mysekai/PostProcess/Sampling	0	0	F	_BlitTexture	own
+Hidden/Mysekai/UberPostProcess	passes	1
+Hidden/Mysekai/UberPostProcess	0	0	F	_Bloom_Texture	sampler_LinearClamp
+Hidden/Mysekai/UberPostProcess	0	0	F	_SkyDiffusionTex	sampler_LinearClamp
+Hidden/Mysekai/UberPostProcess	0	0	F	_SourceTex	sampler_LinearClamp
+Hidden/Sekai/PostEffect/Copy	passes	1
+Hidden/Sekai/PostEffect/Copy	0	0	F	_BlitTexture	own
+Hidden/Sekai/Scenario/Post	passes	3
+Hidden/Sekai/Scenario/Post	0	0	F	_BlitTexture	sampler_LinearClamp
+Hidden/Sekai/Scenario/Post	0	1	F	_BlitTexture	sampler_LinearClamp
+Hidden/Sekai/Scenario/Post	0	2	F	_BlitTexture	sampler_LinearClamp
+Hidden/Sekai/SubpixelMorphologicalAntialiasing	passes	3
+Hidden/Sekai/SubpixelMorphologicalAntialiasing	0	0	F	_BlitTexture	sampler_PointClamp
+Hidden/Sekai/SubpixelMorphologicalAntialiasing	0	1	F	_AreaTexture	sampler_LinearClamp
+Hidden/Sekai/SubpixelMorphologicalAntialiasing	0	1	F	_BlitTexture	sampler_LinearClamp
+Hidden/Sekai/SubpixelMorphologicalAntialiasing	0	1	F	_SearchTexture	sampler_LinearClamp
+Hidden/Sekai/SubpixelMorphologicalAntialiasing	0	2	F	_BlendTexture	sampler_LinearClamp
+Hidden/Sekai/SubpixelMorphologicalAntialiasing	0	2	F	_BlitTexture	sampler_LinearClamp
+Hidden/Sekai/V2/SekaiDepthOfField	passes	9
+Hidden/Sekai/V2/SekaiDepthOfField	0	0	F	_BlitTexture	own
+Hidden/Sekai/V2/SekaiDepthOfField	0	0	F	_DepthTexture	sampler_LinearClamp
+Hidden/Sekai/V2/SekaiDepthOfField	0	1	F	_BlitTexture	own
+Hidden/Sekai/V2/SekaiDepthOfField	0	2	F	_BlitTexture	own
+Hidden/Sekai/V2/SekaiDepthOfField	0	3	F	_BlitTexture	own
+Hidden/Sekai/V2/SekaiDepthOfField	0	4	F	_BlitTexture	own
+Hidden/Sekai/V2/SekaiDepthOfField	0	5	F	_BlitTexture	own
+Hidden/Sekai/V2/SekaiDepthOfField	0	5	F	_BlurFgMidTex	sampler_LinearClamp
+Hidden/Sekai/V2/SekaiDepthOfField	0	6	F	_BlitTexture	own
+Hidden/Sekai/V2/SekaiDepthOfField	0	6	F	_BlurFgLowTex	sampler_LinearClamp
+Hidden/Sekai/V2/SekaiDepthOfField	0	7	F	_BlitTexture	own
+Hidden/Sekai/V2/SekaiDepthOfField	0	7	F	_BlurBgLowTex	sampler_LinearClamp
+Hidden/Sekai/V2/SekaiDepthOfField	0	7	F	_BlurFgLowTex	sampler_LinearClamp
+Hidden/Sekai/V2/SekaiDepthOfField	0	8	F	_BlitTexture	own
+Hidden/Sekai/V2/SekaiDepthOfField	0	8	F	_BlurBgLowTex	sampler_LinearClamp
+Hidden/Sekai/V2/UberPost	passes	5
+Hidden/Sekai/V2/UberPost	0	1	F	_BlitTexture	sampler_LinearClamp
+Hidden/Sekai/V2/UberPost	0	2	F	_BlitTexture	sampler_LinearClamp
+Hidden/Sekai/V2/UberPost	0	3	F	_BlitTexture	sampler_LinearClamp
+Hidden/Sekai/V2/UberPost	0	4	F	_BlitTexture	sampler_LinearClamp
+Hidden/SekaiRP/PostEffect/Bloom	passes	6
+Hidden/SekaiRP/PostEffect/Bloom	0	1	F	_BlitTexture	sampler_LinearClamp
+Hidden/SekaiRP/PostEffect/Bloom	0	2	F	_BlitTexture	sampler_LinearClamp
+Hidden/Sirius/FastDof	passes	6
+Hidden/Sirius/FastDof	0	0	F	_CameraDepthTexture	sampler_PointClamp
+Hidden/Sirius/FastDof	0	1	F	_CocTexture	sampler_PointClamp
+Hidden/Sirius/FastDof	0	1	F	_SourceTex	sampler_PointClamp
+Hidden/Sirius/FastDof	0	2	F	_SourceTex	sampler_PointClamp
+Hidden/Sirius/FastDof	0	3	F	_LowSourceTex	sampler_LinearClamp
+Hidden/Sirius/FastDof	0	3	F	_SourceTex	sampler_LinearClamp
+Hidden/Sirius/FastDof	0	4	F	_DiagonalBlurTex	sampler_LinearClamp
+Hidden/Sirius/FastDof	0	4	F	_VerticalBlurTex	sampler_LinearClamp
+Hidden/Sirius/FastDof	0	5	F	_CocTexture	sampler_LinearClamp
+Hidden/Sirius/FastDof	0	5	F	_HexaBlurTex	sampler_LinearClamp
+Hidden/Universal Render Pipeline/Blit	passes	1
+Hidden/Universal Render Pipeline/Blit	0	0	F	_BlitTexture	own
+Hidden/Universal Render Pipeline/Bloom	passes	4
+Hidden/Universal Render Pipeline/Bloom	0	0	F	_BlitTexture	sampler_LinearClamp
+Hidden/Universal Render Pipeline/Bloom	0	1	F	_BlitTexture	sampler_LinearClamp
+Hidden/Universal Render Pipeline/Bloom	0	2	F	_BlitTexture	sampler_LinearClamp
+Hidden/Universal Render Pipeline/Bloom	0	3	F	_BlitTexture	sampler_LinearClamp
+Hidden/Universal Render Pipeline/Bloom	0	3	F	_SourceTexLowMip	sampler_LinearClamp
+Hidden/Universal Render Pipeline/Edge Adaptive Spatial Upsampling	passes	1
+Hidden/Universal Render Pipeline/Edge Adaptive Spatial Upsampling	0	0	F	_BlitTexture	sampler_LinearClamp
+Hidden/Universal Render Pipeline/FinalPost	passes	1,1
+Hidden/Universal Render Pipeline/FinalPost	0	0	F	_BlitTexture	=sampler_LinearClamp;_DITHERING=sampler_LinearClamp;_DITHERING+_FILM_GRAIN=sampler_LinearClamp;_DITHERING+_FILM_GRAIN+_FXAA=sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp;_DITHERING+_FILM_GRAIN+_FXAA+_LINEAR_TO_SRGB_CONVERSION=sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp;_DITHERING+_FILM_GRAIN+_FXAA+_LINEAR_TO_SRGB_CONVERSION+_POINT_SAMPLING=sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_PointClamp;_DITHERING+_FILM_GRAIN+_FXAA+_LINEAR_TO_SRGB_CONVERSION+_RCAS=sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp;_DITHERING+_FILM_GRAIN+_FXAA+_POINT_SAMPLING=sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_PointClamp;_DITHERING+_FILM_GRAIN+_FXAA+_RCAS=sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp;_DITHERING+_FILM_GRAIN+_LINEAR_TO_SRGB_CONVERSION=sampler_LinearClamp;_DITHERING+_FILM_GRAIN+_LINEAR_TO_SRGB_CONVERSION+_POINT_SAMPLING=sampler_PointClamp;_DITHERING+_FILM_GRAIN+_POINT_SAMPLING=sampler_PointClamp;_DITHERING+_FXAA=sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp;_DITHERING+_FXAA+_LINEAR_TO_SRGB_CONVERSION=sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp;_DITHERING+_FXAA+_LINEAR_TO_SRGB_CONVERSION+_POINT_SAMPLING=sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_PointClamp;_DITHERING+_FXAA+_LINEAR_TO_SRGB_CONVERSION+_RCAS=sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp;_DITHERING+_FXAA+_POINT_SAMPLING=sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_PointClamp;_DITHERING+_FXAA+_RCAS=sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp;_DITHERING+_LINEAR_TO_SRGB_CONVERSION=sampler_LinearClamp;_DITHERING+_LINEAR_TO_SRGB_CONVERSION+_POINT_SAMPLING=sampler_PointClamp;_DITHERING+_POINT_SAMPLING=sampler_PointClamp;_FILM_GRAIN=sampler_LinearClamp;_FILM_GRAIN+_FXAA=sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp;_FILM_GRAIN+_FXAA+_LINEAR_TO_SRGB_CONVERSION=sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp;_FILM_GRAIN+_FXAA+_LINEAR_TO_SRGB_CONVERSION+_POINT_SAMPLING=sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_PointClamp;_FILM_GRAIN+_FXAA+_LINEAR_TO_SRGB_CONVERSION+_RCAS=sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp;_FILM_GRAIN+_FXAA+_POINT_SAMPLING=sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_PointClamp;_FILM_GRAIN+_FXAA+_RCAS=sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp;_FILM_GRAIN+_LINEAR_TO_SRGB_CONVERSION=sampler_LinearClamp;_FILM_GRAIN+_LINEAR_TO_SRGB_CONVERSION+_POINT_SAMPLING=sampler_PointClamp;_FILM_GRAIN+_POINT_SAMPLING=sampler_PointClamp;_FXAA=sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp;_FXAA+_LINEAR_TO_SRGB_CONVERSION=sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp;_FXAA+_LINEAR_TO_SRGB_CONVERSION+_POINT_SAMPLING=sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_PointClamp;_FXAA+_LINEAR_TO_SRGB_CONVERSION+_RCAS=sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp;_FXAA+_POINT_SAMPLING=sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_PointClamp;_FXAA+_RCAS=sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp;_LINEAR_TO_SRGB_CONVERSION=sampler_LinearClamp;_LINEAR_TO_SRGB_CONVERSION+_POINT_SAMPLING=sampler_PointClamp;_POINT_SAMPLING=sampler_PointClamp
+Hidden/Universal Render Pipeline/FinalPost	0	0	F	_BlueNoise_Texture	sampler_PointRepeat
+Hidden/Universal Render Pipeline/FinalPost	0	0	F	_Grain_Texture	sampler_LinearRepeat
+Hidden/Universal Render Pipeline/FinalPost	1	0	F	_BlitTexture	=sampler_LinearClamp;_DITHERING=sampler_LinearClamp;_DITHERING+_FILM_GRAIN=sampler_LinearClamp;_DITHERING+_FILM_GRAIN+_FXAA=sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp;_DITHERING+_FILM_GRAIN+_FXAA+_LINEAR_TO_SRGB_CONVERSION=sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp;_DITHERING+_FILM_GRAIN+_FXAA+_LINEAR_TO_SRGB_CONVERSION+_POINT_SAMPLING=sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_PointClamp;_DITHERING+_FILM_GRAIN+_FXAA+_LINEAR_TO_SRGB_CONVERSION+_RCAS=sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp;_DITHERING+_FILM_GRAIN+_FXAA+_POINT_SAMPLING=sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_PointClamp;_DITHERING+_FILM_GRAIN+_FXAA+_RCAS=sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp;_DITHERING+_FILM_GRAIN+_LINEAR_TO_SRGB_CONVERSION=sampler_LinearClamp;_DITHERING+_FILM_GRAIN+_LINEAR_TO_SRGB_CONVERSION+_POINT_SAMPLING=sampler_PointClamp;_DITHERING+_FILM_GRAIN+_LINEAR_TO_SRGB_CONVERSION+_RCAS=sampler_LinearClamp;_DITHERING+_FILM_GRAIN+_POINT_SAMPLING=sampler_PointClamp;_DITHERING+_FILM_GRAIN+_RCAS=sampler_LinearClamp;_DITHERING+_FXAA=sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp;_DITHERING+_FXAA+_LINEAR_TO_SRGB_CONVERSION=sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp;_DITHERING+_FXAA+_LINEAR_TO_SRGB_CONVERSION+_POINT_SAMPLING=sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_PointClamp;_DITHERING+_FXAA+_LINEAR_TO_SRGB_CONVERSION+_RCAS=sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp;_DITHERING+_FXAA+_POINT_SAMPLING=sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_PointClamp;_DITHERING+_FXAA+_RCAS=sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp;_DITHERING+_LINEAR_TO_SRGB_CONVERSION=sampler_LinearClamp;_DITHERING+_LINEAR_TO_SRGB_CONVERSION+_POINT_SAMPLING=sampler_PointClamp;_DITHERING+_LINEAR_TO_SRGB_CONVERSION+_RCAS=sampler_LinearClamp;_DITHERING+_POINT_SAMPLING=sampler_PointClamp;_DITHERING+_RCAS=sampler_LinearClamp;_FILM_GRAIN=sampler_LinearClamp;_FILM_GRAIN+_FXAA=sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp;_FILM_GRAIN+_FXAA+_LINEAR_TO_SRGB_CONVERSION=sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp;_FILM_GRAIN+_FXAA+_LINEAR_TO_SRGB_CONVERSION+_POINT_SAMPLING=sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_PointClamp;_FILM_GRAIN+_FXAA+_LINEAR_TO_SRGB_CONVERSION+_RCAS=sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp;_FILM_GRAIN+_FXAA+_POINT_SAMPLING=sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_PointClamp;_FILM_GRAIN+_FXAA+_RCAS=sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp;_FILM_GRAIN+_LINEAR_TO_SRGB_CONVERSION=sampler_LinearClamp;_FILM_GRAIN+_LINEAR_TO_SRGB_CONVERSION+_POINT_SAMPLING=sampler_PointClamp;_FILM_GRAIN+_LINEAR_TO_SRGB_CONVERSION+_RCAS=sampler_LinearClamp;_FILM_GRAIN+_POINT_SAMPLING=sampler_PointClamp;_FILM_GRAIN+_RCAS=sampler_LinearClamp;_FXAA=sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp;_FXAA+_LINEAR_TO_SRGB_CONVERSION=sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp;_FXAA+_LINEAR_TO_SRGB_CONVERSION+_POINT_SAMPLING=sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_PointClamp;_FXAA+_LINEAR_TO_SRGB_CONVERSION+_RCAS=sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp;_FXAA+_POINT_SAMPLING=sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_PointClamp;_FXAA+_RCAS=sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp;_LINEAR_TO_SRGB_CONVERSION=sampler_LinearClamp;_LINEAR_TO_SRGB_CONVERSION+_POINT_SAMPLING=sampler_PointClamp;_LINEAR_TO_SRGB_CONVERSION+_RCAS=sampler_LinearClamp;_POINT_SAMPLING=sampler_PointClamp;_RCAS=sampler_LinearClamp
+Hidden/Universal Render Pipeline/FinalPost	1	0	F	_BlueNoise_Texture	sampler_PointRepeat
+Hidden/Universal Render Pipeline/FinalPost	1	0	F	_Grain_Texture	sampler_LinearRepeat
+Hidden/Universal Render Pipeline/LutBuilderHdr	passes	1
+Hidden/Universal Render Pipeline/LutBuilderHdr	0	0	F	_CurveBlue	sampler_LinearClamp
+Hidden/Universal Render Pipeline/LutBuilderHdr	0	0	F	_CurveGreen	sampler_LinearClamp
+Hidden/Universal Render Pipeline/LutBuilderHdr	0	0	F	_CurveHueVsHue	sampler_LinearClamp
+Hidden/Universal Render Pipeline/LutBuilderHdr	0	0	F	_CurveHueVsSat	sampler_LinearClamp
+Hidden/Universal Render Pipeline/LutBuilderHdr	0	0	F	_CurveLumVsSat	sampler_LinearClamp
+Hidden/Universal Render Pipeline/LutBuilderHdr	0	0	F	_CurveMaster	sampler_LinearClamp
+Hidden/Universal Render Pipeline/LutBuilderHdr	0	0	F	_CurveRed	sampler_LinearClamp
+Hidden/Universal Render Pipeline/LutBuilderHdr	0	0	F	_CurveSatVsSat	sampler_LinearClamp
+Hidden/Universal Render Pipeline/LutBuilderLdr	passes	1
+Hidden/Universal Render Pipeline/LutBuilderLdr	0	0	F	_CurveBlue	sampler_LinearClamp
+Hidden/Universal Render Pipeline/LutBuilderLdr	0	0	F	_CurveGreen	sampler_LinearClamp
+Hidden/Universal Render Pipeline/LutBuilderLdr	0	0	F	_CurveHueVsHue	sampler_LinearClamp
+Hidden/Universal Render Pipeline/LutBuilderLdr	0	0	F	_CurveHueVsSat	sampler_LinearClamp
+Hidden/Universal Render Pipeline/LutBuilderLdr	0	0	F	_CurveLumVsSat	sampler_LinearClamp
+Hidden/Universal Render Pipeline/LutBuilderLdr	0	0	F	_CurveMaster	sampler_LinearClamp
+Hidden/Universal Render Pipeline/LutBuilderLdr	0	0	F	_CurveRed	sampler_LinearClamp
+Hidden/Universal Render Pipeline/LutBuilderLdr	0	0	F	_CurveSatVsSat	sampler_LinearClamp
+Hidden/Universal Render Pipeline/Sampling	passes	1
+Hidden/Universal Render Pipeline/Sampling	0	0	F	_BlitTexture	own
+Hidden/Universal Render Pipeline/Scaling Setup	passes	1
+Hidden/Universal Render Pipeline/Scaling Setup	0	0	F	_BlitTexture	_FXAA=sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_PointClamp;_FXAA_AND_GAMMA_20=sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_LinearClamp,sampler_PointClamp;_GAMMA_20=sampler_PointClamp
+Hidden/Universal Render Pipeline/Stop NaN	passes	1
+Hidden/Universal Render Pipeline/Stop NaN	0	0	F	_BlitTexture	sampler_PointClamp
+Hidden/Universal Render Pipeline/SubpixelMorphologicalAntialiasing	passes	3
+Hidden/Universal Render Pipeline/SubpixelMorphologicalAntialiasing	0	0	F	_BlitTexture	sampler_PointClamp
+Hidden/Universal Render Pipeline/SubpixelMorphologicalAntialiasing	0	1	F	_AreaTexture	sampler_LinearClamp
+Hidden/Universal Render Pipeline/SubpixelMorphologicalAntialiasing	0	1	F	_BlitTexture	sampler_LinearClamp
+Hidden/Universal Render Pipeline/SubpixelMorphologicalAntialiasing	0	1	F	_SearchTexture	sampler_LinearClamp
+Hidden/Universal Render Pipeline/SubpixelMorphologicalAntialiasing	0	2	F	_BlendTexture	sampler_LinearClamp
+Hidden/Universal Render Pipeline/SubpixelMorphologicalAntialiasing	0	2	F	_BlitTexture	sampler_LinearClamp
+Hidden/Universal Render Pipeline/TemporalAA	passes	6
+Hidden/Universal Render Pipeline/TemporalAA	0	0	F	_BlitTexture	sampler_PointClamp
+Hidden/Universal Render Pipeline/TemporalAA	0	0	F	_TaaAccumulationTex	sampler_LinearClamp
+Hidden/Universal Render Pipeline/TemporalAA	0	0	F	_TaaMotionVectorTex	sampler_LinearClamp
+Hidden/Universal Render Pipeline/TemporalAA	0	1	F	_BlitTexture	sampler_PointClamp
+Hidden/Universal Render Pipeline/TemporalAA	0	1	F	_CameraDepthTexture	sampler_PointClamp
+Hidden/Universal Render Pipeline/TemporalAA	0	1	F	_TaaAccumulationTex	sampler_LinearClamp
+Hidden/Universal Render Pipeline/TemporalAA	0	1	F	_TaaMotionVectorTex	sampler_LinearClamp
+Hidden/Universal Render Pipeline/TemporalAA	0	2	F	_BlitTexture	sampler_PointClamp
+Hidden/Universal Render Pipeline/TemporalAA	0	2	F	_CameraDepthTexture	sampler_PointClamp
+Hidden/Universal Render Pipeline/TemporalAA	0	2	F	_TaaAccumulationTex	sampler_LinearClamp
+Hidden/Universal Render Pipeline/TemporalAA	0	2	F	_TaaMotionVectorTex	sampler_LinearClamp
+Hidden/Universal Render Pipeline/TemporalAA	0	3	F	_BlitTexture	sampler_PointClamp
+Hidden/Universal Render Pipeline/TemporalAA	0	3	F	_CameraDepthTexture	sampler_PointClamp
+Hidden/Universal Render Pipeline/TemporalAA	0	3	F	_TaaAccumulationTex	sampler_LinearClamp
+Hidden/Universal Render Pipeline/TemporalAA	0	3	F	_TaaMotionVectorTex	sampler_LinearClamp
+Hidden/Universal Render Pipeline/TemporalAA	0	4	F	_BlitTexture	sampler_PointClamp
+Hidden/Universal Render Pipeline/TemporalAA	0	4	F	_CameraDepthTexture	sampler_PointClamp
+Hidden/Universal Render Pipeline/TemporalAA	0	4	F	_TaaAccumulationTex	sampler_LinearClamp
+Hidden/Universal Render Pipeline/TemporalAA	0	4	F	_TaaMotionVectorTex	sampler_LinearClamp
+Hidden/Universal Render Pipeline/TemporalAA	0	5	F	_BlitTexture	sampler_PointClamp
+Hidden/Universal Render Pipeline/UberPost	passes	1
+Hidden/Universal Render Pipeline/UberPost	0	0	F	_BlitTexture	sampler_LinearClamp
+Hidden/Universal Render Pipeline/UberPost	0	0	F	_Bloom_Texture	sampler_LinearClamp
+Hidden/Universal Render Pipeline/UberPost	0	0	F	_BlueNoise_Texture	sampler_PointRepeat
+Hidden/Universal Render Pipeline/UberPost	0	0	F	_InternalLut	sampler_LinearClamp
+Hidden/Universal Render Pipeline/UberPost	0	0	F	_LensDirt_Texture	sampler_LinearClamp
+Hidden/Universal Render Pipeline/UberPost	0	0	F	_UserLut	sampler_LinearClamp
+Hidden/Universal Render Pipeline/XR/XRMirrorView	passes	2
+Hidden/Universal Render Pipeline/XR/XRMirrorView	0	0	F	_SourceTex	sampler_LinearClamp
+Hidden/Universal Render Pipeline/XR/XRMirrorView	0	1	F	_SourceTex	sampler_LinearClamp
+Hidden/Universal/CoreBlit	passes	23
+Hidden/Universal/CoreBlit	0	0	F	_BlitTexture	sampler_PointClamp
+Hidden/Universal/CoreBlit	0	1	F	_BlitTexture	sampler_LinearClamp
+Hidden/Universal/CoreBlit	0	2	F	_BlitTexture	sampler_PointClamp
+Hidden/Universal/CoreBlit	0	3	F	_BlitTexture	sampler_LinearClamp
+Hidden/Universal/CoreBlit	0	4	F	_BlitTexture	sampler_PointClamp
+Hidden/Universal/CoreBlit	0	5	F	_BlitTexture	sampler_LinearClamp
+Hidden/Universal/CoreBlit	0	6	F	_BlitTexture	sampler_PointRepeat
+Hidden/Universal/CoreBlit	0	7	F	_BlitTexture	sampler_LinearRepeat
+Hidden/Universal/CoreBlit	0	8	F	_BlitTexture	sampler_LinearRepeat
+Hidden/Universal/CoreBlit	0	9	F	_BlitTexture	sampler_PointClamp
+Hidden/Universal/CoreBlit	0	10	F	_BlitTexture	sampler_LinearClamp
+Hidden/Universal/CoreBlit	0	11	F	_BlitTexture	sampler_PointRepeat
+Hidden/Universal/CoreBlit	0	12	F	_BlitTexture	sampler_LinearRepeat
+Hidden/Universal/CoreBlit	0	13	F	_BlitTexture	sampler_LinearRepeat
+Hidden/Universal/CoreBlit	0	14	F	_BlitCubeTexture	sampler_LinearRepeat
+Hidden/Universal/CoreBlit	0	15	F	_BlitCubeTexture	sampler_LinearRepeat
+Hidden/Universal/CoreBlit	0	16	F	_BlitCubeTexture	sampler_LinearRepeat
+Hidden/Universal/CoreBlit	0	17	F	_BlitCubeTexture	sampler_LinearRepeat
+Hidden/Universal/CoreBlit	0	18	F	_BlitTexture	sampler_LinearRepeat
+Hidden/Universal/CoreBlit	0	19	F	_BlitTexture	sampler_LinearRepeat
+Hidden/Universal/CoreBlit	0	20	F	_BlitTexture	sampler_LinearRepeat
+Hidden/Universal/CoreBlit	0	21	F	_BlitCubeTexture	sampler_PointRepeat
+Hidden/Universal/CoreBlit	0	22	F	_BlitCubeTexture	sampler_LinearRepeat
+Hidden/Universal/CoreBlitColorAndDepth	passes	2
+Hidden/Universal/CoreBlitColorAndDepth	0	0	F	_BlitTexture	sampler_LinearClamp
+Hidden/Universal/CoreBlitColorAndDepth	0	1	F	_BlitTexture	sampler_LinearClamp
+Hidden/Universal/CoreBlitColorAndDepth	0	1	F	_InputDepthTexture	sampler_PointClamp
+Hidden/Universal/HDRDebugView	passes	2
+Hidden/Universal/HDRDebugView	0	0	F	_BlitTexture	sampler_PointClamp
+Hidden/Universal/HDRDebugView	0	1	F	_BlitTexture	sampler_PointClamp
+Hidden/Universal/HDRDebugView	0	1	F	_xyBuffer	sampler_PointClamp
+Universal Render Pipeline/Lit	passes	2
+Universal Render Pipeline/Lit	0	0	F	_DitheringTexture	sampler_PointRepeat
+Universal Render Pipeline/Lit	0	1	F	_DitheringTexture	sampler_PointRepeat

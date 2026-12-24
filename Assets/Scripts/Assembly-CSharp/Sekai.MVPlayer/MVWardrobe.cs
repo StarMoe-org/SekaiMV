@@ -30,9 +30,60 @@ namespace Sekai.MVPlayer
 			foreach (UserCharacterCostume3D d in defaults)
 			{
 				MVPresets.Costume kept = MVPresets.WornBy(d.characterId, d.unit);
-				list.Add(kept == null ? d : new UserCharacterCostume3D(d.characterId, d.unit, kept.head, kept.hair, kept.body));
+				list.Add(kept == null ? d : Wearable(d.characterId, d.unit, kept.head, kept.hair, kept.body, d));
 			}
 			Users.UpdateAll(new SuiteUser { userCharacterCostume3ds = list.ToArray() });
+		}
+
+		/// <summary>
+		/// A kept costume as it can be put on now. One of another region (MVServers) is not there while that region is
+		/// switched off or was never synced: the character's default takes its place, what is saved stays as it is. One that
+		/// Japan has got since is Japan's.
+		/// </summary>
+		public static UserCharacterCostume3D Wearable(int characterId, string unit, int head, int hair, int body, UserCharacterCostume3D fallback = null)
+		{
+			Dictionary<int, MasterCostume3D> costumes = CP.SingletonMonoBehaviour<MasterDataManager>.Instance.GetMasterCostume3DDictionary();
+			bool Missing(int id) => id >= MVServerCostumes.FirstId && !costumes.ContainsKey(id);
+			if (Missing(head) || Missing(hair) || Missing(body))
+			{
+				head = InJapan(head, costumes);
+				hair = InJapan(hair, costumes);
+				body = InJapan(body, costumes);
+				fallback = fallback ?? defaults.FirstOrDefault(d => d.characterId == characterId && d.unit == unit) ?? defaults.FirstOrDefault(d => d.characterId == characterId);
+				if (fallback != null)
+				{
+					if (Missing(head)) head = fallback.headCostume3dId;
+					if (Missing(hair)) hair = fallback.hairCostume3dId;
+					if (Missing(body)) body = fallback.bodyCostume3dId;
+				}
+			}
+			return new UserCharacterCostume3D(characterId, unit, head, hair, body);
+		}
+
+		/// <summary>The name of a kept costume, asked for every frame: one that is not there now is no error.</summary>
+		public static string NameOf(int id)
+		{
+			Dictionary<int, MasterCostume3D> costumes = CP.SingletonMonoBehaviour<MasterDataManager>.Instance.GetMasterCostume3DDictionary();
+			if (costumes.TryGetValue(InJapan(id, costumes), out MasterCostume3D c)) return c.name;
+			return id >= MVServerCostumes.FirstId ? "其他区服的服装（未加载）" : null;
+		}
+
+		private static readonly Dictionary<int, int> japanOf = new Dictionary<int, int>();
+		private static Dictionary<int, MasterCostume3D> japanOfData;
+
+		private static int InJapan(int id, Dictionary<int, MasterCostume3D> costumes)
+		{
+			if (id < MVServerCostumes.FirstId || costumes.ContainsKey(id)) return id;
+			if (!ReferenceEquals(japanOfData, costumes))
+			{
+				japanOfData = costumes;
+				japanOf.Clear();
+			}
+			if (!japanOf.TryGetValue(id, out int japan))
+			{
+				japanOf[id] = japan = MVServerCostumes.JapanOf(id, costumes, CP.SingletonMonoBehaviour<MasterDataManager>.Instance.GetMasterCostume3DModelMap());
+			}
+			return japan != 0 ? japan : id;
 		}
 
 		/// <summary>

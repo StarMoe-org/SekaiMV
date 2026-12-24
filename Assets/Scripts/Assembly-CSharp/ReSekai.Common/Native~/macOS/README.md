@@ -84,37 +84,60 @@ build ends. Nothing is taken from another build of the game.
   converted; the next build of any platform through these build scripts puts them back first. Opening the editor or
   building from its menu does not: restore them with git in that case.
 - Only `GLSLPROGRAM … ENDGLSL` changes; the ShaderLab around it stays byte-identical.
-- No rule names a shader. A construct the converter does not know stops the build with the file and the line, so a
-  shader that changed upstream is either converted correctly or reported, never silently wrong.
-  `python3 glsl2hlsl.py --check <files>` does the same without writing anything.
+- No rule names a shader. What the converter does not know (a function, a type, an `#if` on something that is no keyword of
+  the pass, a table that does not fit) stops the build with the file, the pass and the line; a shader that Unity then
+  cannot compile stops it too. `python3 glsl2hlsl.py --check <files>` tries the conversion without writing anything.
 - A file whose programs need the `GL_OES_EGL_image_external` extension (Android's external images, which exist in
   OpenGL ES only: CRI's Android movie shaders in SekaiST) is left as it is and listed in the build log. It has no
   program on Metal, as on any device without the extension.
 
 What the conversion has to know beyond syntax (GL and Metal disagree on these, and HLSLcc resolved them for GL):
 
-- A vertex stage that uses no matrix writes clip space by hand (full-screen passes). Its depth goes from GL's −w…w to
+- A position that comes from no matrix is clip space written by hand (full-screen passes). Its depth goes from GL's −w…w to
   Metal's reversed 0…w, and with `Cull Off` the y axis is turned over, which keeps texture coordinates and picture
-  in step the way Unity's own Metal shaders do. Stages that use matrices get the right clip space from Unity's matrices.
-- `_BlitTexture` in such a pass (the source of a blit, URP's name) is read through an inline linear clamp sampler, as
-  URP's own shaders do. The GLSL carries no sampler states; with the texture's own state the game's post-processing
-  wrapped at the picture's borders and fringed along edges (blur and aberration taps).
+  in step the way Unity's own Metal shaders do. Where a script gives the position (a tile of an atlas, a lens flare), the
+  script has already turned it for the platform: the picture stays in its place and the texture coordinates of the quad are
+  turned instead. Positions that come from matrices get the right clip space from Unity's matrices.
+- Clip depth again, where a shader turns it into something else: the distance for the fog, or the blur radius that the
+  characters write for depth of field. The GLSL has OpenGL's formulas for it, so on Metal the fog and the blur came out
+  wrong. In programs that have such a formula (near + far, clip z + near, a fog factor), the vertex stage runs twice: the
+  position is taken with Metal's depth, everything handed on to the fragment stage with OpenGL's. The compiler merges what
+  is the same.
+- Precision. `mediump` is the game's `half` and stays half (`min16float`, Metal `half`), for variables, constants, stage
+  inputs and outputs and textures (`Texture2D<min16float4>`; a cast after the read is not enough, the compiler then keeps
+  the float value). A GLSL statement here is one GPU instruction, which the game runs in the highest precision of what it
+  reads and writes; HLSL decides operator by operator. So `Precision` reads every line: in a mediump statement it marks the
+  literals and constructors, in a highp one it widens the mediump values first (`rs_f`).
+- Sampler states written in a shader (`sampler_LinearClamp`, `sampler_PointClamp`, ...). OpenGL ES has none, so the GLSL does
+  not mention them, but the Vulkan programs in the same Android app do. `mksamplers.py` reads them from there into
+  `samplers.tsv`: shader, subshader, pass, stage, texture, sampler; for the few textures that are read in two ways, the
+  reads in program order per keyword set. The table is made by the script only, never by hand. For a shader that is not in
+  it, `_BlitTexture` (the source of a full-screen pass, URP's name) is read with a linear clamp sampler and every other
+  texture with its own state, as on Windows and Android.
 - `gl_FragCoord.w` is 1/w.
+
+How close it is: 2082 variants of the shaders of all six apps were drawn with the same made-up inputs by the converted shader
+and by the game's iOS one (test only; first colour target, depth not compared). 1909 gave a picture, 57 of them in one flat
+colour; 1811 differ by at most one level of 255 in their worst pixel, half of all by nothing at all. Of the shaders seen in
+use in the apps' test runs none differs by more than a few levels anywhere, apart from the cases under Limits.
 
 Limits:
 
-- Inline sampler states (`sampler_LinearClamp`, `sampler_PointClamp`, …) are not in the GLSL. Apart from the rule
-  above every texture is sampled with its own state, as in the Windows and Android builds; where the game asked for
-  another filter, or for the blit source's own state (its plain copy shader does), the result differs slightly.
-- Everything is computed in `float`; the game's iOS build uses `half` for `mediump`. Screenshots of the same frame differ
-  from the iOS shaders' by about one level of 255 on average, with no visible structure; precision is the likely
-  cause, it was not separated from the sampler difference above.
+- The compiler may keep more precision than the game's program has (it takes `min16float` as a permission). SMAA shows it:
+  the game keeps some of its coordinates in half, nearly a pixel at 1920, ours does not; the edges differ a little.
+- The game compiles some branches for APIs with reversed depth and textures that start at the top; the GLSL has OpenGL's.
+  The rules above make up for it in full-screen passes, fog and depth of field. Not made up for, and not seen in use in the
+  apps: the place of the flare light of the old render loop, grab passes of the UI
+  backgrounds, soft-masked UI drawn straight to the screen instead of into a texture, the depth offset by vertex colour in
+  the characters' passes for the old render loop, FastDof with an orthographic camera, the depth copy of an MSAA target,
+  URP's TAA and motion vectors (not offered in the apps).
 - Movies (CRI Mana) are not played: the sound library has no movie decoder, and `CriCore` turns Mana off on macOS.
 - An app without CRI's libraries for the other platforms (SekaiCP) gets no sound library.
 - Seven shaders in the project have an empty `SubShader` and print 「Parse error … unexpected '}'」 in every build
   log; they are not GLSL and are not touched.
 
-After the game or the upstream project updates: run `--check` on the shaders, `check_imports.py` on the built
+After the game or the upstream project updates: make `samplers.tsv` again from the new Android app
+(`python3 mksamplers.py <assets/bin/Data of the APK> samplers.tsv`, needs UnityPy), run `--check` on the shaders, `check_imports.py` on the built
 assemblies, build, and play a new MV. Shaders that arrive in the game's own asset bundles are the iOS ones and need
 no conversion.
 

@@ -1148,6 +1148,8 @@ namespace Sekai.Core
 				}
 				BodyRenderer = component;
 			}
+			// SekaiMV: some bodies do not use the head bone themselves (cos01003, cos01084): take it from the skeleton.
+			if (HeadJoint == null && headTransform != null) HeadJoint = headTransform.gameObject;
 			SetupSpringBone();
 			forceUpdateSpringBoneFrame = global::CP.SingletonMonoBehaviour<global::Sekai.MasterDataManager>.Instance.GetMasterConfigToInt("force_update_spring_bone_frame_count", forceUpdateSpringBoneFrame);
 			SetupAccessoryMaterial();

@@ -902,6 +902,37 @@ namespace Sekai
 				e => global::ReSekai.ReSekaiPaths.BundleFile(e.cacheDirectoryName, e.cacheFileName, e.hash, e.crc)));
 		}
 
+		/// <summary>SekaiMV: puts another region's bundle next to Japan's (MVServers). False when Japan has that name: Japan's is used.</summary>
+		public bool AddServerBundle(AssetBundleElement element)
+		{
+			if (serverAssetBundleInfo?.bundles == null)
+			{
+				return false;
+			}
+			if (serverAssetBundleInfo.bundles.TryGetValue(element.bundleName, out AssetBundleElement have))
+			{
+				// Added by an earlier sync of this run: the newer one takes its place.
+				bool isOther = have.cacheDirectoryName != null && have.cacheDirectoryName.StartsWith(global::ReSekai.ReSekaiCache.ServerPrefix, global::System.StringComparison.Ordinal);
+				if (isOther)
+				{
+					have.dependencies = null;
+					have.Copy(element);
+				}
+				return isOther;
+			}
+			serverAssetBundleInfo.bundles.Add(element.bundleName, element);
+			if (!serverAssetBundleCacheFileNameMap.ContainsKey(element.cacheFileName))
+			{
+				serverAssetBundleCacheFileNameMap.Add(element.cacheFileName, element);
+			}
+			if (!categoryResourceMap.TryGetValue(element.category, out global::System.Collections.Generic.List<string> names))
+			{
+				categoryResourceMap.Add(element.category, names = new global::System.Collections.Generic.List<string>());
+			}
+			names.Add(element.bundleName);
+			return true;
+		}
+
 		public int InitCategoryDownloadInfo(global::System.Collections.Generic.List<string> categoryNames, global::System.Collections.Generic.List<string> bundleNames = null)
 		{
 			if (categoryResourceMap != null)
@@ -1665,6 +1696,12 @@ namespace Sekai
 
 		private string CreateDownloadUrl(string bundleName, bool isRetry)
 		{
+			// SekaiMV: another region's bundle comes from that region's own server.
+			string other = global::Sekai.MVPlayer.MVServers.UrlOf(bundleName);
+			if (other != null)
+			{
+				return other;
+			}
 			if (global::ReSekai.ReSekaiSource.Mirror)
 			{
 				return global::ReSekai.ReSekaiWeb.BundleUrl(bundleName, serverAssetBundleInfo.bundles[bundleName].hash);
@@ -1677,13 +1714,14 @@ namespace Sekai
 			if (serverAssetBundleInfo.bundles.ContainsKey(bundleName))
 			{
 				// ReSekai mirror: no time stamp, the URL carries the bundle's hash and caches may keep it.
-				string url = CreateDownloadUrl(bundleName, isRetry) + (global::ReSekai.ReSekaiSource.Mirror ? string.Empty : string.Format("?t={0}", global::System.DateTime.Now.ToString("yyyyMMddHHmmss")));
+				bool isOther = global::Sekai.MVPlayer.MVServers.UrlOf(bundleName) != null;   // no time stamp, and Japan's cookie stays with Japan
+				string url = CreateDownloadUrl(bundleName, isRetry) + (isOther || global::ReSekai.ReSekaiSource.Mirror ? string.Empty : string.Format("?t={0}", global::System.DateTime.Now.ToString("yyyyMMddHHmmss")));
 				string serverInfoAssetBundleName = GetServerInfoAssetBundleName(bundleName);
 				CreateAssetBundleCacheDirectory(serverAssetBundleInfo.bundles[bundleName].cacheDirectoryName);
 				// ReSekai: written under a temporary name, the shared folder may get the same file from another app meanwhile.
 				string downloadTemp = global::ReSekai.ReSekaiCache.TempFor(serverInfoAssetBundleName);
 				AssetBundleDownloadHandler donwloadHandler = new AssetBundleDownloadHandler(fileSize: (int)serverAssetBundleInfo.bundles[bundleName].fileSize, path: downloadTemp, buffer: downloadTempBuffer);
-				www.Get(url, donwloadHandler, downloadRequestHeaders);
+				www.Get(url, donwloadHandler, isOther ? null : downloadRequestHeaders);
 				www.SendRequest();
 				yield return StartCoroutine(www.WaitForResponseForAssetBundle(OnDownloadProgress));
 				if (www.ResultInfo.HttpStatus == global::CP.HttpResult.Status.Success)
@@ -2065,7 +2103,7 @@ namespace Sekai
 				onDemandFetches[name] = webFetch;
 				return webFetch.Task;
 			}
-			string cookie = global::ReSekai.ReSekaiSource.Mirror ? null : global::CP.SingletonMonoBehaviour<global::Sekai.UserAccountManager>.Instance.SignedCookieSignature;
+			string cookie = global::ReSekai.ReSekaiSource.Mirror || global::Sekai.MVPlayer.MVServers.UrlOf(name) != null ? null : global::CP.SingletonMonoBehaviour<global::Sekai.UserAccountManager>.Instance.SignedCookieSignature;
 			global::System.Net.Http.HttpClient http = OnDemandHttp;
 			global::System.Threading.CancellationTokenSource skip = new global::System.Threading.CancellationTokenSource();
 			OnDemandFetch fetch = new OnDemandFetch

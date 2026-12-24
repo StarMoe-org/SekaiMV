@@ -102,6 +102,15 @@ public static class ReSekaiMacBuild
 
 		ReSekaiBuild.ApplyIcon(app);
 		RestoreShaders();   // left over from a build that was killed
+		// Unity finishes a build with a shader that does not compile, only without that program. The shaders of the project
+		// with an empty SubShader report no name and are no part of the conversion; (on d3d11) is the editor's own preview.
+		var broken = new System.Collections.Generic.List<string>();
+		void NoteShaderError(string message, string stack, LogType type)
+		{
+			if (!message.StartsWith("Shader error in '", StringComparison.Ordinal) || message.StartsWith("Shader error in ''", StringComparison.Ordinal)) return;
+			if (!message.Contains("(on d3d11)")) lock (broken) broken.Add(message);
+		}
+		Application.logMessageReceivedThreaded += NoteShaderError;
 		try
 		{
 			ConvertShaders();
@@ -109,8 +118,10 @@ public static class ReSekaiMacBuild
 		}
 		finally
 		{
+			Application.logMessageReceivedThreaded -= NoteShaderError;
 			RestoreShaders();
 		}
+		if (broken.Count > 0) throw new InvalidOperationException($"{broken.Count} 处着色器编译失败，应用不完整：\n" + string.Join("\n", broken.Distinct().Take(20)));
 		SetLanguage(Path.Combine(destination, "Contents", "Info.plist"));
 		if (UsesCri()) BuildAudio(Path.Combine(destination, "Contents", "PlugIns", "cri_ware_unity.bundle"));
 		if (HasPlugin("*Live2DCubismCore*")) BuildLive2D(Path.Combine(destination, "Contents", "PlugIns", "Live2DCubismCore.bundle"));

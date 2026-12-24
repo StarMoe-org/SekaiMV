@@ -62,6 +62,26 @@ namespace Sekai.Scripts.Live.Character
 			}
 		}
 
+		// ReSekai (2026-12-16): the table above was never emptied, here as in the game (7.1.0 has no removal either). Each
+		// entry holds its controller, and through it the eye material and texture of a model long destroyed: every MV
+		// watched left 11 of each behind (measured; with the table cleared they were freed). A phone session is short;
+		// a desktop one is not.
+		private void OnDestroy()
+		{
+			int key = 0;
+			bool found = false;
+			foreach (global::System.Collections.Generic.KeyValuePair<int, CharacterEyeMaterialController> pair in _materialControllers)
+			{
+				if (ReferenceEquals(pair.Value, this))
+				{
+					key = pair.Key;
+					found = true;
+					break;
+				}
+			}
+			if (found) _materialControllers.Remove(key);
+		}
+
 		private void SetMaterialProperty(int materialIndex, int propertyId, float value)
 		{
 			global::UnityEngine.MaterialPropertyBlock propertyBlock = GetPropertyBlock(materialIndex);

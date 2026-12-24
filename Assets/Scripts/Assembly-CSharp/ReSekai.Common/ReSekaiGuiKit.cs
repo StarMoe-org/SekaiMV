@@ -100,6 +100,33 @@ namespace ReSekai
 		private static Rect scrollVisible;
 
 		public static GUIStyle ThinScrollbar { get; private set; }
+		/// <summary>Half of the least length of the thin scrollbar's thumb, in GUI units (above and below its share of the list).</summary>
+		private const int ThumbPad = 14;
+		private static GUIStyle thinThumb;
+
+		/// <summary>
+		/// The thin scrollbar's thumb for a view this tall: at least 28 units long, less in a view too short for that (a
+		/// sixth of the view above and below). Call before the scroll view is begun and <see cref="ThumbForAny"/> after.
+		/// </summary>
+		private static void ThumbFor(float viewHeight)
+		{
+			if (thinThumb == null) return;
+			SetThumbPad(Mathf.Clamp(Mathf.FloorToInt(viewHeight / 6f), 3, ThumbPad));
+		}
+
+		/// <summary>The full least length again, for the scroll views GUILayout makes (the player's drawer).</summary>
+		private static void ThumbForAny()
+		{
+			if (thinThumb != null) SetThumbPad(ThumbPad);
+		}
+
+		private static void SetThumbPad(int pad)
+		{
+			RectOffset padding = thinThumb.padding;
+			if (padding.top == pad && padding.bottom == pad) return;
+			padding.top = pad;
+			padding.bottom = pad;
+		}
 
 		// ------------------------------------------------------------------ setup
 
@@ -107,6 +134,9 @@ namespace ReSekai
 		{
 			textStyles.Clear();
 			fieldStyles.Clear();
+			unseenText.Clear();
+			drawnStyles.Clear();
+			pathFits.Clear();
 		}
 
 		/// <summary>Called by EnsureSkin once the skin and its fonts exist.</summary>
@@ -183,8 +213,11 @@ namespace ReSekai
 			// A thin rounded scrollbar; GUI finds its thumb and buttons by name in the skin.
 			Texture2D pill = PillTexture(6, new Color(0.45f, 0.44f, 0.63f, 0.5f));
 			ThinScrollbar = new GUIStyle { name = ThinScrollbarName, fixedWidth = 6f, margin = new RectOffset(6, 0, 0, 0) };
-			var thumb = new GUIStyle { name = ThinScrollbarName + "thumb", fixedWidth = 6f, border = new RectOffset(3, 3, 3, 3) };
+			// The thumb's length is its share of the list plus the style's vertical padding (GUI's slider adds it): with none a
+			// list of several hundred rows left a dot. BeginScroll lowers it for a view too short for the full padding.
+			var thumb = new GUIStyle { name = ThinScrollbarName + "thumb", fixedWidth = 6f, border = new RectOffset(3, 3, 3, 3), padding = new RectOffset(0, 0, ThumbPad, ThumbPad) };
 			thumb.normal.background = pill;
+			thinThumb = thumb;
 			var up = new GUIStyle { name = ThinScrollbarName + "upbutton", fixedHeight = 0f, fixedWidth = 6f };
 			var down = new GUIStyle { name = ThinScrollbarName + "downbutton", fixedHeight = 0f, fixedWidth = 6f };
 			var custom = new List<GUIStyle>(skin.customStyles ?? new GUIStyle[0]) { ThinScrollbar, thumb, up, down };
@@ -573,6 +606,89 @@ namespace ReSekai
 			SameFace(cut, text);
 			return cut;
 		}
+
+		/// <summary>
+		/// A path on one line. One that does not fit is cut in its middle, on a separator where there is one, so that its
+		/// start and above all its last parts stay readable (<see cref="Fit"/> cuts the end, which is the part that tells
+		/// two folders apart); the whole path is then the tooltip.
+		/// </summary>
+		public static void PathLine(Rect r, string path, int size, Color color, ReSekaiFont font = ReSekaiFont.Mono)
+		{
+			if (string.IsNullOrEmpty(path)) return;
+			string shown = FitMiddle(path, r.width, size, font);
+			if (!ReferenceEquals(shown, path) && Hover(r)) SetTip(path);
+			if (Event.current.type != EventType.Repaint) return;
+			Text(r, shown, size, color, false, TextAnchor.MiddleLeft, false, font);
+		}
+
+		/// <summary>The text, or its start, an ellipsis and its end (about a third and two thirds of the room), that fits <paramref name="width"/>.</summary>
+		public static string FitMiddle(string text, float width, int size, ReSekaiFont font = ReSekaiFont.Ui)
+		{
+			if (string.IsNullOrEmpty(text)) return text;
+			int face = FaceFor(text, font, false);
+			if (MeasureDrawn(text, size, face) <= width) return text;
+			// Its own key: Fit keeps the end-cut of the same text and width in the same table.
+			string key = text + "\u0002" + Mathf.FloorToInt(width) + "\u0002" + size + "m" + (int)font + "\u0002" + Mathf.RoundToInt(Scale * 100f);
+			if (fitted.TryGetValue(key, out string cut))
+			{
+				SameFace(cut, text);
+				return cut;
+			}
+			// The longest end that fits two thirds of the room, moved forward to just after a separator when one is near.
+			float room = width - MeasureDrawn("…", size, face);
+			int tail = 0, lo = 0, hi = text.Length - 1;
+			while (lo < hi)
+			{
+				int mid = (lo + hi + 1) / 2;
+				if (MeasureDrawn(text.Substring(text.Length - mid), size, face) <= room * 0.66f) lo = mid;
+				else hi = mid - 1;
+			}
+			tail = lo;
+			int from = text.Length - tail;
+			int slash = from < text.Length ? text.IndexOfAny(PathSeparators, from) : -1;
+			if (slash >= 0 && slash - from <= 12 && slash < text.Length - 1) from = slash;
+			string end = text.Substring(from);
+			// The longest start that fits what is left.
+			float left = room - MeasureDrawn(end, size, face);
+			lo = 0; hi = from;
+			while (lo < hi)
+			{
+				int mid = (lo + hi + 1) / 2;
+				if (MeasureDrawn(text.Substring(0, mid), size, face) <= left) lo = mid;
+				else hi = mid - 1;
+			}
+			cut = text.Substring(0, lo) + "…" + end;
+			if (fitted.Count > 600) fitted.Clear();
+			fitted[key] = cut;
+			SameFace(cut, text);
+			return cut;
+		}
+
+		private static readonly Dictionary<int, GUIStyle> drawnStyles = new Dictionary<int, GUIStyle>();
+
+		/// <summary>
+		/// How wide the text comes out on screen, in GUI units. The GUI draws text at the font size times the interface's
+		/// scale, so its letters are as wide as they are at that size, while GUIStyle.CalcSize counts them at the size
+		/// itself, each rounded to whole pixels there: a long path of the monospaced face measured some percent short at
+		/// some scales and ran into the button beside it (12-16, CP settings at 很大). The wider of the two counts.
+		/// </summary>
+		private static float MeasureDrawn(string text, int size, int face)
+		{
+			float plain = MeasureFace(text, size, face);
+			if (string.IsNullOrEmpty(text) || Scale <= 0f || Mathf.Abs(Scale - 1f) < 0.01f) return plain;
+			GUIStyle style = FaceStyle(face, size, TextAnchor.MiddleLeft, false, false);
+			int pixels = Mathf.Max(1, Mathf.RoundToInt(style.fontSize * Scale));
+			int key = (pixels << 8) | face;
+			if (!drawnStyles.TryGetValue(key, out GUIStyle scaled))
+			{
+				scaled = new GUIStyle(style) { fontSize = pixels };
+				drawnStyles[key] = scaled;
+			}
+			tempContent.text = text;
+			return Mathf.Max(plain, scaled.CalcSize(tempContent).x / Scale);
+		}
+
+		private static readonly char[] PathSeparators = { '/', '\\' };
 
 		/// <summary>Wrapped text from the top left of the rectangle. Always Source Han Sans (Rodin's line box is two em tall).</summary>
 		public static void Paragraph(Rect r, string text, int size, Color color, bool bold = false, TextAnchor anchor = TextAnchor.UpperLeft)
@@ -1144,6 +1260,36 @@ namespace ReSekai
 			}
 			const float pad = 4f;
 			float spare = r.width - pad * 2f - total;
+			// Too many for the width: first the labels move closer together, then they are set smaller (down to 10), and
+			// only then are they cut. Nothing changes where they fit.
+			float inset = 8f;
+			if (spare < 0f)
+			{
+				float room = r.width - pad * 2f;
+				for (int size = fontSize; ; size--)
+				{
+					float text = 0f;
+					for (int i = 0; i < n; i++)
+					{
+						segmentWidths[i] = Mathf.Ceil(Measure(labels[i], size, true, font));
+						text += segmentWidths[i];
+					}
+					float between = Mathf.Min(22f, (room - text) / n);
+					if (between < 8f && size > 10) continue;
+					fontSize = size;
+					between = Mathf.Max(between, 2f);
+					inset = Mathf.Min(8f, between);
+					total = 0f;
+					for (int i = 0; i < n; i++)
+					{
+						segmentWidths[i] += between;
+						total += segmentWidths[i];
+					}
+					break;
+				}
+				spare = Mathf.Min(0f, room - total);
+				if (spare > -0.5f) spare = 0f;
+			}
 			int result = -1;
 			float x = r.x + pad;
 			for (int i = 0; i < n; i++)
@@ -1165,7 +1311,7 @@ namespace ReSekai
 				else if (on && palette.Dark) Round(s, inner, SlatePill(false, false));
 				else if (on) AccentSurface(s, inner, hover, down);
 				else if (hover) Round(s, inner, down ? palette.Press : palette.Hover);
-				string label = Fit(labels[i], s.width - 8f, fontSize, on, font);
+				string label = Fit(labels[i], s.width - inset, fontSize, on, font);
 				string segmentTip = tips != null && i < tips.Length ? tips[i] : null;
 				if (label != labels[i]) segmentTip = segmentTip != null ? labels[i] + "\n" + segmentTip : labels[i];
 				Tip(segmentTip, hover, focused);
@@ -1266,7 +1412,7 @@ namespace ReSekai
 		/// surroundings instead of lighter).
 		/// </summary>
 		public static string TextField(Rect r, string controlName, string value, int maxLength, string placeholder = null, ReSekaiIcon icon = ReSekaiIcon.None,
-			ReSekaiFont font = ReSekaiFont.Ui, bool inset = false, TextAnchor anchor = TextAnchor.MiddleLeft, int fontSize = 14)
+			ReSekaiFont font = ReSekaiFont.Ui, bool inset = false, TextAnchor anchor = TextAnchor.MiddleLeft, int fontSize = 14, bool path = false)
 		{
 			float radius = Mathf.Min(22f, r.height * 0.5f);
 			int left = icon != ReSekaiIcon.None ? 44 : 16;
@@ -1290,8 +1436,65 @@ namespace ReSekai
 					Text(new Rect(r.x + left + 1f, r.y, room, r.height), shown, fontSize, TextFaint, false, anchor, true, font);
 				}
 			}
+			GUIStyle style = FieldStyle(fontSize, font, anchor, left);
+			// A path (path: true) that does not fit, while the field is not being typed in: its start, an ellipsis and its
+			// end, as PathLine shows one, with the whole path as the tooltip. The field itself stays underneath, its text
+			// unseen, so a click still puts the cursor in it (and then the whole path shows, scrolled as usual).
+			if (path && !focused && !string.IsNullOrEmpty(value))
+			{
+				float room = r.width - left - 12f;
+				string shown = PathShown(controlName, value, room, fontSize, font);
+				if (!ReferenceEquals(shown, value))
+				{
+					if (Hover(r)) SetTip(value);
+					if (Event.current.type == EventType.Repaint) Text(new Rect(r.x + left, r.y, room, r.height), shown, fontSize, TextColor, false, anchor, false, font);
+					style = UnseenText(style);
+				}
+			}
 			GUI.SetNextControlName(controlName);
-			return GUI.TextField(r, value ?? string.Empty, maxLength, FieldStyle(fontSize, font, anchor, left));
+			return GUI.TextField(r, value ?? string.Empty, maxLength, style);
+		}
+
+		private static readonly Dictionary<GUIStyle, GUIStyle> unseenText = new Dictionary<GUIStyle, GUIStyle>();
+
+		/// <summary>The field style with its text drawn clear (the text shown is drawn by the caller).</summary>
+		private static GUIStyle UnseenText(GUIStyle style)
+		{
+			if (unseenText.TryGetValue(style, out GUIStyle unseen)) return unseen;
+			unseen = new GUIStyle(style);
+			foreach (GUIStyleState state in new[] { unseen.normal, unseen.hover, unseen.focused, unseen.active, unseen.onNormal, unseen.onHover, unseen.onFocused, unseen.onActive })
+			{
+				state.textColor = Color.clear;
+			}
+			unseenText[style] = unseen;
+			return unseen;
+		}
+
+		private struct PathFit
+		{
+			public string Value, Shown;
+			public float Room, Scale;
+			public int Size;
+			public ReSekaiFont Font;
+		}
+
+		private static readonly Dictionary<string, PathFit> pathFits = new Dictionary<string, PathFit>();
+
+		/// <summary>
+		/// FitMiddle for a path field, worked out again only when its path, room, size or the interface scale changes: the
+		/// record drawer draws its field on every GUI event while it is open, so nothing is measured there frame after frame.
+		/// The path itself (the same string) when it fits.
+		/// </summary>
+		private static string PathShown(string controlName, string value, float room, int size, ReSekaiFont font)
+		{
+			if (pathFits.TryGetValue(controlName, out PathFit f) && f.Room == room && f.Scale == Scale && f.Size == size && f.Font == font
+				&& string.Equals(f.Value, value))
+			{
+				return f.Shown ?? value;
+			}
+			string shown = FitMiddle(value, room, size, font);
+			pathFits[controlName] = new PathFit { Value = value, Shown = ReferenceEquals(shown, value) ? null : shown, Room = room, Scale = Scale, Size = size, Font = font };
+			return shown;
 		}
 
 		private static string imeOffField;

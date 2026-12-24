@@ -14,7 +14,7 @@ namespace ReSekai
 	/// <summary>
 	/// Opens encrypted Sekai AssetBundles for AssetBundle.LoadFromStream / LoadFromStreamAsync.
 	/// - On Android / iOS / Editor: returns the native zero-overhead AssetBundleStream directly.
-	///   Exceptions, as a converted copy: meshes that scripts read, and the character shaders on old Mali drivers.
+	///   Exceptions, as a converted copy: meshes that scripts read, and the character and road shaders on Mali GPUs.
 	/// - On Windows / Linux / macOS Standalone (OpenGLCore):
 	///   1. Decrypts the Sekai 4-byte header + 128-byte bit-inversion cleanly.
 	///   2. Patches UnityFS SerializedFile targetPlatform (Android=13 -> Win64=19 / Linux64=24 / OSX=2).
@@ -35,9 +35,9 @@ namespace ReSekai
 
 		public static Stream OpenBundleStream(string storagePath)
 		{
-			bool readable = KeepsMeshesReadable(storagePath), precise = KeepsFullPrecision(storagePath);
+			bool readable = KeepsMeshesReadable(storagePath), fixShaders = FixesShaders(storagePath);
 			int runtimeTargetPlatform = ConversionPlatform;
-			if (runtimeTargetPlatform < 0 && !readable && !precise)
+			if (runtimeTargetPlatform < 0 && !readable && !fixShaders)
 			{
 				return OpenAsStored(storagePath);
 			}
@@ -46,13 +46,13 @@ namespace ReSekai
 			// The patched copy goes to a session file: the page's files keep their bytes in browser memory, outside the
 			// wasm heap (which never shrinks, and WebGL drawing breaks past 2 GB). A MemoryStream would hold the whole
 			// bundle in the managed heap for as long as the bundle is open.
-			string cachePath = GetPatchedPath(storagePath, readable, precise);
+			string cachePath = GetPatchedPath(storagePath, readable, fixShaders);
 			Stream cached = TryOpenPatched(cachePath);
 			if (cached != null) return cached;
 			byte[] plain = ReadDecrypted(storagePath);
 			try
 			{
-				byte[] patched = PatchUnityFsBundle(plain, runtimeTargetPlatform, readable, precise);
+				byte[] patched = PatchUnityFsBundle(plain, runtimeTargetPlatform, readable, fixShaders);
 				return StorePatched(cachePath, patched) ?? new MemoryStream(patched, writable: false);
 			}
 			catch (Exception ex)
@@ -62,7 +62,7 @@ namespace ReSekai
 				return new MemoryStream(plain, writable: false);
 			}
 #else
-			string cachePath = GetPatchedPath(storagePath, readable, precise);
+			string cachePath = GetPatchedPath(storagePath, readable, fixShaders);
 			Stream cached = TryOpenPatched(cachePath);
 			if (cached != null) return cached;
 
@@ -84,7 +84,7 @@ namespace ReSekai
 			}
 			try
 			{
-				byte[] patched = PatchUnityFsBundle(decrypted, runtimeTargetPlatform, readable, precise);
+				byte[] patched = PatchUnityFsBundle(decrypted, runtimeTargetPlatform, readable, fixShaders);
 				return StorePatched(cachePath, patched) ?? new MemoryStream(patched, writable: false);
 			}
 			catch (Exception ex)
@@ -128,11 +128,11 @@ namespace ReSekai
 		}
 
 		// =========================================================================
-		// Character shaders on old Mali drivers
+		// Shaders that fail on Mali GPUs
 		// =========================================================================
 
-		/// <summary>Files registered by <see cref="UseBundle"/> for <see cref="breaksMixedPrecision"/>, by their path on disk.</summary>
-		private static readonly HashSet<string> precisePaths = new HashSet<string>();
+		/// <summary>Files registered by <see cref="UseBundle"/>, by their path on disk.</summary>
+		private static readonly HashSet<string> fixedShaderPaths = new HashSet<string>();
 
 		/// <summary>
 		/// The GLES driver of the first Valhall Mali chips hands the character shader wrong texture coordinates when the
@@ -141,12 +141,24 @@ namespace ReSekai
 		/// </summary>
 		private static bool breaksMixedPrecision = false;
 
+		private const string RoadShader = "Mysekai/Fixture/Road";
+
+		/// <summary>
+		/// Placed road tiles are drawn by instanced programs that read each tile's data from storage buffers, one of them
+		/// in the vertex stage. Mali's GLES drivers allow none there, so nothing was drawn (HONOR X10: 2026-12). On such a
+		/// device the tile's data travels in its matrix (<see cref="PackRoad"/>) and the programs read it from there.
+		/// </summary>
+		public static bool RoadWithoutBuffers { get; private set; }
+
 #if UNITY_ANDROID && !UNITY_EDITOR
 		[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
 		private static void CheckDriver()
 		{
 			breaksMixedPrecision = IsOldValhallDriver(SystemInfo.graphicsDeviceName, SystemInfo.graphicsDeviceVersion);
 			if (breaksMixedPrecision) Debug.Log("[ReSekaiBundlePatcher] character shaders in full precision: " + SystemInfo.graphicsDeviceVersion);
+			// -road-without-buffers: the same on any GPU, for tests.
+			RoadWithoutBuffers = SystemInfo.maxComputeBufferInputsVertex < 1 || Array.IndexOf(ReSekaiRemote.CommandLine(), "-road-without-buffers") >= 0;
+			if (RoadWithoutBuffers) Debug.Log("[ReSekaiBundlePatcher] road shader without buffers: " + SystemInfo.graphicsDeviceVersion);
 		}
 #endif
 
@@ -161,14 +173,13 @@ namespace ReSekai
 		/// <summary>Tells which bundle a file holds, before it is opened.</summary>
 		public static void UseBundle(string bundleName, string storagePath)
 		{
-			if (!breaksMixedPrecision || bundleName != "shader/live") return;
-			lock (precisePaths) precisePaths.Add(storagePath);
+			if (!(breaksMixedPrecision && bundleName == "shader/live") && !(RoadWithoutBuffers && bundleName == "mysekai/shader")) return;
+			lock (fixedShaderPaths) fixedShaderPaths.Add(storagePath);
 		}
 
-		private static bool KeepsFullPrecision(string storagePath)
+		private static bool FixesShaders(string storagePath)
 		{
-			if (!breaksMixedPrecision) return false;
-			lock (precisePaths) return precisePaths.Contains(storagePath);
+			lock (fixedShaderPaths) return fixedShaderPaths.Contains(storagePath);
 		}
 
 		/// <summary>The two with that mix: 25 highp numbers and one mediump. Eyes, accessories and the rest are drawn right.</summary>
@@ -213,10 +224,10 @@ namespace ReSekai
 		/// <summary>Main thread only; the worker threads of <see cref="PrepareAsync"/> read the cached value.</summary>
 		public static string PatchedDirectory => patchedDirectory ?? (patchedDirectory = ReSekaiPaths.Patched);
 
-		private static string GetPatchedPath(string storagePath, bool readable, bool precise = false)
+		private static string GetPatchedPath(string storagePath, bool readable, bool fixShaders = false)
 		{
 			var info = new FileInfo(storagePath);
-			string suffix = (readable ? "_r" : string.Empty) + (precise ? "_h" : string.Empty);
+			string suffix = (readable ? "_r" : string.Empty) + (fixShaders ? "_h" : string.Empty);
 			return Path.Combine(PatchedDirectory, $"{PatchedPrefix(storagePath)}_{(info.Exists ? info.Length : 0L):x}_{(info.Exists ? info.LastWriteTimeUtc.Ticks : 0L):x}_v{PatchVersion}{suffix}.ab");
 		}
 
@@ -324,12 +335,12 @@ namespace ReSekai
 		{
 #if !UNITY_WEBGL
 			int platform = ConversionPlatform;
-			bool readable = KeepsMeshesReadable(storagePath), precise = KeepsFullPrecision(storagePath);
-			if ((platform < 0 && !readable && !precise) || IsPatchFailure(storagePath) || !File.Exists(storagePath))
+			bool readable = KeepsMeshesReadable(storagePath), fixShaders = FixesShaders(storagePath);
+			if ((platform < 0 && !readable && !fixShaders) || IsPatchFailure(storagePath) || !File.Exists(storagePath))
 			{
 				return System.Threading.Tasks.Task.CompletedTask;
 			}
-			string cachePath = GetPatchedPath(storagePath, readable, precise);
+			string cachePath = GetPatchedPath(storagePath, readable, fixShaders);
 			if (File.Exists(cachePath))
 			{
 				return System.Threading.Tasks.Task.CompletedTask;
@@ -344,7 +355,7 @@ namespace ReSekai
 				{
 					try
 					{
-						WritePatched(cachePath, PatchUnityFsBundle(ReadDecrypted(storagePath), platform, readable, precise));
+						WritePatched(cachePath, PatchUnityFsBundle(ReadDecrypted(storagePath), platform, readable, fixShaders));
 					}
 					catch (Exception ex)
 					{
@@ -468,7 +479,7 @@ namespace ReSekai
 			public string Path;
 		}
 
-		public static byte[] PatchUnityFsBundle(byte[] src, int targetPlatform, bool readableMeshes = false, bool fullPrecision = false)
+		public static byte[] PatchUnityFsBundle(byte[] src, int targetPlatform, bool readableMeshes = false, bool fixShaders = false)
 		{
 			int pos = 0;
 			string sig = ReadCString(src, ref pos);
@@ -633,7 +644,7 @@ namespace ReSekai
 				// Meshes whose vertices sit in the .resS (see PatchMeshObject).
 				bool needsObjectPatch = SerializedFileContainsClassId(probeBuf, 43);
 #else
-				bool needsObjectPatch = ((targetPlatform >= 0 || fullPrecision) && SerializedFileContainsClassId(probeBuf, 48))
+				bool needsObjectPatch = ((targetPlatform >= 0 || fixShaders) && SerializedFileContainsClassId(probeBuf, 48))
 					|| (readableMeshes && SerializedFileContainsClassId(probeBuf, 43));
 #endif
 #if RESEKAI_CONVERT_TEXTURES
@@ -652,7 +663,7 @@ namespace ReSekai
 						byte[] cab = new byte[(int)node.Size];
 						CopyFromBlocks(blocks, blkStarts, cFirst, cLast, node.Offset, cab, 0, cab.Length);
 
-						byte[] newCab = PatchSerializedFileObjects(cab, targetPlatform, readableMeshes, fullPrecision, path => ReadNode(src, blocks, nodes, path), out bool cabChanged, out var newNodes);
+						byte[] newCab = PatchSerializedFileObjects(cab, targetPlatform, readableMeshes, fixShaders, path => ReadNode(src, blocks, nodes, path), out bool cabChanged, out var newNodes);
 						if (cabChanged && newCab != null)
 						{
 							ReplaceNodeBytesInBlocks(blocks, blkStarts, nodes, ni, cFirst, cLast, newCab);
@@ -857,7 +868,7 @@ namespace ReSekai
 			ReplaceNodeBytesInBlocks(blocks, starts, nodes, index, first, last, bytes);
 		}
 
-		private static byte[] PatchSerializedFileObjects(byte[] cab, int targetPlatform, bool readableMeshes, bool fullPrecision, Func<string, byte[]> readNode, out bool changed, out Dictionary<string, byte[]> newNodes)
+		private static byte[] PatchSerializedFileObjects(byte[] cab, int targetPlatform, bool readableMeshes, bool fixShaders, Func<string, byte[]> readNode, out bool changed, out Dictionary<string, byte[]> newNodes)
 		{
 			changed = false;
 			newNodes = new Dictionary<string, byte[]>();
@@ -959,7 +970,7 @@ namespace ReSekai
 			{
 				int srcOff = (int)((long)dataOffset + objects[oi].ByteStart);
 				int srcLen = (int)objects[oi].ByteSize;
-				if ((targetPlatform >= 0 || fullPrecision) && objects[oi].ClassId == 48)
+				if ((targetPlatform >= 0 || fixShaders) && objects[oi].ClassId == 48)
 				{
 					byte[] patchedShader = PatchShaderObject(cab, srcOff, srcLen, shaderTree, targetPlatform >= 0, out bool sPatched);
 					if (sPatched)
@@ -1289,7 +1300,8 @@ namespace ReSekai
 
 		/// <summary>
 		/// The GLES3x programs of one shader: turned into OpenGLCore ones (<paramref name="toOpenGLCore"/>, desktop), or
-		/// left GLES3x but in highp throughout, where <see cref="NeedsFullPrecision"/> asks for it.
+		/// left GLES3x but in highp throughout, where <see cref="NeedsFullPrecision"/> asks for it, or without buffers
+		/// (<see cref="RoadShader"/>).
 		/// </summary>
 		private static byte[] PatchShaderObject(byte[] cab, int objOffset, int objSize, TtNode[] tree, bool toOpenGLCore, out bool patched)
 		{
@@ -1303,7 +1315,8 @@ namespace ReSekai
 			{
 				return obj;
 			}
-			if (!toOpenGLCore && !NeedsFullPrecision(scan.Name))
+			bool road = !toOpenGLCore && scan.Name == RoadShader;
+			if (!toOpenGLCore && !road && !NeedsFullPrecision(scan.Name))
 			{
 				return obj;
 			}
@@ -1370,7 +1383,7 @@ namespace ReSekai
 								decs[si] = Lz4Decompress(scan.CompressedBlob, (int)scan.Offsets[pi][si], (int)scan.CompressedLengths[pi][si], (int)scan.DecompressedLengths[pi][si]);
 							}
 						}
-						PatchGlslSubProgramBlob(decs, toOpenGLCore);
+						PatchGlslSubProgramBlob(decs, toOpenGLCore, road);
 						patchedSegments = new byte[segCount][];
 						for (int si = 0; si < segCount; si++)
 						{
@@ -1452,7 +1465,7 @@ namespace ReSekai
 		private static readonly byte[] MediumpBytes = Encoding.ASCII.GetBytes("mediump");
 		private static readonly byte[] HighpPaddedBytes = Encoding.ASCII.GetBytes("highp  ");
 
-		private static void PatchGlslSubProgramBlob(byte[][] segments, bool toOpenGLCore)
+		private static void PatchGlslSubProgramBlob(byte[][] segments, bool toOpenGLCore, bool road)
 		{
 			byte[] table = segments.Length > 0 ? segments[0] : null;
 			if (table == null || table.Length < 16) return;
@@ -1468,6 +1481,11 @@ namespace ReSekai
 				byte[] dec = segment < (uint)segments.Length ? segments[segment] : null;
 				if (dec == null || po < 0 || plen < 36 || po + plen > dec.Length) continue;
 
+				if (road)
+				{
+					RemoveRoadBuffers(dec, po, plen);
+					continue;
+				}
 				if (!toOpenGLCore)
 				{
 					ReplaceFixedLengthBytes(dec, po, plen, MediumpBytes, HighpPaddedBytes);
@@ -1489,6 +1507,67 @@ namespace ReSekai
 					}
 				}
 			}
+		}
+
+		/// <summary>
+		/// What the road programs need of one quarter of a tile, for m01 of its matrix: the tile's mesh is flat, so the
+		/// matrix's Y axis has no effect. <paramref name="offset"/> is one of TextureTilingOffsetLibrary's (0 or 0.5).
+		/// </summary>
+		public static float PackRoad(Vector4 offset, bool clip, bool xPlus, bool xMinus, bool yPlus, bool yMinus)
+		{
+			return (offset.z > 0.25f ? 1 : 0) | (offset.w > 0.25f ? 2 : 0) | (clip ? 4 : 0)
+				| (xPlus ? 8 : 0) | (xMinus ? 16 : 0) | (yPlus ? 32 : 0) | (yMinus ? 64 : 0);
+		}
+
+		/// <summary>Pattern, replacement and how often it has to occur in an instanced road program.</summary>
+		private static readonly (string Pattern, string Replacement, int Count)[] RoadRewrite =
+		{
+			(@" ?struct _\w+Buf_type \{[^}]*\};\s*layout\(std430, binding = \d+\) readonly buffer _\w+ \{[^}]*\};", "", 4),
+			// Vertex stage: the tile's centre and the bits from clip on go to the fragment stage in the instance number's place.
+			(@"flat (out|in) highp uint vs_SV_InstanceID0;", "flat $1 highp vec3 vs_ROAD;", 2),
+			(@"u_xlat1 = vec4\(uintBitsToFloat\(_AlphaTilingOffsetBuf_buf[^;]*;", "int road = int(" + RoadMatrix + "[1].x + 0.5); u_xlat1 = vec4(0.5, 0.5, float(road & 1) * 0.5, float(road >> 1 & 1) * 0.5);", 1),
+			(@"vs_SV_InstanceID0 = +uint\(gl_InstanceID\);", "vs_ROAD = vec3(" + RoadMatrix + "[3].xz, float(road >> 2));", 1),
+			// Fragment stage
+			(@"u_xlati0 = int\(vs_SV_InstanceID0\) \+ int\(_InstanceStartIndex\);", "int road = int(vs_ROAD.z + 0.5);", 1),
+			(@"float\(_UseAlphaClipBuf_buf\[u_xlati0\]\.value\[\(0 >> 2\) \+ 0\]\)", "float(road & 1)", 1),
+			(@"uintBitsToFloat\(_RoadCenterBuf_buf\[u_xlati0\]\.value\[\(0 >> 2\) \+ 0\]\)", "vs_ROAD.x", 1),
+			(@"uintBitsToFloat\(_RoadCenterBuf_buf\[u_xlati0\]\.value\[\(8 >> 2\) \+ 0\]\)", "vs_ROAD.y", 1),
+			(@"= vec4\(uintBitsToFloat\(_RoadConnectionBuf_buf[^;]*;", "= vec4(road >> 1 & 1, road >> 2 & 1, road >> 3 & 1, road >> 4 & 1);", 1),
+		};
+
+		private const string RoadMatrix = "unity_Builtins0Array[u_xlati0.x / 8].hlslcc_mtx4x4unity_ObjectToWorldArray";
+
+		/// <summary>One GLES3x road program with its data from <see cref="PackRoad"/>; the shorter text is filled up with spaces.</summary>
+		private static void RemoveRoadBuffers(byte[] buf, int start, int length)
+		{
+			int text = start;
+			while (text < start + length && !Matches(buf, text, start + length, VertexStageBytes)) text++;
+			if (text - 4 < start || text == start + length) return;
+			int size = BitConverter.ToInt32(buf, text - 4);
+			if (size <= 0 || size > start + length - text) return;
+			string glsl = Encoding.ASCII.GetString(buf, text, size);
+			if (!glsl.Contains("_AlphaTilingOffsetBuf")) return; // not instanced
+
+			foreach (var (pattern, replacement, count) in RoadRewrite)
+			{
+				int found = System.Text.RegularExpressions.Regex.Matches(glsl, pattern).Count;
+				if (found != count) throw new InvalidDataException($"{RoadShader}: {found} of {count} × {pattern}");
+				glsl = System.Text.RegularExpressions.Regex.Replace(glsl, pattern, replacement);
+			}
+			if (glsl.Length > size) throw new InvalidDataException(RoadShader + ": no room for the rewritten program");
+			Encoding.ASCII.GetBytes(glsl.PadRight(size), 0, size, buf, text);
+		}
+
+		private static readonly byte[] VertexStageBytes = Encoding.ASCII.GetBytes("#ifdef VERTEX");
+
+		private static bool Matches(byte[] buf, int at, int end, byte[] pattern)
+		{
+			if (at + pattern.Length > end) return false;
+			for (int i = 0; i < pattern.Length; i++)
+			{
+				if (buf[at + i] != pattern[i]) return false;
+			}
+			return true;
 		}
 
 		private static bool ReplaceFixedLengthBytes(byte[] buf, int start, int length, byte[] pattern, byte[] replacement)

@@ -75,6 +75,13 @@ namespace ReSekai
 			{
 				IntPtr app = Send(objc_getClass("NSApplication"), Sel("sharedApplication"));
 				IntPtr window = app != IntPtr.Zero ? Send(app, Sel("mainWindow")) : IntPtr.Zero;
+				if (window == IntPtr.Zero && app != IntPtr.Zero)
+				{
+					// No main window while the app is in the background: its first window, not the screen with the keyboard
+					// focus (another display's rate would be taken for this window's, and the pacing changed with it).
+					IntPtr windows = Send(app, Sel("windows"));
+					if (windows != IntPtr.Zero && SendLong(windows, Sel("count")) > 0) window = Send(windows, Sel("firstObject"));
+				}
 				IntPtr screen = window != IntPtr.Zero ? Send(window, Sel("screen")) : IntPtr.Zero;
 				if (screen == IntPtr.Zero) screen = Send(objc_getClass("NSScreen"), Sel("mainScreen"));
 				if (screen != IntPtr.Zero)
@@ -131,6 +138,75 @@ namespace ReSekai
 			PlayerPrefs.SetInt(PrefWindow, 1);
 			PlayerPrefs.Save();
 			Debug.Log($"[ReSekaiMac] first window {width}x{height}");
+		}
+
+		// ------------------------------------------------------------------ smallest window
+
+		/// <summary>
+		/// The smallest window content at the standard interface size, in points: 800 x 450 of the interface's units (the
+		/// interface does not shrink below 0.8 units a point), the least every page of the six apps still lays out in.
+		/// </summary>
+		private const float MinWindowWidth = 640f, MinWindowHeight = 360f;
+		private static float minWindowFactor = -1f, minWindowAt = -10f;
+		private static IntPtr minWindowOf;
+
+		/// <summary>
+		/// Main thread: the window cannot be dragged smaller than the pages can be laid out in (2026-12-16: with no limit a
+		/// 480 x 320 window showed half a row of the list). <paramref name="factor"/> is the interface size's (0.72 .. 1.3):
+		/// a bigger interface needs a bigger window for the same content. Only the window's limit is set
+		/// (NSWindow.contentMinSize), again when the interface size changes: a window that is already smaller keeps its
+		/// size until the user resizes it, and nothing here resizes, moves, shows or activates a window.
+		/// </summary>
+		public static void KeepMinWindow(float factor)
+		{
+			if (!Active || Application.isBatchMode) return;
+			float now = Time.unscaledTime;
+			bool same = Mathf.Approximately(factor, minWindowFactor);
+			// Looked at again every few seconds (the window can be a new one), and soon after the interface size changed.
+			if (now - minWindowAt < (same ? 3f : 0.25f)) return;
+			minWindowAt = now;
+			try
+			{
+				IntPtr window = FirstOrMainWindow();
+				if (window == IntPtr.Zero || (window == minWindowOf && same)) return;
+				double width = Math.Round(MinWindowWidth * factor), height = Math.Round(MinWindowHeight * factor);
+				SendVoidSize(window, Sel("setContentMinSize:"), width, height);
+				minWindowOf = window;
+				minWindowFactor = factor;
+				Debug.Log($"[ReSekaiMac] smallest window {width}x{height} points (interface size x{factor:0.##})");
+			}
+			catch (Exception e)
+			{
+				minWindowFactor = factor;
+				Debug.LogWarning("[ReSekaiMac] smallest window: " + e.Message);
+			}
+		}
+
+		/// <summary>Main thread: the limit the window has now, as AppKit reports it ("NSSize: {640, 360}"), for tests and the log.</summary>
+		public static string MinWindowState()
+		{
+			if (!Active) return "";
+			IntPtr window = FirstOrMainWindow();
+			if (window == IntPtr.Zero) return "no window";
+			IntPtr value = SendPtr(window, Sel("valueForKey:"), Text("contentMinSize"));
+			IntPtr text = value != IntPtr.Zero ? Send(value, Sel("description")) : IntPtr.Zero;
+			IntPtr utf8 = text != IntPtr.Zero ? Send(text, Sel("UTF8String")) : IntPtr.Zero;
+			return utf8 != IntPtr.Zero ? Marshal.PtrToStringAnsi(utf8) : "unknown";
+		}
+
+		/// <summary>The app's main window; while the app is not active it has none, then its key or its first window.</summary>
+		private static IntPtr FirstOrMainWindow()
+		{
+			IntPtr app = Send(objc_getClass("NSApplication"), Sel("sharedApplication"));
+			if (app == IntPtr.Zero) return IntPtr.Zero;
+			IntPtr window = Send(app, Sel("mainWindow"));
+			if (window == IntPtr.Zero) window = Send(app, Sel("keyWindow"));
+			if (window == IntPtr.Zero)
+			{
+				IntPtr windows = Send(app, Sel("windows"));
+				if (windows != IntPtr.Zero && SendLong(windows, Sel("count")) > 0) window = Send(windows, Sel("firstObject"));
+			}
+			return window;
 		}
 
 		// ------------------------------------------------------------------ menu bar
@@ -249,11 +325,139 @@ namespace ReSekai
 			{
 				IntPtr name = notification != IntPtr.Zero ? Send(notification, Sel("name")) : IntPtr.Zero;
 				IntPtr utf8 = name != IntPtr.Zero ? Send(name, Sel("UTF8String")) : IntPtr.Zero;
-				Notice?.Invoke(utf8 != IntPtr.Zero ? Marshal.PtrToStringAnsi(utf8) : "?");
+				string text = utf8 != IntPtr.Zero ? Marshal.PtrToStringAnsi(utf8) : "?";
+				NoteScreen(text);
+				Notice?.Invoke(text);
 			}
 			catch (Exception e)
 			{
 				Debug.LogException(e);
+			}
+		}
+
+		// ---- the screen away: locked, the displays asleep, another user's session -------------------------------------
+
+		private static bool screenLocked, screensAsleep, sessionAway;
+
+		/// <summary>
+		/// Nobody can see a frame: the screen is locked, the displays sleep, or another user's session has the screen. A
+		/// player that waits for the display between frames (vSyncCount above 0) should pace by the timer meanwhile: a
+		/// hidden test player waiting for a display that was off stood still in the engine's wait for the last
+		/// presentation and did not come back when the display did (2026-12-16; a window on a screen was not tried). The
+		/// engine's wait cannot be timed out from here, so the pacing is changed before the display goes: macOS tells of
+		/// the lock at once, the display sleeps later. Always false elsewhere.
+		/// </summary>
+		public static bool ScreenAway => screenLocked || screensAsleep || sessionAway;
+
+		/// <summary>Main thread: <see cref="ScreenAway"/> has changed.</summary>
+		public static event Action ScreenAwayChanged;
+
+		private static void NoteScreen(string notice)
+		{
+			bool was = ScreenAway;
+			switch (notice)
+			{
+				case "com.apple.screenIsLocked": screenLocked = true; break;
+				case "com.apple.screenIsUnlocked": screenLocked = false; break;
+				case "NSWorkspaceScreensDidSleepNotification": screensAsleep = true; break;
+				case "NSWorkspaceScreensDidWakeNotification": screensAsleep = false; break;
+				case "NSWorkspaceSessionDidResignActiveNotification": sessionAway = true; break;
+				case "NSWorkspaceSessionDidBecomeActiveNotification": sessionAway = false; break;
+				case "NSApplicationDidBecomeActiveNotification":
+				case "NSWindowDidBecomeKeyNotification":
+					// Somebody is at the screen and using the app: a "back" notice that never came must not leave the
+					// player on the timer for good (frames in step with the display are what the user chose).
+					screensAsleep = false;
+					sessionAway = false;
+					screenLocked = ScreenLockedNow();
+					break;
+				case "NSApplicationDidResignActiveNotification":
+					// Locking the screen takes the app out of the front: the lock is read a few times soon after (PollScreen).
+					pollsAfterLeaving = 3;
+					pollAfterLeavingAt = Time.realtimeSinceStartup + 1f;
+					return;
+				default: return;
+			}
+			ScreenChanged(was, notice);
+		}
+
+		private static float screenPolledAt = -10f;
+		private static int pollsAfterLeaving;
+		private static float pollAfterLeavingAt;
+
+		/// <summary>
+		/// Every frame (Pump): the lock is read from the session's record only when a late frame does not matter or a notice
+		/// may have been missed, never at regular times while the picture is shown, so that a visible player does nothing
+		/// here that the builds before the screen-away guard did not do. What was measured of regular reading (12-16): on
+		/// the main thread every second and a half, about one more late frame in ten seconds on a quiet machine, gone with
+		/// the reading stopped; from a thread of its own, 2.0 late frames in ten seconds against 0.8 with the thread stopped
+		/// and started in turn during one MV (the same way in three runs of three). Whole runs of the builds compared one
+		/// after another on a machine in use could not tell them apart (0.5 to 1.4 in ten seconds, the order changing).
+		///  - While the screen is away (nobody sees a frame): every second and a half, so an unlock notice that did not arrive
+		///    is made up for.
+		///  - After the app stops being the active one (locking the screen does that): three times, 1, 3 and 6 s later, so a
+		///    lock notice that did not arrive is made up for.
+		/// </summary>
+		private static void PollScreen()
+		{
+			float now = Time.realtimeSinceStartup;
+			if (ScreenAway)
+			{
+				if (now - screenPolledAt < 1.5f) return;
+			}
+			else
+			{
+				if (pollsAfterLeaving <= 0 || now < pollAfterLeavingAt) return;
+				pollsAfterLeaving--;
+				pollAfterLeavingAt = now + (pollsAfterLeaving == 2 ? 2f : 3f);
+			}
+			screenPolledAt = now;
+			bool was = ScreenAway;
+			try
+			{
+				screenLocked = ScreenLockedNow();
+			}
+			catch (Exception)
+			{
+				// The session cannot be asked right now: the notices alone.
+				return;
+			}
+			ScreenChanged(was, "the session's record");
+		}
+
+		private static void ScreenChanged(bool was, string notice)
+		{
+			if (ScreenAway == was) return;
+			Debug.Log($"[ReSekaiMac] screen {(ScreenAway ? "away" : "back")} ({notice}): locked {screenLocked}, displays asleep {screensAsleep}, other session {sessionAway}");
+			try
+			{
+				ScreenAwayChanged?.Invoke();
+			}
+			catch (Exception e)
+			{
+				Debug.LogException(e);
+			}
+		}
+
+		private static IntPtr lockedKey;
+
+		/// <summary>
+		/// Whether the screen is locked right now (the session's own record; the notices only tell of changes). Plain Core
+		/// Foundation calls. Costs frames while a picture is shown in step with the display: see <see cref="PollScreen"/>.
+		/// </summary>
+		private static bool ScreenLockedNow()
+		{
+			IntPtr session = CGSessionCopyCurrentDictionary();
+			if (session == IntPtr.Zero) return false;
+			try
+			{
+				if (lockedKey == IntPtr.Zero) lockedKey = CFStringCreateWithCString(IntPtr.Zero, "CGSSessionScreenIsLocked", 0x08000100);
+				IntPtr value = CFDictionaryGetValue(session, lockedKey);
+				return value != IntPtr.Zero && CFBooleanGetValue(value);
+			}
+			finally
+			{
+				CFRelease(session);
 			}
 		}
 
@@ -262,6 +466,30 @@ namespace ReSekai
 		{
 			if (!Active || wakeTarget != IntPtr.Zero) return;
 			wakeTarget = Target();
+			try
+			{
+				// The lock (told to every app, also one in the background: delivered at once, 4), the displays and the session.
+				screenLocked = ScreenLockedNow();
+				IntPtr everyApp = Send(objc_getClass("NSDistributedNotificationCenter"), Sel("defaultCenter"));
+				foreach (string name in new[] { "com.apple.screenIsLocked", "com.apple.screenIsUnlocked" })
+				{
+					SendVoidPtr4Long(everyApp, Sel("addObserver:selector:name:object:suspensionBehavior:"), wakeTarget, Sel("resekaiNotice:"), Text(name), IntPtr.Zero, 4);
+				}
+				IntPtr workspace = Send(Send(objc_getClass("NSWorkspace"), Sel("sharedWorkspace")), Sel("notificationCenter"));
+				foreach (string name in new[]
+				{
+					"NSWorkspaceScreensDidSleepNotification", "NSWorkspaceScreensDidWakeNotification",
+					"NSWorkspaceSessionDidResignActiveNotification", "NSWorkspaceSessionDidBecomeActiveNotification",
+				})
+				{
+					SendVoidPtr4(workspace, Sel("addObserver:selector:name:object:"), wakeTarget, Sel("resekaiNotice:"), Text(name), IntPtr.Zero);
+				}
+				if (screenLocked) Debug.Log("[ReSekaiMac] screen away at the start: locked");
+			}
+			catch (Exception e)
+			{
+				Debug.LogWarning("[ReSekaiMac] screen notices: " + e.Message);
+			}
 			// What AppKit tells the app about being seen and being active; Unity's player listens to some of these too.
 			IntPtr center = Send(objc_getClass("NSNotificationCenter"), Sel("defaultCenter"));
 			foreach (string name in new[]
@@ -508,7 +736,11 @@ namespace ReSekai
 
 		private sealed class Pump : MonoBehaviour
 		{
-			private void Update() => RunChosen();
+			private void Update()
+			{
+				RunChosen();
+				PollScreen();
+			}
 		}
 
 		[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -597,6 +829,13 @@ namespace ReSekai
 		[DllImport(ObjC, EntryPoint = "objc_msgSend")] private static extern IntPtr SendPtr(IntPtr receiver, IntPtr selector, IntPtr a);
 		[DllImport(ObjC, EntryPoint = "objc_msgSend")] private static extern IntPtr SendPtr2(IntPtr receiver, IntPtr selector, IntPtr a, IntPtr b);
 		[DllImport(ObjC, EntryPoint = "objc_msgSend")] private static extern void SendVoidPtr4(IntPtr receiver, IntPtr selector, IntPtr a, IntPtr b, IntPtr c, IntPtr d);
+		[DllImport(ObjC, EntryPoint = "objc_msgSend")] private static extern void SendVoidPtr4Long(IntPtr receiver, IntPtr selector, IntPtr a, IntPtr b, IntPtr c, IntPtr d, long e);
+		[DllImport("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")] private static extern IntPtr CGSessionCopyCurrentDictionary();
+		private const string CoreFoundation = "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation";
+		[DllImport(CoreFoundation)] private static extern IntPtr CFStringCreateWithCString(IntPtr allocator, string text, uint encoding);
+		[DllImport(CoreFoundation)] private static extern IntPtr CFDictionaryGetValue(IntPtr dictionary, IntPtr key);
+		[DllImport(CoreFoundation)] [return: MarshalAs(UnmanagedType.I1)] private static extern bool CFBooleanGetValue(IntPtr boolean);
+		[DllImport(CoreFoundation)] private static extern void CFRelease(IntPtr value);
 		[DllImport(ObjC, EntryPoint = "objc_msgSend")] private static extern void SendPerform(IntPtr receiver, IntPtr selector, IntPtr method, IntPtr argument, byte wait);
 		[DllImport(ObjC, EntryPoint = "objc_msgSend")] private static extern IntPtr SendPtrFromLong(IntPtr receiver, IntPtr selector, long a);
 		[DllImport(ObjC, EntryPoint = "objc_msgSend")] private static extern IntPtr SendBytes(IntPtr receiver, IntPtr selector, byte[] a);
@@ -604,5 +843,7 @@ namespace ReSekai
 		[DllImport(ObjC, EntryPoint = "objc_msgSend")] private static extern void SendVoidPtr(IntPtr receiver, IntPtr selector, IntPtr a);
 		[DllImport(ObjC, EntryPoint = "objc_msgSend")] private static extern void SendVoidLong(IntPtr receiver, IntPtr selector, long a);
 		[DllImport(ObjC, EntryPoint = "objc_msgSend")] private static extern void SendVoidPtrLong(IntPtr receiver, IntPtr selector, IntPtr a, long b);
+		// An NSSize argument is two doubles: they travel as two double arguments do (arm64 and x86_64 alike).
+		[DllImport(ObjC, EntryPoint = "objc_msgSend")] private static extern void SendVoidSize(IntPtr receiver, IntPtr selector, double width, double height);
 	}
 }

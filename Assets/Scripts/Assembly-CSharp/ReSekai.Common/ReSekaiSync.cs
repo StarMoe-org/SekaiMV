@@ -1059,11 +1059,11 @@ namespace ReSekai
 			return result;
 		}
 
-		private static T ReadPackedMaster<T>(ReSekaiSyncApp app, string dir, Func<byte[], T> deserialize)
+		private static T ReadPackedMaster<T>(ReSekaiSyncApp app, string dir, Func<byte[], T> deserialize, bool usePack = true)
 		{
 			var watch = Stopwatch.StartNew();
 			string cachePath = string.IsNullOrEmpty(app.PackName) ? null : Path.Combine(dir, app.PackName);
-			byte[] bytes = cachePath != null ? ReadAppPack(app, dir, cachePath) : null;
+			byte[] bytes = cachePath != null && usePack ? ReadAppPack(app, dir, cachePath) : null;
 			bool cached = bytes != null;
 			if (!cached)
 			{
@@ -1085,7 +1085,9 @@ namespace ReSekai
 			{
 				Debug.LogWarning($"[{app.Tag}] packed master unreadable, reading the JSON again: " + ex.Message);
 				ReSekaiCache.TryDelete(cachePath);
-				return ReadPackedMaster(app, dir, deserialize);
+				// Once more from the JSON, and not from the pack whatever became of it: where the unreadable pack could not
+				// be deleted (a read-only volume, a file held open) this called itself for ever, until the stack ran out.
+				return ReadPackedMaster(app, dir, deserialize, false);
 			}
 			if (!cached && cachePath != null)
 			{
@@ -1336,7 +1338,7 @@ namespace ReSekai
 			}
 			if (left > 0)
 			{
-				throw new Exception($"还有 {left} 个文件没下载完（{error ?? "未知错误"}），再点一次会接着下");
+				throw new Exception($"尚有 {left} 个文件未下载完成（{error ?? "未知错误"}），再次点击可继续下载");
 			}
 		}
 

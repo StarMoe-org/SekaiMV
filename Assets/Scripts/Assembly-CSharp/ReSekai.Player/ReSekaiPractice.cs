@@ -510,7 +510,7 @@ namespace ReSekai
 			catch (Exception ex)
 			{
 				Debug.LogException(ex);
-				hud.Toast("练习书签保存失败：" + ex.Message, 5f);
+				hud.Toast("练习书签保存失败：" + ReSekaiPlayerHud.ErrorText(ex), 5f);
 			}
 		}
 

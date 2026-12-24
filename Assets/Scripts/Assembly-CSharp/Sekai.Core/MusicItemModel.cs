@@ -95,6 +95,20 @@ namespace Sekai.Core
 
 		private global::UnityEngine.Vector2 prevUvOffset = global::UnityEngine.Vector2.zero;
 
+		// ReSekai (2026-12-16): the two materials made for each renderer (CreateEngineMaterial: hidden, never collected
+		// with the unused assets) were not destroyed with the item: six stayed behind after every MV with instruments.
+		private void OnDestroy()
+		{
+			if (materialDict == null) return;
+			foreach (MusicItemMaterialData data in materialDict.Values)
+			{
+				if (data == null) continue;
+				global::UnityEngine.Rendering.CoreUtils.Destroy(data.opaqueMaterial);
+				global::UnityEngine.Rendering.CoreUtils.Destroy(data.transparentMaterial);
+			}
+			materialDict.Clear();
+		}
+
 		private void Start()
 		{
 			renderers = gameObject.GetComponentsInChildren<global::UnityEngine.Renderer>(includeInactive: true);

@@ -49,6 +49,12 @@ namespace ReSekai
 		private string schemeNameInput;
 		private List<string> schemeCache;
 		private string[] chapterTags;
+		// The 镜头 drawer's rows as the last layout pass made them. A click that adds a keyframe or a scheme (or brings
+		// back the hint under 关键帧) shows its row from the next pass: drawn within its own event, the rows after it would
+		// ask GUILayout for more places than that pass made ("Getting control N's position in a group with only M controls").
+		private int keyRowsLaidOut;
+		private bool keyHintLaidOut;
+		private List<string> schemeRows;
 
 		private bool IsScrubbing => scrubbing || timelineDrag == TimelineDrag.Scrub;
 
@@ -168,7 +174,7 @@ namespace ReSekai
 				? keys.FirstOrDefault(k => k.timeMs > now + ReSekaiReplayTimeline.SameKeyframeMs)
 				: keys.LastOrDefault(k => k.timeMs < now - ReSekaiReplayTimeline.SameKeyframeMs);
 			if (target != null) GoToKeyframe(target);
-			else Toast(direction > 0 ? "后面没有关键帧了" : "前面没有关键帧了", 1.5f);
+			else Toast(direction > 0 ? "后面已无关键帧" : "前面已无关键帧", 1.5f);
 		}
 
 		private void CaptureAndSelect()
@@ -195,7 +201,7 @@ namespace ReSekai
 			if (selectedKey == null) return;
 			Timeline.SetEase(selectedKey, ease);
 			player.SaveKeyframes();
-			if (ease == KeyEase.Cut && Timeline.Keyframes.IndexOf(selectedKey) == 0) Toast("这是第一个关键帧，前面没有镜头可切", 3f);
+			if (ease == KeyEase.Cut && Timeline.Keyframes.IndexOf(selectedKey) == 0) Toast("这是第一个关键帧，之前没有可切换的镜头", 3f);
 		}
 
 		private void OverwriteKey()
@@ -237,7 +243,7 @@ namespace ReSekai
 		{
 			if (copiedPose == null)
 			{
-				Toast("还没有复制机位", 1.5f);
+				Toast("尚未复制机位", 1.5f);
 				return;
 			}
 			player.UseOriginalCamera = false;
@@ -256,7 +262,7 @@ namespace ReSekai
 			int countBefore = Timeline.Keyframes.Count;
 			if (!(undo ? Timeline.Undo() : Timeline.Redo()))
 			{
-				Toast(undo ? "没有可以撤销的操作" : "没有可以重做的操作", 1.5f);
+				Toast(undo ? "没有可撤销的操作" : "没有可重做的操作", 1.5f);
 				return;
 			}
 			// Same frame if it is still there (a pose edit), else the same place in the list when nothing was added or
@@ -775,10 +781,17 @@ namespace ReSekai
 		{
 			ReSekaiReplayTimeline tl = Timeline;
 			var keyframes = tl.Keyframes;
+			if (Event.current.type == EventType.Layout)
+			{
+				keyRowsLaidOut = keyframes.Count;
+				keyHintLaidOut = !editMode && keyframes.Count == 0;
+			}
 			G.LHeading($"关键帧 {keyframes.Count}", "自动保存");
-			if (!editMode && keyframes.Count == 0) G.LCaption("暂停后摆好机位，按 K 记录。上方「镜头编辑」打开时间轴，可拖动关键帧、设置切镜和进入方式。");
+			if (keyHintLaidOut) G.LCaption("暂停后摆好机位，按 K 记录。上方「镜头编辑」打开时间轴，可拖动关键帧、设置切镜和进入方式。");
 			int remove = -1;
-			for (int i = 0; i < keyframes.Count; i++)
+			// Fewer rows than laid out (one removed in this event) only leave places unused.
+			int rows = Math.Min(keyRowsLaidOut, keyframes.Count);
+			for (int i = 0; i < rows; i++)
 			{
 				CamKey k = keyframes[i];
 				Rect r = GUILayoutUtility.GetRect(10f, 40f, GUIStyle.none, GUILayout.ExpandWidth(true), GUILayout.Height(40f));
@@ -787,7 +800,7 @@ namespace ReSekai
 				if (G.ListRow(r, selected, 0x4B00 + i, r.width - 42f, 10f)) GoToKeyframe(k);
 				ReSekaiIcons.Draw(new Rect(r.x + 10f, r.y, 12f, r.height), ReSekaiIcon.Diamond, selected ? (G.OnSlate ? Color.white : G.AccentInk) : cut ? G.CutColor : G.KeyColor, 10f);
 				G.Text(new Rect(r.x + 32f, r.y, 76f, r.height), ReSekaiClock.FormatTimeMs(k.timeMs - player.Clock.StartMs), 13, G.TextColor, false, TextAnchor.MiddleLeft, false, ReSekaiFont.Mono);
-				G.Text(new Rect(r.x + 112f, r.y, 80f, r.height), $"视角 {k.fov:F0}°", 12, G.TextDim);
+				G.Text(new Rect(r.x + 112f, r.y, 80f, r.height), $"视野 {k.fov:F0}°", 12, G.TextDim);
 				if (i > 0) G.Text(new Rect(r.xMax - 104f, r.y, 58f, r.height), EaseLabel(k.ease), 12, EaseInk(k.ease), false, TextAnchor.MiddleRight);
 				if (G.Button(new Rect(r.xMax - 40f, r.y, 40f, 40f), null, ReSekaiIcon.Trash, Look.Ghost, tip: "删除这个关键帧", radius: 10f)) remove = i;
 			}
@@ -834,11 +847,16 @@ namespace ReSekai
 			GUI.enabled = enabled;
 			schemeNameInput = G.TextField(row.Rest(), SchemeFieldName, schemeNameInput, 40, "方案名称", ReSekaiIcon.None, ReSekaiFont.Ui, true, TextAnchor.MiddleLeft, 13);
 
-			if (schemeCache == null) RefreshSchemes();
-			if (schemeCache.Count == 0) G.LCaption("还没有保存的方案");
-			for (int i = 0; i < schemeCache.Count; i++)
+			// The list as this pass was laid out: a scheme saved by the button above is listed from the next pass.
+			if (Event.current.type == EventType.Layout || schemeRows == null)
 			{
-				string scheme = schemeCache[i];
+				if (schemeCache == null) RefreshSchemes();
+				schemeRows = schemeCache;
+			}
+			if (schemeRows.Count == 0) G.LCaption("尚无已保存的方案");
+			for (int i = 0; i < schemeRows.Count; i++)
+			{
+				string scheme = schemeRows[i];
 				Rect r = G.LRect(40f);
 				G.Round(r, 10f, G.Raised);
 				G.Line(new Rect(r.x + 12f, r.y, r.width - 116f, r.height), scheme, 13, G.TextColor);
@@ -888,7 +906,7 @@ namespace ReSekai
 			catch (Exception ex)
 			{
 				Debug.LogException(ex);
-				Toast("保存失败：" + ex.Message, 5f);
+				Toast("保存失败：" + ErrorText(ex), 5f);
 			}
 			schemeCache = null;
 		}
@@ -906,7 +924,7 @@ namespace ReSekai
 			catch (Exception ex)
 			{
 				Debug.LogException(ex);
-				Toast("载入失败：" + ex.Message, 5f);
+				Toast("载入失败：" + ErrorText(ex), 5f);
 				schemeCache = null;
 			}
 		}
@@ -920,7 +938,7 @@ namespace ReSekai
 			catch (Exception ex)
 			{
 				Debug.LogException(ex);
-				Toast("删除失败：" + ex.Message, 5f);
+				Toast("删除失败：" + ErrorText(ex), 5f);
 			}
 			schemeCache = null;
 		}
@@ -930,11 +948,13 @@ namespace ReSekai
 			try
 			{
 				Directory.CreateDirectory(folder);
-				Application.OpenURL("file:///" + folder.Replace('\\', '/'));
+				Application.OpenURL(ReSekaiPaths.FolderUrl(folder));
 			}
 			catch (Exception ex)
 			{
-				Toast("打不开：" + ex.Message, 5f);
+				// The sentence may say the details are in the log.
+				Debug.LogWarning($"[ReSekaiPlayerHud] open folder {folder}: {ex}");
+				Toast("无法打开：" + ErrorText(ex), 5f);
 			}
 		}
 	}

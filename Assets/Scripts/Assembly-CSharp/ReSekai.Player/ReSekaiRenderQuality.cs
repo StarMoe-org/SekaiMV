@@ -103,7 +103,10 @@ namespace ReSekai
 			if (dither) parts.Add("抖动");
 			if (hdr > 0) parts.Add($"{ReSekaiRenderQuality.HdrNames[Mathf.Clamp(hdr, 0, 3)]} {ReSekaiRenderQuality.HdrPeakOf(this)} 尼特");
 			if ((hdr > 0 || hdrDisplay) && Mathf.Abs(hdrBloom - 1f) > 0.01f) parts.Add($"HDR 泛光 {hdrBloom:0.##}×");
-			if (frameRate > 0) parts.Add($"{frameRate} 帧");
+			// The rate this display really gets of the saved one (165 saved, a 160 Hz display: 160; a 60 Hz one: the game's
+			// 60, not named here), as the row of rates below shows it: the saved number alone said 165 on both.
+			int shownRate = ReSekaiClock.EffectiveRate(frameRate);
+			if (shownRate > 0) parts.Add($"{shownRate} 帧");
 			if (!string.IsNullOrEmpty(encoderArgs)) parts.Add("附加编码参数");
 			string[] monitors = ReSekaiRenderQuality.MonitorLabels;
 			if (monitors.Length > 1) parts.Add("大屏 " + monitors[Mathf.Clamp(monitor, 0, monitors.Length - 1)]);

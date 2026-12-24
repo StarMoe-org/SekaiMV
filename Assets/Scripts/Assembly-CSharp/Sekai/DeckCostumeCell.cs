@@ -29,7 +29,7 @@ namespace Sekai
 				MVOnlyDeckCostumeLocalData mVOnlyDeckCostumeLocalData = mvOnlyDeckCostumeLocalData;
 				if (mVOnlyDeckCostumeLocalData.bodyCostume3dId != 0)
 				{
-					if (global::CP.SingletonMonoBehaviour<global::Sekai.UserDataManager>.Instance.GetCostume3DStatus(mvOnlyDeckCostumeLocalData.bodyCostume3dId).Status == CostumeStatus.forbidden)
+					if (global::CP.SingletonMonoBehaviour<global::Sekai.UserDataManager>.Instance.GetCostume3DStatus(mvOnlyDeckCostumeLocalData.bodyCostume3dId)?.Status == CostumeStatus.forbidden)
 					{
 						return true;
 					}
@@ -37,7 +37,7 @@ namespace Sekai
 				}
 				if (mVOnlyDeckCostumeLocalData.hairCostume3dId != 0)
 				{
-					if (global::CP.SingletonMonoBehaviour<global::Sekai.UserDataManager>.Instance.GetCostume3DStatus(mvOnlyDeckCostumeLocalData.hairCostume3dId).Status == CostumeStatus.forbidden)
+					if (global::CP.SingletonMonoBehaviour<global::Sekai.UserDataManager>.Instance.GetCostume3DStatus(mvOnlyDeckCostumeLocalData.hairCostume3dId)?.Status == CostumeStatus.forbidden)
 					{
 						return true;
 					}
@@ -45,7 +45,7 @@ namespace Sekai
 				}
 				if (mVOnlyDeckCostumeLocalData.headCostume3dId != 0)
 				{
-					if (global::CP.SingletonMonoBehaviour<global::Sekai.UserDataManager>.Instance.GetCostume3DStatus(mvOnlyDeckCostumeLocalData.headCostume3dId).Status == CostumeStatus.forbidden)
+					if (global::CP.SingletonMonoBehaviour<global::Sekai.UserDataManager>.Instance.GetCostume3DStatus(mvOnlyDeckCostumeLocalData.headCostume3dId)?.Status == CostumeStatus.forbidden)
 					{
 						return true;
 					}
@@ -222,7 +222,7 @@ namespace Sekai
 			int id = cellData3.MasterGameCharacter.id;
 			string unit = mVOnlyDeckFixCostumeUnitType.ToString();
 			MVOnlyDeckCostumeLocalData mvOnlyDeckCostumeLocalData3 = this.cellData.mvOnlyDeckCostumeLocalData;
-			return new UserCharacterCostume3D(id, unit, mvOnlyDeckCostumeLocalData3.headCostume3dId, mvOnlyDeckCostumeLocalData3.hairCostume3dId, mvOnlyDeckCostumeLocalData3.bodyCostume3dId);
+			return global::Sekai.MVPlayer.MVWardrobe.Wearable(id, unit, mvOnlyDeckCostumeLocalData3.headCostume3dId, mvOnlyDeckCostumeLocalData3.hairCostume3dId, mvOnlyDeckCostumeLocalData3.bodyCostume3dId);
 		}
 
 		private void SetupThumbnail(UserCharacterCostume3D userCharacterLiveCostume)

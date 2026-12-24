@@ -59,7 +59,7 @@ namespace ReSekai
 			new Entry { Section = Middleware, Name = "MagicaCloth", What = "衣物物理", Home = "https://magicasoft.jp/", Apps = "VL MV MS" },
 
 			new Entry { Section = Open, Name = "OpenVR", What = "SteamVR 头显支持", GitHub = "ValveSoftware/openvr", License = "BSD-3", Copyright = "Copyright (c) 2015, Valve Corporation. All rights reserved.", Apps = "VL MS" },
-			new Entry { Section = Open, Name = "xLua", What = "MySEKAI 脚本", GitHub = "Tencent/xLua", License = "MIT", Copyright = "Copyright (C) 2016 THL A29 Limited, a Tencent company. All rights reserved.", Apps = "MS" },
+			new Entry { Section = Open, Name = "xLua", What = "MYSEKAI 脚本", GitHub = "Tencent/xLua", License = "MIT", Copyright = "Copyright (C) 2016 THL A29 Limited, a Tencent company. All rights reserved.", Apps = "MS" },
 			new Entry { Section = Open, Name = "Purism Core", What = "Live2D 模型计算（电脑版）", Home = "https://sakura2d.org/", License = "MIT", Copyright = "Copyright (c) 2026 Sakura Motion Project.", Apps = "ST" },
 			new Entry { Section = Open, Name = "UnityChanSpringBone", What = "头发和衣物摆动", GitHub = "unity3d-jp/UnityChanSpringBone", License = "MIT", Copyright = "Copyright (c) 2018 Unity Technologies", Apps = "VL MV MS ST" },
 			new Entry { Section = Open, Name = "UniTask", What = "异步任务", GitHub = "Cysharp/UniTask", License = "MIT", Copyright = "Copyright (c) 2019 Yoshifumi Kawai / Cysharp, Inc." },

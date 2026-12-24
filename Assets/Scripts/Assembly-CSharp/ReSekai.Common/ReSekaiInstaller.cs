@@ -45,7 +45,7 @@ namespace ReSekai
 		/// <summary>Why this copy cannot be updated from here, or null.</summary>
 		public static string WhyNot()
 		{
-			if (Path.GetFileName(Path.GetFullPath(Application.dataPath)) != ReSekaiApp.Product + "_Data") return "程序改过文件名，不能自动更新，已打开发布页";
+			if (Path.GetFileName(Path.GetFullPath(Application.dataPath)) != ReSekaiApp.Product + "_Data") return "程序文件名已更改，无法自动更新，已打开发布页";
 			try
 			{
 				Directory.CreateDirectory(Folder);
@@ -235,7 +235,7 @@ namespace ReSekai
 
 		public static string TakeLastFailure() => null;
 
-		public static string WhyNot() => "这里不能自动更新，已打开发布页";
+		public static string WhyNot() => "当前平台不支持自动更新，已打开发布页";
 
 		public static UniTask PrepareAsync(string file, CancellationToken ct) => UniTask.CompletedTask;
 

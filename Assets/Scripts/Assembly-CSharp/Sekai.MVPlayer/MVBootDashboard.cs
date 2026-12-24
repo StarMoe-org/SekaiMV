@@ -94,7 +94,7 @@ namespace Sekai.MVPlayer
 				// The chip, the menu's 重新同步 and the cache card ask for it: its result is a message.
 				Sync = force => SyncAsync(force, true).Forget(),
 				CacheCleaned = () => CP.SingletonMonoBehaviour<AssetBundleManager>.Instance.ClearCache(),
-				RemoteCan = "选歌和成员、播放、截图、摆机位、编辑关键帧、录制",
+				RemoteCan = "选歌和成员、播放、截图、设置机位、编辑关键帧、录制",
 				// The player's settings (画质, 帧率, HDR, 声音, 手柄按键 …) under 显示: the same drawing code as the player's
 				// 设置 drawer, so a setting has one place and one look whether an MV runs or not.
 				LeftCards = s =>
@@ -136,6 +136,14 @@ namespace Sekai.MVPlayer
 				if (ready) BuildMusicList();   // while the first files download, SyncCore does it at the end
 			}
 			s.Note("开启后显示已写入主数据但未到公开时间的 3D 服装、发型与歌曲；默认关闭。");
+			s.End();
+			s.Begin("mv-servers", "其他区服");
+			bool servers = MVServers.Enabled;
+			if (G.SwitchButton(s.Take(G.LargeControlHeight, 6f), "国服独有服装", servers, G.Look.Panel, 13, null, 14f) && IsIdle())
+			{
+				MVServers.Switch(!servers, Online);
+			}
+			s.Note("开启后把国服有、日服没有的服装、头饰与发型加入换装界面，并随国服更新；穿上时才下载模型。关闭后已穿的国服服装暂时换回默认，搭配不会丢失。");
 			s.End();
 		}
 
@@ -182,6 +190,7 @@ namespace Sekai.MVPlayer
 			if (ready && !launcher.Busy) jackets.Tick(online);
 			preview.Tick(PreviewVocal(), online);
 			if (ready && !launcher.Busy && !MVCdn.Closed) TickStage(online);
+			if (IsIdle()) MVServers.Tick(IsIdle, () => launcher.Say("国服服装已加入", ReSekaiToastKind.Success));
 			// A gamepad moves the focus ring through the list and the panels (south presses); east goes back like Escape.
 			bool pad = ReSekaiGamepad.Connected;
 			if (pad)
@@ -211,6 +220,9 @@ namespace Sekai.MVPlayer
 			else if (filterOpen && !launcher.Asking && launcher.Page == 0) filterOpen = false;
 			else launcher.Back();
 		}
+
+		/// <summary>The page is up and nothing of it runs: the loaded data may be added to.</summary>
+		private bool IsIdle() => this != null && ready && !launcher.Busy && !MVCdn.Closed;
 
 		private void OnApplicationFocus(bool focus)
 		{
@@ -283,8 +295,9 @@ namespace Sekai.MVPlayer
 					return;
 				}
 				launcher.Net = ReSekaiLauncher.NetState.Offline;
-				offline = "离线：只能播放已下载的 MV。" + why;
+				offline = "离线：仅可播放已下载的 MV。" + why;
 			}
+			await MVServers.ApplyAsync(online, SetStatus, ct);
 			// What TitleController did after loading master data: UI texts come from the wordings table.
 			WordingManager.Init();
 			WordingManager.AddMasterWording();
@@ -320,7 +333,7 @@ namespace Sekai.MVPlayer
 			}
 			await ReSekaiBundlePatcher.PrepareAsync(MVCdn.GetStoragePaths(names), (done, total) =>
 			{
-				launcher.Status = $"转换贴图 {done}/{total}（每个文件只做一次）";
+				launcher.Status = $"转换贴图 {done}/{total}（每个文件仅需转换一次）";
 				launcher.Progress = 0.8f + 0.2f * done / Mathf.Max(1, total);
 			}, ct);
 		}
@@ -428,7 +441,7 @@ namespace Sekai.MVPlayer
 		{
 			if (!ready || launcher.Busy || musicId == 0 || vocalId == 0)
 			{
-				return launcher.Busy ? "正在忙：" + launcher.Status : "列表尚未准备好，请等待同步完成";
+				return launcher.Busy ? "正在处理其他任务，请稍后再试" : !ready ? "数据尚未同步完成，请稍后再试" : "请先选择歌曲";
 			}
 			if (!MVDeck.IsComplete(musicId))
 			{
@@ -555,7 +568,7 @@ namespace Sekai.MVPlayer
 			if (launcher.Asking) return "正在忙：请先处理当前确认弹窗";
 			if (!ready || launcher.Busy)
 			{
-				return launcher.Busy ? "正在忙：" + launcher.Status : "列表还没准备好（等同步完成）";
+				return launcher.Busy ? "正在处理其他任务，请稍后再试" : "数据尚未同步完成，请稍后再试";
 			}
 			MasterMusicAll music = musics.FirstOrDefault(m => m.id == id);
 			if (music == null)
@@ -578,7 +591,7 @@ namespace Sekai.MVPlayer
 			{
 				if (!MVVocalSelection.IsValid(music, vocal.Value))
 				{
-					return $"这首歌没有编号为 {vocal.Value} 的演唱版本";
+					return $"此歌曲没有编号为 {vocal.Value} 的演唱版本";
 				}
 				vocalId = vocal.Value;
 				vocalPickedManually = true;
@@ -1172,7 +1185,7 @@ namespace Sekai.MVPlayer
 			float labelWidth = G.Measure(switchLabel, 13) + 4f;
 			Rect toggle = new Rect(head.xMax - 44f, head.center.y - 12f, 44f, 24f);
 			float headText = head.width - 44f - 10f - labelWidth - 16f;
-			string headNote = originalMember ? "现在使用 MV 自带的角色和服装" : MVPresets.HasSong(SlotsKey) ? "这首 MV 记住了改过的角色和服装" : "每个位置的角色和服装";
+			string headNote = originalMember ? "现在使用 MV 自带的角色和服装" : MVPresets.HasSong(SlotsKey) ? "此 MV 已记住修改过的角色和服装" : "每个位置的角色和服装";
 			if (tight)
 			{
 				// One line: the title, then the note where it fits whole (the switch's tip says the same).
@@ -1187,7 +1200,7 @@ namespace Sekai.MVPlayer
 				G.Line(new Rect(head.x, head.y + 24f, headText, 20f), headNote, 12, G.TextDim);
 			}
 			G.Text(new Rect(toggle.x - 10f - labelWidth, toggle.y, labelWidth, 24f), switchLabel, 13, G.TextDim, false, TextAnchor.MiddleRight);
-			bool wanted = G.Switch(toggle, originalMember, 0x7D01, "打开：使用 MV 自带的角色和服装；关闭：使用下面各位置的设定");
+			bool wanted = G.Switch(toggle, originalMember, 0x7D01, "开启：使用 MV 自带的角色和服装；关闭：使用下方各位置的设定");
 			if (wanted != originalMember) SetOriginalMember(wanted);
 			DrawSpecialCuts(ref col, tight);
 
@@ -1205,13 +1218,13 @@ namespace Sekai.MVPlayer
 			if (!anyHairSwap) System.Array.Resize(ref widths, 3);
 			Rect[] tools = Flow(ref col, widths, toolHeight, 8f);
 			col.Space(tight ? 6f : 10f);
-			if (G.Button(tools[0], lineupLabel, ReSekaiIcon.List, G.Look.Panel, false, "把成员、服装和移植的发型存成预设，或套用到这首 MV", null, 13))
+			if (G.Button(tools[0], lineupLabel, ReSekaiIcon.List, G.Look.Panel, false, "将成员、服装和移植的发型保存为预设，或套用到此 MV", null, 13))
 			{
 				lineupsOpen = true;
 				lineupName = null;
 				lineupScroll = Vector2.zero;
 			}
-			if (G.Button(tools[1], resetLabel, ReSekaiIcon.Undo, G.Look.Panel, false, "把 MV 自带的角色放回各个位置，这首 MV 不再记住改动；角色穿各自设定的服装", null, 13))
+			if (G.Button(tools[1], resetLabel, ReSekaiIcon.Undo, G.Look.Panel, false, "将 MV 自带的角色放回各个位置，此 MV 不再保留改动；角色穿着各自设定的服装", null, 13))
 			{
 				FillOriginalMembers();
 			}
@@ -1219,7 +1232,7 @@ namespace Sekai.MVPlayer
 			{
 				OpenWardrobePicker();
 			}
-			if (anyHairSwap && G.Button(tools[3], ClearHairLabel, ReSekaiIcon.Trash, G.Look.Panel, false, "所有位置都换回角色自己的发型", null, 13))
+			if (anyHairSwap && G.Button(tools[3], ClearHairLabel, ReSekaiIcon.Trash, G.Look.Panel, false, "所有位置均恢复为角色自己的发型", null, 13))
 			{
 				MVHairSwapStore.ClearAll();
 				MVPresets.KeepSong();
@@ -1271,7 +1284,7 @@ namespace Sekai.MVPlayer
 				}
 				// Left of the buttons every row has, which so stay in line.
 				if (c != null && MVDeck.HasOwnCostume(i)
-					&& G.Button(buttons.FromRight(buttonHeight, buttonHeight), null, ReSekaiIcon.Undo, G.Look.Ghost, false, "恢复这个角色的默认服装", null, 0, ReSekaiIcon.None, null, null, 10f))
+					&& G.Button(buttons.FromRight(buttonHeight, buttonHeight), null, ReSekaiIcon.Undo, G.Look.Ghost, false, "恢复此角色的默认服装", null, 0, ReSekaiIcon.None, null, null, 10f))
 				{
 					MVDeck.ResetCostume(i);
 					UseSlots();
@@ -1290,8 +1303,8 @@ namespace Sekai.MVPlayer
 					if (c != null && c.SupportUnitType == SupportUnitType.full) sub = UnitName(CP.TextUtility.StringToEnum(slot.unit, UnitType.none));
 					if (i < costumes.Length && costumes[i].bodyCostume3dId != 0)
 					{
-						MasterCostume3D body = Master.GetMasterCostume3D(costumes[i].bodyCostume3dId);
-						if (body != null) sub = sub.Length > 0 ? sub + " · " + body.name : body.name;
+						string body = MVWardrobe.NameOf(costumes[i].bodyCostume3dId);
+						if (body != null) sub = sub.Length > 0 ? sub + " · " + body : body;
 					}
 				}
 				float tx = row.x + 54f, tw = buttons.Right - tx - 4f;
@@ -1355,7 +1368,7 @@ namespace Sekai.MVPlayer
 			if (G.Button(members, MembersLabel, ReSekaiIcon.List, G.Look.Panel, false, MembersTip, null, 14)) OpenMembers();
 			bool was = GUI.enabled;
 			GUI.enabled = was && ready && vocalId != 0;
-			if (G.Button(play, "播放 3D MV", ReSekaiIcon.Play, G.Look.Accent, false, "在选中的歌曲上按回车也可以播放", null, 15)) PlayFromPage();
+			if (G.Button(play, "播放 3D MV", ReSekaiIcon.Play, G.Look.Accent, false, "选中歌曲后按回车键也可播放", null, 15)) PlayFromPage();
 			GUI.enabled = was;
 
 			if (!bar.OneRow || Event.current.type != EventType.Repaint) return;
@@ -1412,14 +1425,14 @@ namespace Sekai.MVPlayer
 			bool was = GUI.enabled;
 			GUI.enabled = was && clean.Length > 0 && MVDeck.IsComplete(musicId);
 			float saveWidth = G.ButtonWidth("保存当前阵容", ReSekaiIcon.Plus, 13, 44f, null, ReSekaiIcon.None, null, false, 14f);
-			if (G.Button(row.FromRight(saveWidth), "保存当前阵容", ReSekaiIcon.Plus, G.Look.Accent, false, $"存下这首 MV 的 {count} 个位置", null, 13)) SaveLineup(clean, count);
+			if (G.Button(row.FromRight(saveWidth), "保存当前阵容", ReSekaiIcon.Plus, G.Look.Accent, false, $"保存此 MV 的 {count} 个位置", null, 13)) SaveLineup(clean, count);
 			GUI.enabled = was;
 			lineupName = G.TextField(row.Rest(), "mv-lineup-name", lineupName, MVPresets.MaxNameLength, "阵容名称", ReSekaiIcon.None, ReSekaiFont.Ui, true, TextAnchor.MiddleLeft, 13);
 
 			Rect view = new Rect(box.x + 24f, box.y + 84f + 44f + 16f, w - 24f - 12f, box.yMax - 24f - (box.y + 84f + 44f + 16f));
 			if (lineups.Count == 0)
 			{
-				G.Text(new Rect(view.x, view.y, w - 48f, 40f), "还没有阵容预设", 13, G.TextFaint, false, TextAnchor.MiddleCenter);
+				G.Text(new Rect(view.x, view.y, w - 48f, 40f), "暂无阵容预设", 13, G.TextFaint, false, TextAnchor.MiddleCenter);
 				return;
 			}
 			float width = Mathf.Min(G.BeginScroll(32, view, ref lineupScroll, listHeight), w - 48f);
@@ -1430,9 +1443,9 @@ namespace Sekai.MVPlayer
 				Rect r = new Rect(0f, i * LineupRowHeight, width, LineupRowHeight - 6f);
 				G.Round(r, 14f, G.Raised);
 				var buttons = new G.Row(r.x, r.xMax - 7f, r.y, r.height, 6f);
-				if (G.Button(buttons.FromRight(40f, 40f), null, ReSekaiIcon.Trash, G.Look.Ghost, false, "删除这个阵容", null, 0, ReSekaiIcon.None, null, null, 10f)) delete = lineup;
+				if (G.Button(buttons.FromRight(40f, 40f), null, ReSekaiIcon.Trash, G.Look.Ghost, false, "删除此阵容", null, 0, ReSekaiIcon.None, null, null, 10f)) delete = lineup;
 				float applyWidth = G.ButtonWidth("套用", ReSekaiIcon.None, 13, 40f, null, ReSekaiIcon.None, null, true, 16f);
-				if (G.Button(buttons.FromRight(applyWidth, 40f), "套用", ReSekaiIcon.None, G.Look.Panel, false, $"放到这首 MV 的前 {Mathf.Min(count, lineup.members.Count)} 个位置", null, 13, ReSekaiIcon.None, null, true)) apply = lineup;
+				if (G.Button(buttons.FromRight(applyWidth, 40f), "套用", ReSekaiIcon.None, G.Look.Panel, false, $"套用到此 MV 的前 {Mathf.Min(count, lineup.members.Count)} 个位置", null, 13, ReSekaiIcon.None, null, true)) apply = lineup;
 				if (Event.current.type != EventType.Repaint) continue;
 				float tx = r.x + 14f, tw = buttons.Right - tx - 4f;
 				G.Line(new Rect(tx, r.y + 8f, tw, 24f), lineup.name, 14, G.TextColor, true);
@@ -1478,8 +1491,8 @@ namespace Sekai.MVPlayer
 			MVPresets.KeepSong();
 			lineupsOpen = false;
 			if (error != null) Notice($"出错：阵容「{lineup.name}」未能全部套用：{error}", ReSekaiToastKind.Error);
-			else if (lineup.members.Count < count) Notice($"已套用「{lineup.name}」：只有 {lineup.members.Count} 人，其余位置不变{(EverybodyOnStage ? "（和他们重复的已换人）" : string.Empty)}", ReSekaiToastKind.Warn);
-			else if (lineup.members.Count > count) Notice($"已套用「{lineup.name}」的前 {count} 人（这首 MV 只有 {count} 个位置）", ReSekaiToastKind.Warn);
+			else if (lineup.members.Count < count) Notice($"已套用「{lineup.name}」：仅有 {lineup.members.Count} 人，其余位置不变{(EverybodyOnStage ? "（与其重复的角色已调换）" : string.Empty)}", ReSekaiToastKind.Warn);
+			else if (lineup.members.Count > count) Notice($"已套用「{lineup.name}」的前 {count} 人（此 MV 仅有 {count} 个位置）", ReSekaiToastKind.Warn);
 			else Notice($"已套用阵容「{lineup.name}」", ReSekaiToastKind.Success);
 		}
 
@@ -1511,8 +1524,8 @@ namespace Sekai.MVPlayer
 			{
 				G.Text(tile, number.ToString(), 15, Color.white, true, TextAnchor.MiddleCenter);
 				G.Line(new Rect(tile.xMax + 14f, box.y + 18f, w - 150f, 28f), $"位置 {number} · 换角色", 18, G.TextColor, true);
-				G.Line(new Rect(tile.xMax + 14f, box.y + 47f, w - 150f, 22f), now == null ? "点击一个角色放到这个位置"
-					: $"现在是{CharacterName(now)}，点击一个角色{(EverybodyOnStage ? "，两人互换位置" : "即可替换")}", 12, G.TextDim);
+				G.Line(new Rect(tile.xMax + 14f, box.y + 47f, w - 150f, 22f), now == null ? "点击一个角色放入此位置"
+					: $"当前为{CharacterName(now)}，点击一个角色{(EverybodyOnStage ? "，两人互换位置" : "即可替换")}", 12, G.TextDim);
 			}
 			if (G.Button(new Rect(box.xMax - 24f - 44f, box.y + 22f, 44f, 44f), null, ReSekaiIcon.Close, G.Look.Panel, false, "关闭", null, 0, ReSekaiIcon.None, null, null, 22f))
 			{

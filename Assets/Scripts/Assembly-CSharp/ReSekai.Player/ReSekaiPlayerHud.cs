@@ -155,6 +155,8 @@ namespace ReSekai
 		private void SetHudVisible(bool visible)
 		{
 			if (hudVisible == visible) return;
+			// Hidden, the time bar is not drawn and never sees the release of a drag on it.
+			if (!visible) EndDrags();
 			hudVisible = visible;
 			heldStep = 0;
 			speedMenuOpen = false;
@@ -176,6 +178,35 @@ namespace ReSekai
 			// Once per run: after that the screen goes clean right away.
 			if (!hideHintShown) Toast(Application.isMobilePlatform ? "轻点右上角恢复界面" : "鼠标移到右上角或按 H 恢复界面");
 			hideHintShown = true;
+		}
+
+		/// <summary>
+		/// Ends the drags whose controls stop being drawn (the controls hidden with H or by the pad, a recording's banner
+		/// in their place), which would never see the button's release: the mouse would stay theirs (every button dead, the
+		/// pointer counted as over the controls), and a later click would land the time bar where the old drag was. A drag
+		/// along the time bar or the camera timeline lands where it was, as a release would (the preview while dragging
+		/// leaves the song silent until then); the volume and the loop's ends keep what they were dragged to.
+		/// </summary>
+		private void EndDrags()
+		{
+			if (scrubbing)
+			{
+				scrubbing = false;
+				player.Seek(scrubTargetMs);
+			}
+			// A recording takes the camera as it is: a click on a keyframe does not move it there then.
+			if (timelineDrag != TimelineDrag.None) FinishTimelineDrag(!player.IsRecorderBusy);
+			int hot = GUIUtility.hotControl;
+			if (hot == 0) return;
+			if (hot == scrubberControlId || hot == timelineControlId || hot == volumeControlId)
+			{
+				GUIUtility.hotControl = 0;
+			}
+			else if (hot == loopStartControlId || hot == loopEndControlId)
+			{
+				GUIUtility.hotControl = 0;
+				practice.Save();
+			}
 		}
 
 		/// <summary>Hiding is applied every frame: Unity shows the cursor again when the window regains focus.</summary>
@@ -601,7 +632,7 @@ namespace ReSekai
 			if (ReSekaiGamepad.Pressed(ReSekaiGamepad.Button.RightStick))
 			{
 				cam.Roll = 0f;
-				Readout("已摆正（侧倾归零）");
+				Readout("已摆正（倾斜归零）");
 			}
 		}
 
@@ -614,12 +645,12 @@ namespace ReSekai
 			if (ReSekaiGamepad.Pressed(ReSekaiGamepad.Button.South))
 			{
 				if (selectedKey != null) { OverwriteKey(); ReSekaiGamepad.Pulse(); }
-				else Toast("没有选中的关键帧（先用十字键左右跳到一个）", 2f);
+				else Toast("未选中关键帧（请先用十字键左右跳到一个关键帧）", 2f);
 			}
 			if (ReSekaiGamepad.Pressed(ReSekaiGamepad.Button.West))
 			{
 				if (selectedKey != null) DeleteSelectedKey();
-				else Toast("没有选中的关键帧", 1.5f);
+				else Toast("未选中关键帧", 1.5f);
 			}
 			if (ReSekaiGamepad.Pressed(ReSekaiGamepad.Button.North)) History(true);
 			if (ReSekaiGamepad.Pressed(ReSekaiGamepad.Button.East)) RedoEdit();
@@ -674,7 +705,7 @@ namespace ReSekai
 		{
 			if (selectedKey == null)
 			{
-				Toast("没有选中的关键帧", 1.5f);
+				Toast("未选中关键帧", 1.5f);
 				return;
 			}
 			KeyEase[] order = { KeyEase.Smooth, KeyEase.Linear, KeyEase.Ease, KeyEase.Cut };
@@ -697,8 +728,42 @@ namespace ReSekai
 		/// <summary>The failure panel's 详细信息 is unfolded (IReSekaiRetryable.FailureDetail).</summary>
 		private bool failureDetailOpen;
 
+		/// <summary>The recorder's ended runs counted so far: each end (the drawer's run or the remote control's) is said once.</summary>
+		private int recorderRunsSeen;
+
+		/// <summary>
+		/// A message when a recording ends: its result was only a line at the foot of 录制 › 输出. A run the user stopped
+		/// says nothing more (the banner said 正在停止 already); one that went wrong says why.
+		/// </summary>
+		private void TellRecordingResult()
+		{
+			ReSekaiOfflineRecorder rec = player.Recorder;
+			if (rec == null) return;
+			if (rec.LastSucceeded)
+			{
+				string name = string.IsNullOrEmpty(rec.LastOutputPath) ? null : Path.GetFileName(rec.LastOutputPath.TrimEnd('/', '\\'));
+				Toast(string.IsNullOrEmpty(name) ? "录制完成" : "录制完成：" + name, ReSekaiToastKind.Success, 5f);
+			}
+			else if (!string.IsNullOrEmpty(rec.LastFailure))
+			{
+				Toast("录制失败：" + rec.LastFailure, ReSekaiToastKind.Error);
+			}
+		}
+
+		/// <summary>An exception as the user reads it (ReSekaiErrors; the English goes to the log), or its own text when that gives nothing.</summary>
+		internal static string ErrorText(Exception ex)
+		{
+			string described = ReSekaiErrors.DescribeLocal(ex);
+			return string.IsNullOrEmpty(described) ? ex?.Message ?? string.Empty : described;
+		}
+
 		private void Update()
 		{
+			// Before the phase check, so a run cut short by a failed load is not announced once the player is back.
+			// By the count of ended runs, not by the busy state: a run that fails as it starts is never seen busy here.
+			int runsEnded = player.Recorder != null ? player.Recorder.RunsEnded : 0;
+			bool recordingEnded = runsEnded != recorderRunsSeen;
+			recorderRunsSeen = runsEnded;
 			float frameSec = Time.unscaledDeltaTime;
 			if (frameSec > 0f && frameSec < 1f)
 			{
@@ -744,6 +809,7 @@ namespace ReSekai
 				}
 				return;
 			}
+			if (recordingEnded) TellRecordingResult();
 			// Measured while playing at the watching rate: the 设置 drawer warns when the chosen rate is not reached.
 			rateWarning = !player.IsRecorderBusy && !player.Clock.IsPaused && measuredRate > 1f && measuredRate < ReSekaiClock.LiveRate * 0.93f;
 			// Said once per show, without opening the drawer: frames that cannot keep the chosen rate come unevenly spaced,
@@ -810,7 +876,7 @@ namespace ReSekai
 		{
 			if (ReSekaiPlayerSettings.TakeBack()) return;
 			if (confirmText != null) { confirmText = null; return; }
-			if (player.IsRecorderBusy) { Ask("停止录制？", player.Recorder.Cancel); return; }
+			if (player.IsRecorderBusy) { Ask(StopRecordingQuestion, player.Recorder.Cancel); return; }
 			if (!hudVisible) { SetHudVisible(true); return; }
 			if (speedMenuOpen) { speedMenuOpen = false; return; }
 			if (volumeMenuOpen) { volumeMenuOpen = false; return; }
@@ -965,10 +1031,13 @@ namespace ReSekai
 			DrawStageMap(area);
 			if (player.IsRecorderBusy)
 			{
+				// A recording started meanwhile (the remote control) puts its banner where the time bar was.
+				EndDrags();
 				DrawRecorderBanner(area);
 			}
 			else if (!hudVisible)
 			{
+				EndDrags();
 				holdUpRect = holdDownRect = Rect.zero;
 				DrawRestoreButton();
 			}
@@ -1038,19 +1107,32 @@ namespace ReSekai
 			claimEnabled = true;
 		}
 
+		/// <summary>
+		/// What stopping keeps (the banner's 停止, Esc, the pad's east): the sound pass is real time and only useful whole, so
+		/// nothing; the picture pass keeps the frames rendered so far, unless the encoder cannot finish its file within the
+		/// recorder's grace time (10 s).
+		/// </summary>
+		private const string StopRecordingQuestion = "停止录制？\n录音阶段停止不保留任何内容；渲染阶段停止会保留已渲染的部分（编码器 10 秒内未能完成收尾时不保留）。";
+
 		private void DrawRecorderBanner(Rect area)
 		{
 			holdUpRect = holdDownRect = Rect.zero;
+			ReSekaiOfflineRecorder rec = player.Recorder;
 			float w = Mathf.Min(600f, area.width - Margin * 2f);
 			Rect box = Claim(new Rect(area.center.x - w / 2f, area.y + Margin, w, 108f));
 			using var onSlate = G.Slate();
 			G.Round(box, 20f, G.OverlayFill);
 			G.RoundOutline(box, 20f, 1.5f, G.OverlayEdge);
 			G.Dot(box.x + 27f, box.y + 29f, 5f, G.CutColor);
-			G.Line(new Rect(box.x + 42f, box.y + 15f, w - 62f, 28f), player.Recorder.StatusText, 14, G.TextColor, true);
-			G.ProgressBar(new Rect(box.x + 20f, box.y + 52f, w - 40f, 6f), player.Recorder.Progress);
-			G.Line(new Rect(box.x + 20f, box.y + 64f, w - 150f, 36f), "录制期间请不要切到后台", 12, G.TextDim);
-			if (G.Button(new Rect(box.xMax - 16f - 96f, box.y + 64f, 96f, 36f), "停止", ReSekaiIcon.Close, Look.Danger)) Ask("停止录制？已渲染的部分会保留。", player.Recorder.Cancel);
+			G.Line(new Rect(box.x + 42f, box.y + 15f, w - 62f, 28f), rec.StatusText, 14, G.TextColor, true);
+			G.ProgressBar(new Rect(box.x + 20f, box.y + 52f, w - 40f, 6f), rec.Progress);
+			// On a phone the app is paused in the background (the sound pass is given up then: OnAppSuspended). On a
+			// desktop only the real-time sound pass minds the window, which must stay uncovered and not minimized; the
+			// frame-by-frame pass does not, so nothing is said then.
+			string note = Application.isMobilePlatform ? "录制期间请勿切换到后台"
+				: rec.CurrentStage == ReSekaiOfflineRecorder.RecorderStage.RecordingAudio ? "第 1 步录音期间请勿遮挡或最小化窗口" : null;
+			if (note != null) G.Line(new Rect(box.x + 20f, box.y + 64f, w - 150f, 36f), note, 12, G.TextDim);
+			if (G.Button(new Rect(box.xMax - 16f - 96f, box.y + 64f, 96f, 36f), "停止", ReSekaiIcon.Close, Look.Danger)) Ask(StopRecordingQuestion, rec.Cancel);
 		}
 
 		// ------------------------------------------------------------------ top bar
@@ -1076,7 +1158,7 @@ namespace ReSekai
 				player.Screenshot.Take(options, still =>
 				{
 					if (still.Error == null) Toast($"截屏已保存：{still.FileName}", ReSekaiToastKind.Success);
-					else Toast("截屏失败：" + still.Error.Message, ReSekaiToastKind.Error);
+					else Toast("截屏失败：" + ErrorText(still.Error), ReSekaiToastKind.Error);
 				});
 			}
 			catch (InvalidOperationException ex)
@@ -1449,7 +1531,7 @@ namespace ReSekai
 		private static readonly string[] CameraModeTight = { "原镜头", "自由" };
 		private static readonly string[] CameraModeTips =
 		{
-			ReSekaiPlayer.Words(ReSekaiPlayerApp.Noun, "自带的运镜（C 切换）"), "自己操作的镜头，或关键帧路径（C 切换）"
+			ReSekaiPlayer.Words(ReSekaiPlayerApp.Noun, "自带的运镜（C 切换）"), "自己操作的镜头，或镜头路径（C 切换）"
 		};
 
 		// ---- the volume pop-up over the bottom bar's 音量 button
@@ -1596,7 +1678,7 @@ namespace ReSekai
 		private void SetSpeed(float speed)
 		{
 			player.SetSpeed(speed);
-			if (!player.IsNormalSpeed) Toast(player.IsAudioMutedForRender ? "这个倍速没有声音，恢复 1× 后有声音" : "变速播放，音调不变");
+			if (!player.IsNormalSpeed) Toast(player.IsAudioMutedForRender ? "此倍速下无声音，恢复 1× 后有声音" : "变速播放，音调不变");
 		}
 
 		/// <summary>
@@ -1710,7 +1792,9 @@ namespace ReSekai
 			}
 			if (scrubbing && GUIUtility.hotControl != id && e.type == EventType.Repaint)
 			{
+				// Lost the mouse to something else: land where the drag was, as the release would have.
 				scrubbing = false;
+				player.Seek(scrubTargetMs);
 			}
 			if (scrubbing)
 			{
@@ -1971,17 +2055,18 @@ namespace ReSekai
 			if (cam.TrackCharacterIndex >= 0) G.LCaption($"正在跟拍 {MemberTitle(cam.TrackCharacterIndex)}（在「练习」里关闭）");
 		}
 
-		private const string FovLabel = "视野（FOV）";
+		private const string FovLabel = "视野";
 		private static readonly int FovResetHint = "ReSekaiFovReset".GetHashCode();
 
 		/// <summary>
-		/// 视野（FOV）: the free camera's field of view, usable at any time. On the content's own camera the row shows that
+		/// 视野: the free camera's field of view, usable at any time. On the content's own camera the row shows that
 		/// camera's, and a change first takes the shot over (pose and field of view, as the remote's camera fov does) and
 		/// then applies, so nothing jumps. The value the user picks is remembered for the presets
 		/// (ReSekaiFreeCamera.RememberedFieldOfView, on disk once the drag is over); the value button goes back to 50° and
 		/// forgets it, so the presets keep their own again. While the keyframe path drives the camera it writes the field of
 		/// view every frame, so the row is dimmed; paused, a change sticks and K or 覆盖 stores it in a keyframe. Built here
-		/// rather than with G.LSliderRow, whose label column (60) is narrower than the name.
+		/// rather than with G.LSliderRow, whose value button takes its identity from its text (see below). Named 视野 as
+		/// everywhere else (the keyframe list, the remote control's fov).
 		/// </summary>
 		private void DrawFovRow(ReSekaiFreeCamera cam)
 		{
@@ -2141,9 +2226,15 @@ namespace ReSekai
 		{
 			ReSekaiOfflineRecorder rec = player.Recorder;
 			EnsureRange();
+			// The choices below are kept for the next song and the next start (ReSekaiOfflineRecorder.SaveChoices), as SekaiVL's.
+			bool changed = false;
 			G.LLabel("格式");
 			int pick = G.LSegmented(ModeLabels, Array.IndexOf(Modes, rec.Mode));
-			if (pick >= 0) rec.Mode = Modes[pick];
+			if (pick >= 0 && Modes[pick] != rec.Mode)
+			{
+				rec.Mode = Modes[pick];
+				changed = true;
+			}
 			int sizeIndex = -1;
 			for (int i = 0; i < RecordSizes.Length; i++)
 			{
@@ -2152,17 +2243,29 @@ namespace ReSekai
 			GUILayout.Space(4f);
 			G.LLabel("分辨率", $"{rec.Width}×{rec.Height}");
 			pick = G.LSegmented(SizeLabels, sizeIndex);
-			if (pick >= 0)
+			if (pick >= 0 && pick != sizeIndex)
 			{
 				rec.Width = RecordSizes[pick].x;
 				rec.Height = RecordSizes[pick].y;
+				changed = true;
 			}
 			GUILayout.Space(4f);
 			G.LLabel("帧率");
-			pick = G.LSegmented(FpsLabels, rec.Fps == 30 ? 0 : rec.Fps == 60 ? 1 : -1);
-			if (pick >= 0) rec.Fps = pick == 0 ? 30 : 60;
+			int fpsIndex = rec.Fps == 30 ? 0 : rec.Fps == 60 ? 1 : -1;
+			pick = G.LSegmented(FpsLabels, fpsIndex);
+			if (pick >= 0 && pick != fpsIndex)
+			{
+				rec.Fps = pick == 0 ? 30 : 60;
+				changed = true;
+			}
 			GUILayout.Space(6f);
-			rec.IncludeAudio = G.LSwitchRow(ReSekaiPlayerApp.HasLipSync ? "录声音和 MC 口型" : "录声音", rec.IncludeAudio, "要先实时播放一遍");
+			bool audio = G.LSwitchRow(ReSekaiPlayerApp.HasLipSync ? "录声音和 MC 口型" : "录声音", rec.IncludeAudio, "要先实时播放一遍");
+			if (audio != rec.IncludeAudio)
+			{
+				rec.IncludeAudio = audio;
+				changed = true;
+			}
+			if (changed) rec.SaveChoices();
 			GUILayout.Space(6f);
 
 			// From where to where.
@@ -2202,7 +2305,7 @@ namespace ReSekai
 			if (G.LButton("打开所在文件夹", ReSekaiIcon.Folder))
 			{
 				string folder = Directory.Exists(rec.LastOutputPath) ? rec.LastOutputPath : Path.GetDirectoryName(rec.LastOutputPath);
-				if (Directory.Exists(folder)) Application.OpenURL("file:///" + folder.Replace('\\', '/'));
+				if (Directory.Exists(folder)) Application.OpenURL(ReSekaiPaths.FolderUrl(folder));
 			}
 #endif
 		}
@@ -2217,9 +2320,11 @@ namespace ReSekai
 			int frames = rec.CountFrames(rangeStartMs, rangeEndMs);
 			string info = $"{frames} 帧，约 {Gb(bytes)}" + (free >= 0L ? $"，剩余空间 {Gb(free)}" : string.Empty);
 			bool noSpace = free >= 0L && bytes > free - (1L << 30);
+			// StartRender refuses a range under 0.1 s: said here, rather than nothing happening after the question.
+			bool tooShort = rangeEndMs - rangeStartMs < ReSekaiOfflineRecorder.MinRangeMs;
 			string blocked = rec.Mode == ReSekaiOfflineRecorder.OutputMode.Video
 				? rec.VideoUnavailableReason ?? ReSekaiOfflineRecorder.EncoderUnavailableReason(ReSekaiRenderQuality.Record) : null;
-			string warn = blocked ?? (noSpace ? "空间不足（会预留 1 GB）" : null);
+			string warn = blocked ?? (tooShort ? "录制范围至少 0.1 秒，请重新设置起点或终点" : noSpace ? "保存位置所在磁盘空间不足（需另外预留 1 GB）" : null);
 
 			float w = box.width - 32f;
 			float warnHeight = warn != null ? G.ParagraphHeight(warn, 12, w) + 4f : 0f;
@@ -2230,7 +2335,7 @@ namespace ReSekai
 			if (warn != null) G.Paragraph(new Rect(foot.x, foot.y + 20f, w, warnHeight), warn, 12, G.WarnColor);
 
 			bool enabled = GUI.enabled;
-			GUI.enabled = enabled && blocked == null && !noSpace && rangeEndMs > rangeStartMs;
+			GUI.enabled = enabled && blocked == null && !noSpace && !tooShort;
 			if (G.Button(new Rect(foot.x, foot.yMax - 48f, w, 48f), "开始录制", ReSekaiIcon.Record, Look.Accent, fontSize: 15))
 			{
 				string audioNote = rec.IncludeAudio ? $"先实时播放 {ReSekaiClock.FormatClock(rangeEndMs - rangeStartMs)} 录声音，再逐帧渲染。" : "不含声音，MC 嘴不会动。";
@@ -2268,7 +2373,8 @@ namespace ReSekai
 #if UNITY_STANDALONE || UNITY_EDITOR
 			if (G.Button(row.FromRight(40f), null, ReSekaiIcon.Folder, Look.Panel, tip: "打开文件夹")) OpenFolder(current);
 #endif
-			outputDirInput = G.TextField(row.Rest(), OutputFieldName, outputDirInput, 260, null, ReSekaiIcon.None, ReSekaiFont.Mono, true, TextAnchor.MiddleLeft, 12);
+			// A long folder is shown cut in its middle while it is not being typed in (its last folders tell it apart).
+			outputDirInput = G.TextField(row.Rest(), OutputFieldName, outputDirInput, 260, null, ReSekaiIcon.None, ReSekaiFont.Mono, true, TextAnchor.MiddleLeft, 12, true);
 		}
 
 		private void ApplyOutputFolder(string folder)

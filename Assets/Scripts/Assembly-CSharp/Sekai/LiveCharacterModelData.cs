@@ -88,6 +88,11 @@ namespace Sekai
 		public LiveCharacterModelData(int characterId, UnitType unitType, int bodyCostume3DId, int hairCostume3DId, int accessoryCostume3DId, bool isSameHeight = false, int cardId = 0)
 		{
 			Character = global::CP.SingletonMonoBehaviour<global::Sekai.MasterDataManager>.Instance.GetMasterGameCharacter(characterId);
+			// SekaiMV: a saved costume of another region may not be there now.
+			UserCharacterCostume3D wearable = global::Sekai.MVPlayer.MVWardrobe.Wearable(characterId, unitType.ToString(), accessoryCostume3DId, hairCostume3DId, bodyCostume3DId);
+			bodyCostume3DId = wearable.bodyCostume3dId;
+			hairCostume3DId = wearable.hairCostume3dId;
+			accessoryCostume3DId = wearable.headCostume3dId;
 			BodyCostume = new MasterCostume3DDataModel(bodyCostume3DId);
 			BodyCostumeModel = global::CP.SingletonMonoBehaviour<global::Sekai.MasterDataManager>.Instance.GetMasterCostume3DModel(BodyCostume.Id, unitType);
 			HairCostume = new MasterCostume3DDataModel(hairCostume3DId);

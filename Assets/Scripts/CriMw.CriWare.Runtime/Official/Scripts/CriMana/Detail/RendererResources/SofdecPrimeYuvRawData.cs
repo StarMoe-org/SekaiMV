@@ -142,7 +142,9 @@ namespace CriMana.Detail
 			CalculateTextureSize(ref targetWidth, ref targetHeight, (int)movieInfo.width, (int)movieInfo.height, movieInfo.codecType, false);
 
 			bool isCodecSuitable = movieInfo.codecType == codecType;
-			bool isSizeSuitable = (width == targetWidth) && (height >= targetHeight);
+			// ReSekai: the same height, not only enough of it. UpdateTextures copies this many lines out of the film's frame:
+			// for a lower film of the same width (1024x256 after 1024x512) it read past the end of the frame and crashed.
+			bool isSizeSuitable = (width == targetWidth) && (height == targetHeight);
 			bool isAlphaSuitable = hasAlpha == movieInfo.hasAlpha;
 			bool isAdditiveSuitable = this.additive == additive;
 			bool isShaderSuitable = this.useUserShader ? (userShader == shader) : true;

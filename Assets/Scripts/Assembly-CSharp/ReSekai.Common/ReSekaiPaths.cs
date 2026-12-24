@@ -7,7 +7,8 @@ namespace ReSekai
 	/// <summary>
 	/// Where the ReSekai apps keep files. Internal storage is under the company folder "ReSekai"
 	/// (Windows: %USERPROFILE%\AppData\LocalLow\ReSekai\&lt;product&gt;, settings in HKCU\Software\ReSekai\&lt;product&gt;);
-	/// files made for the user go to the system folders under the product name (Videos\SekaiVL).
+	/// files made for the user go to the system folders under the product name (Videos\SekaiVL; on a Mac
+	/// ~/Movies/SekaiVL, ~/Documents/SekaiCP, ~/Pictures/SekaiMV).
 	/// </summary>
 	public static class ReSekaiPaths
 	{
@@ -21,6 +22,9 @@ namespace ReSekai
 		{
 			appData = null;
 			_ = AppData;
+#if UNITY_STANDALONE_OSX || UNITY_EDITOR_OSX
+			lock (macFolders) macFolders.Clear();
+#endif
 		}
 
 		/// <summary>
@@ -92,13 +96,114 @@ namespace ReSekai
 		/// <summary>Gallery folder of screenshots on Android (MediaStore relative path).</summary>
 		public static string AndroidPictures => "Pictures/" + ReSekaiApp.Product;
 
+		/// <summary>
+		/// A folder as Application.OpenURL takes it. On a Mac a proper file URL: "file:///" + path, as written elsewhere,
+		/// has a slash too many and leaves spaces as they are, and the system then opens nothing (every path under
+		/// "Application Support", a user name with a space). Other platforms keep the form they have always had.
+		/// </summary>
+		public static string FolderUrl(string folder)
+		{
+#if UNITY_STANDALONE_OSX || UNITY_EDITOR_OSX
+			return new Uri(folder).AbsoluteUri;
+#else
+			return "file:///" + folder.Replace('\\', '/');
+#endif
+		}
+
 		private static string UserFolder(Environment.SpecialFolder folder)
 		{
-#if UNITY_STANDALONE || UNITY_EDITOR
+#if UNITY_STANDALONE_OSX || UNITY_EDITOR_OSX
+			return MacUserFolder(folder);
+#elif UNITY_STANDALONE || UNITY_EDITOR
 			string root = Environment.GetFolderPath(folder);
 			if (!string.IsNullOrEmpty(root)) return Path.Combine(root, ReSekaiApp.Product);
-#endif
 			return null;
+#else
+			return null;
+#endif
 		}
+
+		/// <summary>
+		/// The system folder itself (Documents, Videos, Pictures), without the product name; empty when there is none. On a
+		/// Mac the ones the Finder shows (see <see cref="MacUserFolder"/>), elsewhere what the system reports.
+		/// </summary>
+		public static string SystemFolder(Environment.SpecialFolder folder)
+		{
+#if UNITY_STANDALONE_OSX || UNITY_EDITOR_OSX
+			string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+			if (!string.IsNullOrEmpty(home))
+			{
+				if (folder == Environment.SpecialFolder.MyDocuments) return Path.Combine(home, "Documents");
+				if (folder == Environment.SpecialFolder.MyVideos) return Path.Combine(home, "Movies");
+			}
+#endif
+			return Environment.GetFolderPath(folder);
+		}
+
+#if UNITY_STANDALONE_OSX || UNITY_EDITOR_OSX
+		private static readonly System.Collections.Generic.Dictionary<Environment.SpecialFolder, string> macFolders = new System.Collections.Generic.Dictionary<Environment.SpecialFolder, string>();
+
+		/// <summary>
+		/// A Mac's folders for the user's files: Documents/&lt;product&gt;, Movies/&lt;product&gt;, Pictures/&lt;product&gt;.
+		/// Unity's Mono reports the home folder itself as "My Documents" and ~/Videos as "My Videos" there, so the import
+		/// folder of SekaiCP and the Studio folder of SekaiST were made right in the home folder (~/SekaiCP, ~/SekaiST)
+		/// while the interface said 文档, and recordings went to a ~/Videos the Finder does not know (2026-12-16). A
+		/// folder at the old place is moved over once, when nothing is at the new place yet; if that fails the old one
+		/// stays in use. macOS asks the user before an app may read Documents: when the answer is no (or the folder
+		/// cannot be made), null, and the caller's folder inside the app's own data is used. Found once a run.
+		/// </summary>
+		private static string MacUserFolder(Environment.SpecialFolder folder)
+		{
+			lock (macFolders)
+			{
+				if (macFolders.TryGetValue(folder, out string known)) return known;
+				string found = FindMacUserFolder(folder);
+				macFolders[folder] = found;
+				return found;
+			}
+		}
+
+		private static string FindMacUserFolder(Environment.SpecialFolder folder)
+		{
+			string product = ReSekaiApp.Product;
+			string reported = Environment.GetFolderPath(folder);
+			string old = string.IsNullOrEmpty(reported) ? null : Path.Combine(reported, product);
+			string system = SystemFolder(folder);
+			if (string.IsNullOrEmpty(system)) return null;
+			string wanted = Path.Combine(system, product);
+			if (old == null || string.Equals(old, wanted, StringComparison.Ordinal)) return wanted;
+			try
+			{
+				if (Directory.Exists(old) && !Directory.Exists(wanted))
+				{
+					Directory.CreateDirectory(system);
+					Directory.Move(old, wanted);
+					Debug.Log($"[ReSekaiPaths] moved {old} to {wanted}");
+				}
+				else if (Directory.Exists(old) && Directory.Exists(wanted))
+				{
+					Debug.LogWarning($"[ReSekaiPaths] {old} is still there next to {wanted}: left alone, {wanted} is used");
+				}
+				if (folder == Environment.SpecialFolder.MyDocuments)
+				{
+					// Asks macOS for the folder now (the system's question to the user), not in the middle of a save. Movies
+					// and Pictures are not guarded, and are only made when something is saved there.
+					Directory.CreateDirectory(wanted);
+					Directory.GetFileSystemEntries(wanted);
+				}
+				return wanted;
+			}
+			catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+			{
+				if (Directory.Exists(old))
+				{
+					Debug.LogWarning($"[ReSekaiPaths] {wanted} cannot be used ({e.Message}): staying with {old}");
+					return old;
+				}
+				Debug.LogWarning($"[ReSekaiPaths] {wanted} cannot be used ({e.Message}): using the app's own folder");
+				return null;
+			}
+		}
+#endif
 	}
 }

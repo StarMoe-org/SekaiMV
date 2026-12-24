@@ -46,6 +46,12 @@ namespace ReSekai
 			}
 		}
 
+		/// <summary>
+		/// Whether there is a choice to offer: the mirror only has the Android files, so not where the app takes another
+		/// platform's (macOS: iOS). A saved choice of the mirror has no effect there (<see cref="Mirror"/> is false).
+		/// </summary>
+		public static bool Offered => ReSekaiSourcePlatform.IsAndroid;
+
 		/// <summary>Bundles and their index come from the mirror, with no signature (chosen, and not fallen back from).</summary>
 		public static bool Mirror => ReSekaiWeb.Active || (ReSekaiSourcePlatform.IsAndroid && Index == MirrorIndex && !fellBack);
 
@@ -64,7 +70,7 @@ namespace ReSekai
 			if (code != 403) return string.Empty;
 			string host;
 			try { host = new Uri(url).Host; } catch (UriFormatException) { return string.Empty; }
-			return host.Contains("colorfulpalette") ? "。官方服务器拒绝了当前网络（常见于被屏蔽的代理或 VPN），换个网络或关掉代理再试" : string.Empty;
+			return host.Contains("colorfulpalette") ? "。官方服务器拒绝了当前网络（常见于被屏蔽的代理或 VPN），请更换网络或关闭代理后重试" : string.Empty;
 		}
 
 		/// <summary>The mirror failed (<paramref name="reason"/>): the official route until the next sync. False on the page, which has no other way.</summary>

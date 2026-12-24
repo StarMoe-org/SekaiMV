@@ -52,8 +52,8 @@ namespace ReSekai
 						? ",\"original\":{\"type\":\"boolean\",\"description\":\"" + ReSekaiPlayer.Words("true 切回", ReSekaiPlayerApp.Noun, "自带运镜（其他参数不用给）") + "\"}}"
 						: "}")),
 				Description = ReSekaiPlayerApp.HasOriginalCamera
-					? ReSekaiPlayer.Words("摆机位：切回", ReSekaiPlayerApp.Noun, "原镜头，或用自由镜头的预设、指定位置和朝向、视角、看向角色（follow）、跟拍角色（track）。摆机位会切到自由镜头并关掉关键帧路径，除非 use_keyframes 为 true；给 preset、position 或 look_at 会停止跟拍。")
-					: "摆机位：预设、指定位置和朝向、视角、看向角色（follow）、跟拍角色（track）。改机位时会关掉关键帧路径，除非 use_keyframes 为 true；给 preset、position 或 look_at 会停止跟拍。" },
+					? ReSekaiPlayer.Words("摆机位：切回", ReSekaiPlayerApp.Noun, "原镜头，或用自由镜头的预设、指定位置和朝向、视野、看向角色（follow）、跟拍角色（track）。摆机位会切到自由镜头并关掉镜头路径，除非 use_keyframes 为 true；给 preset、position 或 look_at 会停止跟拍。")
+					: "摆机位：预设、指定位置和朝向、视野、看向角色（follow）、跟拍角色（track）。改机位时会关掉镜头路径，除非 use_keyframes 为 true；给 preset、position 或 look_at 会停止跟拍。" },
 			new Tool { Name = "practice", Run = (r, c) => r.Practice(c),
 				Schema = Schema("{\"mirror\":{\"type\":\"boolean\",\"description\":\"屏幕画面左右镜像（截图和录像不镜像）\"},"
 					+ "\"loop_start\":{\"type\":\"number\",\"description\":\"循环起点，秒\"},\"loop_end\":{\"type\":\"number\",\"description\":\"循环终点，秒（给了起点和终点就打开循环）\"},"
@@ -79,7 +79,7 @@ namespace ReSekai
 					+ "\"keyframes\":{\"type\":\"array\",\"items\":{\"type\":\"object\"},\"description\":\"set：整套替换（一步可撤销）。每项 {time, position, look_at 或 forward, fov, roll, follow, ease}，格式同 list 的输出\"},"
 					+ "\"name\":{\"type\":\"string\",\"description\":\"方案名（save_scheme、load_scheme、delete_scheme）\"},"
 					+ "\"forward\":{\"type\":\"array\",\"items\":{\"type\":\"number\"},\"description\":\"镜头朝向 [x,y,z]，可代替 look_at\"},"
-					+ "\"use_keyframes\":{\"type\":\"boolean\",\"description\":\"同时打开或关闭关键帧机位\"},"
+					+ "\"use_keyframes\":{\"type\":\"boolean\",\"description\":\"同时打开或关闭镜头路径\"},"
 					+ "\"index\":{\"type\":\"integer\",\"description\":\"关键帧序号，从 1 开始（update、delete）\"},"
 					+ "\"time\":{\"type\":\"number\",\"description\":\"秒。add 默认为当前时间；update 时把关键帧移到这一秒\"},"
 					+ "\"position\":{\"type\":\"array\",\"items\":{\"type\":\"number\"},\"description\":\"相机位置 [x,y,z]\"},"
@@ -103,7 +103,7 @@ namespace ReSekai
 					+ "\"times\":{\"type\":\"array\",\"items\":{\"type\":\"number\"},\"description\":\"一次取多个时刻\"},"
 					+ "\"start\":{\"type\":\"number\"},\"end\":{\"type\":\"number\"},\"step\":{\"type\":\"number\",\"default\":0.5,\"description\":\"和 start、end 一起用：每隔多少秒取一次\"},"
 					+ "\"width\":{\"type\":\"integer\",\"default\":960,\"description\":\"head_px 按这个宽度的画面算\"}}"),
-				Description = "不截图，取各角色的头部和腰部位置、脸的朝向，以及在机位画面里的位置；一次最多 200 个时刻，每个约 0.05–0.3 秒（看画质设置），比截图快得多。开着关键帧机位时，每个时刻的机位按关键帧算，可以用来检查整段运镜的构图。" },
+				Description = "不截图，取各角色的头部和腰部位置、脸的朝向，以及在机位画面里的位置；一次最多 200 个时刻，每个约 0.05–0.3 秒（看画质设置），比截图快得多。开着镜头路径时，每个时刻的机位按关键帧算，可以用来检查整段运镜的构图。" },
 			new Tool { Name = "record", Run = (r, c) => r.Record(c),
 				Schema = Schema("{\"action\":{\"type\":\"string\",\"enum\":[\"start\",\"cancel\"],\"default\":\"start\"},"
 					+ "\"start\":{\"type\":\"number\",\"description\":\"秒\"},\"end\":{\"type\":\"number\",\"description\":\"秒\"},"
@@ -114,7 +114,7 @@ namespace ReSekai
 					+ "\"use_keyframes\":{\"type\":\"boolean\",\"default\":false,\"description\":\"按用户的镜头关键帧运动，否则用当前机位\"},"
 					+ "\"quality\":{\"type\":\"object\",\"description\":\"只用于这一次的画质，字段同 quality 工具；没给的取录制画质\"},"
 					+ "\"jitter\":{\"type\":\"integer\",\"enum\":[2,3,4],\"description\":\"测试用：强制每帧分 n×n 次渲染合成（平时只在显卡内存不够时自动用）\"}}"),
-				Description = "录制视频或图片序列，用当前机位（或跟随设置）。立刻返回，用 status 看进度和输出路径；cancel 会保留已渲染的部分（编码器 10 秒内收不完尾就不保留）。" },
+				Description = "录制视频或图片序列，用当前机位（或跟随设置）。立刻返回，用 status 看进度和输出路径；cancel：录音阶段停止不保留任何内容；渲染阶段停止会保留已渲染的部分（编码器 10 秒内未能完成收尾时不保留）。" },
 			new Tool { Name = "perf", Run = (r, c) => r.Perf(c),
 				Schema = Schema("{\"seconds\":{\"type\":\"number\",\"default\":5,\"description\":\"测多少秒（1–30）\"},"
 					+ "\"from\":{\"type\":\"number\",\"description\":\"先跳到这一秒再播放测量；不给就从当前位置\"},"
@@ -206,6 +206,23 @@ namespace ReSekai
 		private static double Sec(long ms) => Math.Round(ms / 1000.0, 2);
 
 		private static long Ms(IReSekaiPlayer player, JToken seconds) => player.Clock.StartMs + (long)Math.Round((double)seconds * 1000.0);
+
+		/// <summary>
+		/// Reads a number argument with Json.NET's own conversion (so whatever it took before still works) and says in
+		/// Chinese what was wanted when the value is not one: its own message ("Input string was not in a correct format.")
+		/// is English.
+		/// </summary>
+		private static T Number<T>(Func<T> read, string wanted)
+		{
+			try
+			{
+				return read();
+			}
+			catch (Exception ex) when (ex is FormatException || ex is InvalidCastException || ex is OverflowException || ex is ArgumentException)
+			{
+				throw new ArgumentException(wanted);
+			}
+		}
 
 		private static JArray Vec(Vector3 v, int digits = 2) => new JArray(Math.Round(v.x, digits), Math.Round(v.y, digits), Math.Round(v.z, digits));
 
@@ -391,16 +408,16 @@ namespace ReSekai
 				case "pause": p.SetPaused(true); break;
 				case "seek":
 					if (c.Args["time"] == null) throw new ArgumentException("seek 需要 time");
-					p.Seek(Ms(p, c.Args["time"]));
+					p.Seek(Number(() => Ms(p, c.Args["time"]), "time 要是数字（秒）"));
 					break;
 				case "speed":
-					float speed = value != null ? (float)value : 1f;
+					float speed = value != null ? Number(() => (float)value, "value 要是数字（倍速）") : 1f;
 					if (!ReSekaiPlayerHud.Speeds.Contains(speed)) throw new ArgumentException("倍速只能是 " + string.Join("、", ReSekaiPlayerHud.Speeds));
 					p.SetSpeed(speed);
 					break;
-				case "step": p.StepFrame(value != null && (double)value < 0 ? -1 : 1); break;
+				case "step": p.StepFrame(value != null && Number(() => (double)value, "value 要是数字（帧数）") < 0 ? -1 : 1); break;
 				case "chapter":
-					int index = value != null ? (int)value : -1;
+					int index = value != null ? Number(() => (int)value, "value 要是数字（章节序号）") : -1;
 					if (index < 0 || index >= p.ReplayTimeline.Chapters.Count) throw new ArgumentException("章节序号不对，见 status 的 chapters");
 					p.Seek(p.ReplayTimeline.Chapters[index].startMs);
 					break;
@@ -426,55 +443,79 @@ namespace ReSekai
 				c.Json(CameraState(p));
 				yield break;
 			}
-			// Placing the camera takes it over from the content's own camera (SekaiMV), starting from where that camera is.
+			// Everything is read and checked before the camera changes, so a refused call leaves it as it was (a clash of
+			// track with preset, or a follow out of range, used to be found after the preset and the free camera were on).
 			bool tracks = a["track"] != null || a["track_view"] != null || a["track_distance"] != null;
-			if (a["preset"] != null || a["position"] != null || a["look_at"] != null || a["fov"] != null || a["roll"] != null || a["follow"] != null || tracks)
-			{
-				p.UseOriginalCamera = false;
-			}
-			bool moved = false;
 			string preset = (string)a["preset"];
+			ReSekaiFreeCamera.Preset found = default;
 			if (preset != null)
 			{
-				ReSekaiFreeCamera.Preset found = ReSekaiFreeCamera.Presets.FirstOrDefault(x => x.Key == preset);
+				found = ReSekaiFreeCamera.Presets.FirstOrDefault(x => x.Key == preset);
 				if (found.Key == null) throw new ArgumentException("没有这个预设");
-				cam.ApplyPreset(found);
-				moved = true;
 			}
-			if (a["position"] != null)
-			{
-				cam.Position = ToVec(a["position"]);
-				moved = true;
-			}
-			if (a["look_at"] != null)
-			{
-				cam.LockOnCharacterIndex = -1;
-				cam.LookAtPoint(ToVec(a["look_at"]));
-				moved = true;
-			}
-			if (a["fov"] != null) cam.FieldOfView = Mathf.Clamp((float)a["fov"], 10f, 110f);
-			if (a["roll"] != null) cam.Roll = Mathf.Clamp((float)a["roll"], -45f, 45f);
+			Vector3? position = a["position"] != null ? ToVec(a["position"]) : (Vector3?)null;
+			Vector3? lookAt = a["look_at"] != null ? ToVec(a["look_at"]) : (Vector3?)null;
+			float? fov = a["fov"] != null ? Mathf.Clamp((float)a["fov"], 10f, 110f) : (float?)null;
+			float? roll = a["roll"] != null ? Mathf.Clamp((float)a["roll"], -45f, 45f) : (float?)null;
+			int? follow = null;
 			if (a["follow"] != null)
 			{
-				int follow = (int)a["follow"];
+				follow = (int)a["follow"];
 				if (follow < 0 || follow > p.CharacterCount) throw new ArgumentException($"follow 要在 0 到 {p.CharacterCount} 之间");
-				cam.LockOnCharacterIndex = follow - 1;
-				if (follow > 0) cam.StopTracking();
-				moved = true;
 			}
+			ReSekaiFreeCamera.TrackView view = cam.TrackViewMode;
+			int track = 0;
+			float? trackDistance = null;
 			if (tracks)
 			{
-				if (a["position"] != null || a["look_at"] != null || a["preset"] != null) throw new ArgumentException("track 不能和 preset、position、look_at 一起给");
-				ReSekaiFreeCamera.TrackView view = cam.TrackViewMode;
+				if (position.HasValue || lookAt.HasValue || preset != null) throw new ArgumentException("track 不能和 preset、position、look_at 一起给");
 				if (a["track_view"] != null)
 				{
 					int v = Array.IndexOf(ReSekaiFreeCamera.TrackViewKeys, (string)a["track_view"]);
 					if (v < 0) throw new ArgumentException("track_view 只能是 front、back、left、right、top");
 					view = (ReSekaiFreeCamera.TrackView)v;
 				}
-				int track = a["track"] != null ? (int)a["track"] : cam.TrackCharacterIndex + 1;
+				// A follow in the same call stops the tracking before this is applied, as before.
+				int tracking = follow > 0 ? -1 : cam.TrackCharacterIndex;
+				track = a["track"] != null ? (int)a["track"] : tracking + 1;
 				if (track < 0 || track > p.CharacterCount) throw new ArgumentException($"track 要在 0 到 {p.CharacterCount} 之间");
 				if (track == 0 && a["track"] == null) throw new ArgumentException("没有在跟拍，先给 track（第几个角色）");
+				if (a["track_distance"] != null) trackDistance = Mathf.Clamp((float)a["track_distance"], ReSekaiFreeCamera.MinTrackDistance, ReSekaiFreeCamera.MaxTrackDistance);
+			}
+			bool? useKeyframes = a["use_keyframes"] != null ? (bool)a["use_keyframes"] : (bool?)null;
+
+			// Placing the camera takes it over from the content's own camera (SekaiMV), starting from where that camera is.
+			if (preset != null || position.HasValue || lookAt.HasValue || fov.HasValue || roll.HasValue || follow.HasValue || tracks)
+			{
+				p.UseOriginalCamera = false;
+			}
+			bool moved = false;
+			if (preset != null)
+			{
+				cam.ApplyPreset(found);
+				moved = true;
+			}
+			if (position.HasValue)
+			{
+				cam.Position = position.Value;
+				moved = true;
+			}
+			if (lookAt.HasValue)
+			{
+				cam.LockOnCharacterIndex = -1;
+				cam.LookAtPoint(lookAt.Value);
+				moved = true;
+			}
+			if (fov.HasValue) cam.FieldOfView = fov.Value;
+			if (roll.HasValue) cam.Roll = roll.Value;
+			if (follow.HasValue)
+			{
+				cam.LockOnCharacterIndex = follow.Value - 1;
+				if (follow.Value > 0) cam.StopTracking();
+				moved = true;
+			}
+			if (tracks)
+			{
 				if (track > 0)
 				{
 					cam.StartTracking(track - 1, view);
@@ -483,12 +524,12 @@ namespace ReSekai
 				}
 				else cam.StopTracking();
 				// Starting to track sets its own field of view; one given in the same call wins.
-				if (a["fov"] != null) cam.FieldOfView = Mathf.Clamp((float)a["fov"], 10f, 110f);
-				if (a["track_distance"] != null) cam.TrackDistance = Mathf.Clamp((float)a["track_distance"], ReSekaiFreeCamera.MinTrackDistance, ReSekaiFreeCamera.MaxTrackDistance);
+				if (fov.HasValue) cam.FieldOfView = fov.Value;
+				if (trackDistance.HasValue) cam.TrackDistance = trackDistance.Value;
 				moved = true;
 			}
-			if (a["use_keyframes"] != null) p.ReplayTimeline.PathPlaybackEnabled = (bool)a["use_keyframes"];
-			else if (moved || a["fov"] != null || a["roll"] != null) p.ReplayTimeline.PathPlaybackEnabled = false;
+			if (useKeyframes.HasValue) p.ReplayTimeline.PathPlaybackEnabled = useKeyframes.Value;
+			else if (moved || fov.HasValue || roll.HasValue) p.ReplayTimeline.PathPlaybackEnabled = false;
 			for (int i = 0; i < 2; i++) yield return null;
 			c.Json(CameraState(p));
 		}
@@ -958,53 +999,74 @@ namespace ReSekai
 			if ((string)c.Args["action"] == "cancel")
 			{
 				if (!rec.IsBusy) throw new InvalidOperationException("没有在录制");
+				bool soundPass = rec.CurrentStage == ReSekaiOfflineRecorder.RecorderStage.RecordingAudio;
 				rec.Cancel();
-				c.Text("正在停止。已渲染的部分会保留，除非编码器 10 秒内收不完尾。");
+				c.Text(soundPass ? "正在停止。录音阶段停止不保留任何内容。"
+					: "正在停止。渲染阶段停止会保留已渲染的部分（编码器 10 秒内未能完成收尾时不保留）。");
 				yield break;
 			}
 			if (rec.IsBusy) throw new InvalidOperationException("已经在录制");
 			if (c.Args["start"] == null || c.Args["end"] == null) throw new ArgumentException("需要 start 和 end（秒）");
 			long startMs = Math.Max(p.Clock.StartMs, Ms(p, c.Args["start"]));
 			long endMs = Math.Min(p.Clock.EndMs, Ms(p, c.Args["end"]));
-			if (endMs - startMs < 100L) throw new ArgumentException($"范围太短或超出{ReSekaiPlayerApp.Span}");
+			if (endMs - startMs < ReSekaiOfflineRecorder.MinRangeMs) throw new ArgumentException($"范围太短或超出{ReSekaiPlayerApp.Span}");
 
+			// Everything is read and checked before anything changes, so a refused call leaves the 录制 drawer's choices
+			// (and the disk) as they were: the folder used to be made and the choices overwritten before ffmpeg, the space
+			// and the encoder were looked at.
 			string format = (string)c.Args["format"] ?? "mp4";
 			if (format != "mp4" && format != "jpg" && format != "png") throw new ArgumentException("format 只能是 mp4、jpg、png");
 			int height = (int?)c.Args["height"] ?? 1080;
 			int[] heights = format == "mp4" ? new[] { 720, 1080, 1440, 2160, 2880, 4320 } : new[] { 360, 540, 720, 1080, 1440, 2160, 2880, 4320 };
 			if (!heights.Contains(height)) throw new ArgumentException($"{format} 的 height 只能是 {string.Join("、", heights)}");
+			int width = height * 16 / 9;
 			string outputDir = (string)c.Args["output_dir"];
 			if (!string.IsNullOrWhiteSpace(outputDir))
 			{
 				outputDir = outputDir.Trim().Trim('"');
-				if (!Path.IsPathRooted(outputDir)) throw new ArgumentException("output_dir 要写完整路径，例如 E:\\Renders");
+				if (!Path.IsPathRooted(outputDir)) throw new ArgumentException(Application.platform == RuntimePlatform.OSXPlayer ? "output_dir 要写完整路径，例如 /Volumes/Media/Renders" : "output_dir 要写完整路径，例如 E:\\Renders");
+			}
+			int fps = (int?)c.Args["fps"] ?? 60;
+			if (fps != 30 && fps != 60) throw new ArgumentException("fps 只能是 30 或 60");
+			bool audio = (bool?)c.Args["audio"] ?? true;
+			bool useKeyframes = (bool?)c.Args["use_keyframes"] ?? false;
+			int jitter = (int?)c.Args["jitter"] ?? 0;
+			ReSekaiOfflineRecorder.OutputMode mode = format == "jpg" ? ReSekaiOfflineRecorder.OutputMode.JpgSequence
+				: format == "png" ? ReSekaiOfflineRecorder.OutputMode.PngSequence : ReSekaiOfflineRecorder.OutputMode.Video;
+			if (mode == ReSekaiOfflineRecorder.OutputMode.Video)
+			{
+				string unavailable = rec.VideoUnavailableReasonAt(width, height);
+				if (unavailable != null) throw new InvalidOperationException(unavailable);
+			}
+			// The disk this run writes to: output_dir when given, else the folder of the settings.
+			bool ownFolder = !string.IsNullOrWhiteSpace(outputDir);
+			long bytes = ReSekaiOfflineRecorder.EstimateBytes(startMs, endMs, mode, width, height, fps);
+			long free = ownFolder ? ReSekaiOfflineRecorder.FreeBytes(outputDir) : ReSekaiOfflineRecorder.FreeBytes();
+			if (free >= 0L && bytes > free - (1L << 30)) throw new InvalidOperationException((ownFolder ? "output_dir" : "保存位置") + "所在磁盘空间不足（需另外预留 1 GB）");
+
+			ReSekaiQualityProfile quality = ReSekaiRenderQuality.Record.Clone();
+			if (c.Args["quality"] is JObject qa) ReadQuality(quality, qa, true);
+			string encoderProblem = mode == ReSekaiOfflineRecorder.OutputMode.Video ? ReSekaiOfflineRecorder.EncoderUnavailableReason(quality) : null;
+			if (encoderProblem != null) throw new InvalidOperationException(encoderProblem);
+			if (ownFolder)
+			{
 				try
 				{
 					Directory.CreateDirectory(outputDir);
 				}
-				catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is NotSupportedException)
+				catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is NotSupportedException || ex is ArgumentException)
 				{
-					throw new ArgumentException($"output_dir 用不了：{ex.Message}");
+					Debug.LogWarning($"[ReSekaiRemote] output_dir {outputDir}: {ex}");
+					throw new ArgumentException($"output_dir 无法使用：{ReSekaiErrors.DescribeLocal(ex)}");
 				}
 			}
-			int fps = (int?)c.Args["fps"] ?? 60;
-			if (fps != 30 && fps != 60) throw new ArgumentException("fps 只能是 30 或 60");
-			rec.Mode = format == "jpg" ? ReSekaiOfflineRecorder.OutputMode.JpgSequence
-				: format == "png" ? ReSekaiOfflineRecorder.OutputMode.PngSequence : ReSekaiOfflineRecorder.OutputMode.Video;
+			// For this run only: not saved, as the drawer's own choices are (ReSekaiOfflineRecorder.SaveChoices).
+			rec.Mode = mode;
 			rec.Height = height;
-			rec.Width = height * 16 / 9;
+			rec.Width = width;
 			rec.Fps = fps;
-			rec.IncludeAudio = (bool?)c.Args["audio"] ?? true;
-			if (rec.Mode == ReSekaiOfflineRecorder.OutputMode.Video && !rec.CanEncodeVideo) throw new InvalidOperationException(rec.VideoUnavailableReason);
-			long bytes = rec.EstimateBytes(startMs, endMs);
-			long free = ReSekaiOfflineRecorder.FreeBytes();
-			if (free >= 0L && bytes > free - (1L << 30)) throw new InvalidOperationException("空间不足（会预留 1 GB）");
-
-			ReSekaiQualityProfile quality = ReSekaiRenderQuality.Record.Clone();
-			if (c.Args["quality"] is JObject qa) ReadQuality(quality, qa, true);
-			string encoderProblem = rec.Mode == ReSekaiOfflineRecorder.OutputMode.Video ? ReSekaiOfflineRecorder.EncoderUnavailableReason(quality) : null;
-			if (encoderProblem != null) throw new InvalidOperationException(encoderProblem);
-			rec.StartRender(startMs, endMs, (bool?)c.Args["use_keyframes"] ?? false, quality, outputDir, (int?)c.Args["jitter"] ?? 0);
+			rec.IncludeAudio = audio;
+			rec.StartRender(startMs, endMs, useKeyframes, quality, outputDir, jitter);
 			if (!rec.IsBusy) throw new InvalidOperationException(rec.LastResult);
 			ReSekaiQualityProfile fitted = rec.Quality;
 			float scale = fitted.superSample;
@@ -1050,8 +1112,14 @@ namespace ReSekai
 			}
 			if (c.Args["display_height"] != null) p.DisplayHeight = (int)c.Args["display_height"];
 			p.SetPaused(false);
-			int savedRate = Application.targetFrameRate;
-			if (uncapped) Application.targetFrameRate = -1;
+			int savedRate = Application.targetFrameRate, savedVSync = QualitySettings.vSyncCount;
+			if (uncapped)
+			{
+				// Also out of step with the display: with vSyncCount above 0 the display still set the rate, and the answer
+				// said uncapped all the same.
+				Application.targetFrameRate = -1;
+				QualitySettings.vSyncCount = 0;
+			}
 			// Let the seek, the first loads and the frame rate settle.
 			for (int i = 0; i < 30; i++) yield return null;
 			var disabled = new List<MonoBehaviour>();
@@ -1121,7 +1189,11 @@ namespace ReSekai
 			{
 				cameras.Add($"{cam.name} depth {cam.depth} {(cam.targetTexture != null ? "→ texture" : "→ screen")}");
 			}
-			if (uncapped) Application.targetFrameRate = savedRate;
+			if (uncapped)
+			{
+				Application.targetFrameRate = savedRate;
+				QualitySettings.vSyncCount = savedVSync;
+			}
 			long at = p.Clock.CurrentTimeMs;
 			Vector2Int measuredRender = p.RenderSize, measuredOutput = p.CurrentOutputSize;
 			string measuredQuality = p.ActiveQuality?.Summary();
@@ -1205,8 +1277,12 @@ namespace ReSekai
 			if (target != "preview" && target != "record") throw new ArgumentException("target 只能是 preview 或 record");
 			bool forRecording = target == "record";
 			ReSekaiQualityProfile q = forRecording ? ReSekaiRenderQuality.Record : ReSekaiRenderQuality.Preview;
-			if (ReadQuality(q, c.Args, forRecording))
+			// Read into a copy and taken over whole once every field is accepted: a refused field further down used to leave
+			// the ones before it changed. The profile object stays the same one (the drawers and the player hold it).
+			ReSekaiQualityProfile draft = q.Clone();
+			if (ReadQuality(draft, c.Args, forRecording))
 			{
+				JsonUtility.FromJsonOverwrite(JsonUtility.ToJson(draft), q);
 				ReSekaiRenderQuality.Save();
 				IReSekaiPlayer p = Player();
 				if (!forRecording && p != null && p.Phase == ReSekaiPlayerPhase.Ready && !p.IsRecorderBusy) p.ApplyQuality(ReSekaiRenderQuality.Preview);

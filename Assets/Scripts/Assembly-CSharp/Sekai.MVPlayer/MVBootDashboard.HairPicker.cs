@@ -61,8 +61,8 @@ namespace Sekai.MVPlayer
 				return;
 			}
 			float titleWidth = close.x - box.x - 24f - 12f;
-			G.Line(new Rect(box.x + 24f, box.y + 20f, titleWidth, 26f), $"给{CharacterName(wearer)}换上谁的发型？", 17, G.TextColor, true);
-			G.Line(new Rect(box.x + 24f, box.y + 46f, titleWidth, 20f), spec == null ? "先选角色，再到换装界面按图挑发型" : "现在：" + MVHairCatalog.Describe(spec), 12,
+			G.Line(new Rect(box.x + 24f, box.y + 20f, titleWidth, 26f), $"为{CharacterName(wearer)}换上哪位角色的发型？", 17, G.TextColor, true);
+			G.Line(new Rect(box.x + 24f, box.y + 46f, titleWidth, 20f), spec == null ? "请先选择角色，再到换装界面中按图片挑选发型" : "当前：" + MVHairCatalog.Describe(spec), 12,
 				spec == null ? G.TextDim : G.AccentInk);
 
 			Rect view = new Rect(box.x + 24f, box.y + 82f, w - 36f, h - 82f - footer);
@@ -73,9 +73,9 @@ namespace Sekai.MVPlayer
 			var buttons = new G.Row(box.x + 24f, box.xMax - 24f, box.yMax - footer, footer, 8f);
 			bool enabled = GUI.enabled;
 			GUI.enabled = enabled && spec != null;
-			const string goLabel = "去挑发型", clearLabel = "恢复原来的发型";
+			const string goLabel = "挑选发型", clearLabel = "恢复原有发型";
 			if (G.Button(buttons.FromRight(G.ButtonWidth(goLabel, ReSekaiIcon.Eye, 13, 44f, null, ReSekaiIcon.None, null, true, 18f), 44f), goLabel, ReSekaiIcon.Eye, G.Look.Accent, false,
-				"打开游戏的换装界面，来源角色的发型排在自己的发型后面", null, 13, ReSekaiIcon.None, null, true))
+				"打开游戏的换装界面，来源角色的发型排在自身发型之后", null, 13, ReSekaiIcon.None, null, true))
 			{
 				int slot = hairSlot;
 				CloseHairPicker();
@@ -85,7 +85,7 @@ namespace Sekai.MVPlayer
 			{
 				MVHairSwapStore.ClearSlot(hairSlot);
 				MVPresets.KeepSong();
-				Notice($"{CharacterName(wearer)}已换回自己的发型", ReSekaiToastKind.Success);
+				Notice($"{CharacterName(wearer)}已恢复为自己的发型", ReSekaiToastKind.Success);
 			}
 			GUI.enabled = enabled;
 		}
@@ -96,7 +96,7 @@ namespace Sekai.MVPlayer
 			float y = 0f;
 			if (draw)
 			{
-				const string label = "只看体型相同的";
+				const string label = "仅显示同体型角色";
 				Rect toggle = new Rect(width - 44f, 4f, 44f, 24f);
 				G.Text(new Rect(0f, 4f, toggle.x - 10f, 24f), label, 13, G.TextDim, false, TextAnchor.MiddleRight);
 				hairSameBuild = G.Switch(toggle, hairSameBuild, 0x7920, "体型相同的角色头型接近，发型更合适");
@@ -107,8 +107,14 @@ namespace Sekai.MVPlayer
 			float unitWidth = 0f;
 			foreach (string unitName in UnitNames.Values) unitWidth = Mathf.Max(unitWidth, G.Measure(unitName, 13) + 4f);
 			float gridX = wide ? unitWidth + 14f : 0f;
-			int perRow = wide ? 6 : Mathf.Max(2, (int)(width / 112f));
-			float cell = (width - gridX - 6f * (perRow - 1)) / perRow;
+			// As many to a row as the longest name allows (six at most): a narrow window had six cells too small for
+			// 日野森志歩 or 小豆沢こはね and cut them.
+			float nameWidth = 0f;
+			foreach (MasterGameCharacter c in Master.GetMasterGameCharacterList()) nameWidth = Mathf.Max(nameWidth, G.Measure(CharacterName(c), 12, true, ReSekaiFont.Game));
+			float room = width - gridX;
+			int fit = Mathf.FloorToInt((room + 6f) / (nameWidth + 12f + 8f + 6f));
+			int perRow = wide ? Mathf.Clamp(fit, 2, 6) : Mathf.Clamp(Mathf.Min(fit, (int)(width / 112f)), 2, 6);
+			float cell = (room - 6f * (perRow - 1)) / perRow;
 			foreach (IGrouping<UnitType, MasterGameCharacter> unit in Master.GetMasterGameCharacterList().OrderBy(c => c.id)
 				.Where(c => !hairSameBuild || MVHairCatalog.IsSameFigureGroup(wearer, c)).GroupBy(c => c.UnitType))
 			{

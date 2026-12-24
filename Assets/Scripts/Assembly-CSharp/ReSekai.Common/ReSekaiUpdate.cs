@@ -274,7 +274,7 @@ namespace ReSekai
 			{
 				if (release == null || Compare(release.Version, Application.version) <= 0) await CheckAsync();
 				ct.ThrowIfCancellationRequested();
-				if (release == null) throw new Exception("连不上 CNB 和 GitHub，稍后再试");
+				if (release == null) throw new Exception("无法连接 CNB 与 GitHub，请稍后重试");
 				if (Compare(release.Version, Application.version) <= 0)
 				{
 					Phase = Step.None;
@@ -379,7 +379,7 @@ namespace ReSekai
 					if (await Sha256Async(part, ct) != r.Sha256)
 					{
 						File.Delete(part);
-						throw new Exception("文件校验不对");
+						throw new Exception("文件校验未通过");
 					}
 					File.Move(part, file);
 					return file;
@@ -428,7 +428,7 @@ namespace ReSekai
 						{
 							ok = IsPart(req, have);
 							req.Abort();
-							throw new Exception("下载太慢");
+							throw new Exception("下载速度过慢");
 						}
 						since = Time.realtimeSinceStartup;
 						then = now;
@@ -486,18 +486,18 @@ namespace ReSekai
 			switch (Phase)
 			{
 			case Step.Downloading:
-				return Progress >= 1f ? "下载好了，正在准备…" : Progress > 0f ? $"正在下载 {Latest}：{Mathf.FloorToInt(Progress * 100f)}%" : "正在连接…";
+				return Progress >= 1f ? "下载完成，正在准备…" : Progress > 0f ? $"正在下载 {Latest}：{Mathf.FloorToInt(Progress * 100f)}%" : "正在连接…";
 			case Step.Ready:
-				return (Error != null ? Error + "。" : string.Empty) + (ReSekaiInstaller.Restarts ? $"{Latest} 下载好了，重启后就是新版本。" : $"{Latest} 下载好了，可以安装，数据保留。");
+				return (Error != null ? Error + "。" : string.Empty) + (ReSekaiInstaller.Restarts ? $"已下载 {Latest}，重启后完成更新。" : $"已下载 {Latest}，可以安装，数据保留。");
 			case Step.Installing:
-				return ReSekaiInstaller.Restarts ? "正在重启…" : "按系统的提示安装，装好后重新打开。";
+				return ReSekaiInstaller.Restarts ? "正在重启…" : "请按系统提示完成安装后重新打开。";
 			case Step.Failed:
-				return "更新没成功：" + Error + "。";
+				return "更新失败：" + Error + "。";
 			}
 			if (Current == State.Checking) return "正在检查…";
 			if (Newer) return $"有新版本 {Latest}。" + (Application.platform == RuntimePlatform.Android ? "直接覆盖安装，数据保留。" : string.Empty);
-			if (Current == State.Failed) return "检查失败：连不上 CNB 和 GitHub，稍后再试。";
-			return Latest.Length > 0 ? "已是最新版本。" : "还没有检查过。";
+			if (Current == State.Failed) return "检查失败：无法连接 CNB 与 GitHub，请稍后重试。";
+			return Latest.Length > 0 ? "已是最新版本。" : "尚未检查。";
 		}
 
 		/// <summary>For the remote control's status.</summary>

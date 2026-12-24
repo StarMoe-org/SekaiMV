@@ -100,6 +100,8 @@ namespace ReSekai
 		private bool playbackStateSaved;
 		private long savedTimeMs;
 		private bool savedPath;
+		/// <summary>Both passes play at 1×; the speed chosen before is given back at the end.</summary>
+		private float savedSpeed = 1f;
 		private double simulationBaseSec;
 		private int simulationStep;
 		private double captureEndSec;
@@ -110,6 +112,9 @@ namespace ReSekai
 		/// <summary>How long a cancelled video may take to finish its file before ffmpeg is stopped.</summary>
 		private const float CancelGraceSec = 10f;
 
+		/// <summary>The shortest range <see cref="StartRender"/> takes (the drawer's 开始录制 stays off below it and says so).</summary>
+		public const long MinRangeMs = 100L;
+
 		public RecorderStage CurrentStage { get; private set; } = RecorderStage.Idle;
 		public bool IsBusy => CurrentStage != RecorderStage.Idle;
 		public bool IsRenderingVideo => CurrentStage == RecorderStage.RenderingVideo;
@@ -118,13 +123,64 @@ namespace ReSekai
 		public string LastResult { get; private set; } = string.Empty;
 		public string LastOutputPath { get; private set; } = string.Empty;
 		public bool LastSucceeded { get; private set; }
+		/// <summary>
+		/// Why the last run went wrong, in the user's words (the HUD says 录制失败 with it); null when it finished or the user
+		/// stopped it, which needs no message of its own.
+		/// </summary>
+		public string LastFailure { get; private set; }
+		/// <summary>
+		/// How many runs have ended, whatever their result. The HUD says a run's end by this count: a run that fails as it
+		/// starts (a folder that cannot be made) is over within the call that started it, and was never seen busy.
+		/// </summary>
+		public int RunsEnded { get; private set; }
 
 		public void Setup(IReSekaiPlayer owner)
 		{
 			player = owner;
+			LoadChoices();
 		}
 
 		private const string PrefOutputDir = "OUTPUT_DIR";
+
+		// The recording choices of the 录制 drawer, kept between songs and runs (as OUTPUT_DIR), under the same names as
+		// SekaiVL's (each app has its own PlayerPrefs): the drawer saves them when one changes. The remote control's record
+		// tool sets the fields for its own run without saving; a later change in the drawer during the same song saves all
+		// of them, the remote's values included.
+		private const string PrefFormat = "RECORD_FORMAT";
+		private const string PrefWidth = "RECORD_WIDTH";
+		private const string PrefHeight = "RECORD_HEIGHT";
+		private const string PrefFps = "RECORD_FPS";
+		private const string PrefAudio = "RECORD_AUDIO";
+		/// <summary>Heights a recording (16:9) can have: the drawer's sizes and the remote's image sequences.</summary>
+		private static readonly int[] RecordHeights = { 360, 540, 720, 1080, 1440, 2160, 2880, 4320 };
+
+		/// <summary>Writes the current choices (format, size, frame rate, sound) for the next song.</summary>
+		public void SaveChoices()
+		{
+			PlayerPrefs.SetInt(PrefFormat, (int)Mode);
+			PlayerPrefs.SetInt(PrefWidth, Width);
+			PlayerPrefs.SetInt(PrefHeight, Height);
+			PlayerPrefs.SetInt(PrefFps, Fps);
+			PlayerPrefs.SetInt(PrefAudio, IncludeAudio ? 1 : 0);
+			PlayerPrefs.Save();
+		}
+
+		/// <summary>
+		/// The choices saved last time; anything missing or no longer valid keeps its default. The size must be a 16:9 one
+		/// of <see cref="RecordHeights"/>, else 1080p.
+		/// </summary>
+		private void LoadChoices()
+		{
+			int format = PlayerPrefs.GetInt(PrefFormat, (int)Mode);
+			if (Enum.IsDefined(typeof(OutputMode), format)) Mode = (OutputMode)format;
+			int fps = PlayerPrefs.GetInt(PrefFps, Fps);
+			if (fps == 30 || fps == 60) Fps = fps;
+			IncludeAudio = PlayerPrefs.GetInt(PrefAudio, IncludeAudio ? 1 : 0) != 0;
+			int width = PlayerPrefs.GetInt(PrefWidth, Width), height = PlayerPrefs.GetInt(PrefHeight, Height);
+			bool valid = Array.IndexOf(RecordHeights, height) >= 0 && width == height * 16 / 9;
+			Width = valid ? width : 1920;
+			Height = valid ? height : 1080;
+		}
 
 		/// <summary>Where new recordings go: the folder chosen in the settings (desktop only), else the default.</summary>
 		public static string OutputRoot
@@ -161,7 +217,7 @@ namespace ReSekai
 		/// <summary>Use a folder for new recordings; empty goes back to the default. Returns why it was refused, or null.</summary>
 		public static string SetOutputRoot(string folder)
 		{
-			if (!CanChooseOutputRoot) return "这个平台不能改保存位置";
+			if (!CanChooseOutputRoot) return "此平台不支持更改保存位置";
 			folder = (folder ?? string.Empty).Trim().Trim('"').Trim();
 			try
 			{
@@ -171,7 +227,7 @@ namespace ReSekai
 				}
 				else
 				{
-					if (!Path.IsPathRooted(folder)) return "请填写完整路径，例如 D:\\Videos";
+					if (!Path.IsPathRooted(folder)) return Application.platform == RuntimePlatform.OSXPlayer ? "请填写完整路径，例如 /Volumes/Media/Videos" : "请填写完整路径，例如 D:\\Videos";
 					string full = Path.GetFullPath(folder);
 					Directory.CreateDirectory(full);
 					string probe = Path.Combine(full, ".vl_write_test");
@@ -183,29 +239,41 @@ namespace ReSekai
 			}
 			catch (Exception ex)
 			{
-				return "不能使用这个文件夹：" + ex.Message;
+				// The sentence says the details are in the log.
+				Debug.LogWarning($"[ReSekaiOfflineRecorder] output folder {folder}: {ex}");
+				return "无法使用此文件夹：" + Explain(ex);
 			}
 			freeBytesValidUntil = 0f;
 			return null;
 		}
 
+		/// <summary>An exception as the user reads it (ReSekaiErrors), or its own text when that gives nothing.</summary>
+		private static string Explain(Exception ex)
+		{
+			string described = ReSekaiErrors.DescribeLocal(ex);
+			return string.IsNullOrEmpty(described) ? ex?.Message ?? string.Empty : described;
+		}
+
 		public bool CanEncodeVideo => VideoUnavailableReason == null;
 
-		public string VideoUnavailableReason
+		public string VideoUnavailableReason => VideoUnavailableReasonAt(Width, Height);
+
+		/// <summary>
+		/// <see cref="VideoUnavailableReason"/> for a size other than the chosen one (the phones' encoder depends on it): the
+		/// remote control checks its own run before it changes anything.
+		/// </summary>
+		public string VideoUnavailableReasonAt(int width, int height)
 		{
-			get
-			{
 #if UNITY_STANDALONE || UNITY_EDITOR
-				if (ReSekaiFfmpegSink.FindExecutable() != null) return null;
-				return Application.platform == RuntimePlatform.OSXPlayer
-					? "没有找到 ffmpeg（可用 Homebrew 安装：brew install ffmpeg）"
-					: "没有找到 ffmpeg（放到程序同目录或加入 PATH）";
+			if (ReSekaiFfmpegSink.FindExecutable() != null) return null;
+			return Application.platform == RuntimePlatform.OSXPlayer
+				? "未找到 ffmpeg（可用 Homebrew 安装：brew install ffmpeg）"
+				: "未找到 ffmpeg（请放到程序所在目录或加入 PATH）";
 #elif UNITY_ANDROID
-				return ReSekaiAndroidVideoSink.CanEncode(Width, Height) ? null : "这台设备的视频编码器不支持这个分辨率";
+			return ReSekaiAndroidVideoSink.CanEncode(width, height) ? null : "此设备的视频编码器不支持该分辨率";
 #else
-				return "此平台不支持直接输出视频";
+			return "此平台不支持直接输出视频";
 #endif
-			}
 		}
 
 		/// <summary>Null when the profile's video encoder can run here.</summary>
@@ -215,12 +283,12 @@ namespace ReSekai
 			if (q.hdr >= 3)
 			{
 				if (ReSekaiRenderQuality.HdrLabels.Length < 4) return "杜比视界视频只能在 macOS 上输出";
-				return ReSekaiFfmpegSink.FindHdrEncoder() != null ? null : "这个程序里没有杜比视界编码组件（resekai-hdrenc）";
+				return ReSekaiFfmpegSink.FindHdrEncoder() != null ? null : "此程序未包含杜比视界编码组件（resekai-hdrenc）";
 			}
 			string argsProblem = ReSekaiEncoderArgs.Problem(q.encoderArgs);
 			if (argsProblem != null) return argsProblem;
-			if (q.hdr > 0) return ReSekaiRenderQuality.CanUseH265 ? null : "这个 ffmpeg 没有 libx265，不能输出 HDR 视频";
-			if (q.codec == 1 && !ReSekaiRenderQuality.CanUseH265) return "这个 ffmpeg 没有 libx265，不能输出 H.265";
+			if (q.hdr > 0) return ReSekaiRenderQuality.CanUseH265 ? null : "当前 ffmpeg 不含 libx265，无法输出 HDR 视频";
+			if (q.codec == 1 && !ReSekaiRenderQuality.CanUseH265) return "当前 ffmpeg 不含 libx265，无法输出 H.265";
 			if (q.codec == 2)
 			{
 				bool? gpu = ReSekaiRenderQuality.CanUseGpuEncoder;
@@ -233,45 +301,98 @@ namespace ReSekai
 			return null;
 		}
 
-		public int CountFrames(long startMs, long endMs)
+		public int CountFrames(long startMs, long endMs) => CountFrames(startMs, endMs, Fps);
+
+		public static int CountFrames(long startMs, long endMs, int fps)
 		{
-			return Math.Max(1, (int)Math.Ceiling((endMs - startMs) / 1000.0 * Fps));
+			return Math.Max(1, (int)Math.Ceiling((endMs - startMs) / 1000.0 * fps));
 		}
 
 		/// <summary>Rough size of the result, for the confirmation dialog.</summary>
-		public long EstimateBytes(long startMs, long endMs)
+		public long EstimateBytes(long startMs, long endMs) => EstimateBytes(startMs, endMs, Mode, Width, Height, Fps);
+
+		/// <summary>The same for choices not made yet (the remote control checks its own run before it changes anything).</summary>
+		public static long EstimateBytes(long startMs, long endMs, OutputMode mode, int width, int height, int fps)
 		{
-			double pixels = (double)Width * Height * CountFrames(startMs, endMs);
+			double pixels = (double)width * height * CountFrames(startMs, endMs, fps);
 			ReSekaiQualityProfile q = ReSekaiRenderQuality.Record;
-			double bytesPerPixel = Mode == OutputMode.Video ? (q.crf <= 14 ? 0.03 : 0.015) : (Mode == OutputMode.JpgSequence ? 0.25 : (q.png16 ? 3.2 : 1.6));
+			double bytesPerPixel = mode == OutputMode.Video ? (q.crf <= 14 ? 0.03 : 0.015) : (mode == OutputMode.JpgSequence ? 0.25 : (q.png16 ? 3.2 : 1.6));
 			return (long)(pixels * bytesPerPixel);
 		}
 
 		private static long freeBytes = -1L;
 		private static float freeBytesValidUntil;
 
-		/// <summary>-1 when unknown.</summary>
+		/// <summary>Free space where new recordings go (<see cref="OutputRoot"/>), looked up at most every 2 s; -1 when unknown.</summary>
 		public static long FreeBytes()
 		{
 			if (Time.realtimeSinceStartup < freeBytesValidUntil) return freeBytes;
 			freeBytesValidUntil = Time.realtimeSinceStartup + 2f;
+			freeBytes = MeasureFreeBytes(null);
+			return freeBytes;
+		}
+
+		/// <summary>Free space on the disk of <paramref name="directory"/> (which need not exist yet), now; -1 when unknown.</summary>
+		public static long FreeBytes(string directory)
+		{
+			return MeasureFreeBytes(string.IsNullOrEmpty(directory) ? null : directory);
+		}
+
+		/// <summary>Null: where new recordings go by default.</summary>
+		private static long MeasureFreeBytes(string directory)
+		{
 			try
 			{
 #if UNITY_ANDROID && !UNITY_EDITOR
-				using (var stat = new AndroidJavaObject("android.os.StatFs", Application.persistentDataPath))
+				// App storage, as before, unless a folder of this run's own is there to ask.
+				string at = directory != null && Directory.Exists(directory) ? directory : Application.persistentDataPath;
+				using (var stat = new AndroidJavaObject("android.os.StatFs", at))
 				{
-					freeBytes = stat.Call<long>("getAvailableBytes");
+					return stat.Call<long>("getAvailableBytes");
 				}
 #else
-				freeBytes = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(OutputRoot))).AvailableFreeSpace;
+				return DriveOf(Path.GetFullPath(directory ?? OutputRoot)).AvailableFreeSpace;
 #endif
 			}
 			catch (Exception)
 			{
-				freeBytes = -1L;
+				return -1L;
 			}
-			return freeBytes;
 		}
+
+#if !UNITY_ANDROID || UNITY_EDITOR
+		/// <summary>
+		/// The disk a full path is on. Windows: its drive. Elsewhere every path's root is "/", the system volume, while a
+		/// folder on another disk (/Volumes/…) lies under that disk's mount point: the longest mount point the path starts with.
+		/// </summary>
+		private static DriveInfo DriveOf(string full)
+		{
+#if !UNITY_STANDALONE_WIN && !UNITY_EDITOR_WIN
+			try
+			{
+				DriveInfo best = null;
+				int bestLength = -1;
+				foreach (DriveInfo drive in DriveInfo.GetDrives())
+				{
+					string root = drive.Name;
+					if (string.IsNullOrEmpty(root) || root.Length <= bestLength) continue;
+					string bare = root.Length > 1 ? root.TrimEnd('/') : root;
+					bool under = bare == "/" || string.Equals(full, bare, StringComparison.OrdinalIgnoreCase)
+						|| full.StartsWith(bare + "/", StringComparison.OrdinalIgnoreCase);
+					if (!under) continue;
+					best = drive;
+					bestLength = root.Length;
+				}
+				if (best != null) return best;
+			}
+			catch (Exception)
+			{
+				// The mount list cannot be read: the root, as before.
+			}
+#endif
+			return new DriveInfo(Path.GetPathRoot(full));
+		}
+#endif
 
 		/// <param name="useKeyframes">Fly along the camera keyframes (when there are two or more); otherwise keep the current camera.</param>
 		/// <param name="quality">Options for this render; null takes the rendering profile.</param>
@@ -291,10 +412,10 @@ namespace ReSekai
 				renderScale = Mathf.Max(1f, ChosenSuperSample / JitterGrid);
 			}
 			if (JitterGrid > 1) Quality.superSample = renderScale;
-			if (endMs - startMs < 100L)
+			if (endMs - startMs < MinRangeMs)
 			{
 				LastSucceeded = false;
-				LastResult = "范围太短";
+				LastResult = "录制范围不足 0.1 秒";
 				return;
 			}
 			if (Mode == OutputMode.Video && !CanEncodeVideo)
@@ -314,6 +435,7 @@ namespace ReSekai
 			this.useKeyframes = useKeyframes;
 			LastResult = string.Empty;
 			LastOutputPath = string.Empty;
+			LastFailure = null;
 			StartCoroutine(Drive(Run(startMs, endMs)));
 		}
 
@@ -329,7 +451,7 @@ namespace ReSekai
 		{
 			if (!IsBusy) return;
 			StopAllCoroutines();
-			Finish(false, "已中断：" + reason);
+			Finish(false, "已中断：" + reason, reason);
 		}
 
 		public void OnAppSuspended()
@@ -356,8 +478,10 @@ namespace ReSekai
 				}
 				catch (Exception ex)
 				{
+					// The English stays in the log; the result and the HUD's message say it in Chinese.
 					Debug.LogException(ex);
-					Finish(false, "失败：" + ex.Message);
+					string why = Explain(ex);
+					Finish(false, "失败：" + why, why);
 					yield break;
 				}
 				yield return current;
@@ -422,14 +546,14 @@ namespace ReSekai
 				if (cancelRequested && giveUpAt == float.MaxValue)
 				{
 					giveUpAt = Time.realtimeSinceStartup + CancelGraceSec;
-					StatusText = "正在停止，等编码器收尾…";
+					StatusText = "正在停止，等待编码器完成收尾…";
 				}
 				if (Time.realtimeSinceStartup > giveUpAt)
 				{
 #if UNITY_STANDALONE || UNITY_EDITOR
 					(sink as ReSekaiFfmpegSink)?.Kill();
 #endif
-					Finish(false, $"已停止：编码器 {CancelGraceSec:0} 秒内没收完尾，没有保留视频");
+					Finish(false, $"已停止：编码器 {CancelGraceSec:0} 秒内未能完成收尾，未保留视频");
 					yield break;
 				}
 				yield return null;
@@ -464,7 +588,7 @@ namespace ReSekai
 				measuredFrames += audioCapture.DrainFrames();
 			}
 			float measured = Time.realtimeSinceStartup - measureStart;
-			if (measuredFrames < 8000L) throw new InvalidOperationException("没有取到声音数据");
+			if (measuredFrames < 8000L) throw new InvalidOperationException("未获取到声音数据");
 			if (!audioCapture.TryReadDriverRate()) audioCapture.SetMeasuredRate(measuredFrames / measured);
 			Debug.Log($"[ReSekaiOfflineRecorder] mixer rate {audioCapture.SampleRate}, measured {measuredFrames / measured:F0}");
 
@@ -751,6 +875,7 @@ namespace ReSekai
 		{
 			savedTimeMs = player.Clock.CurrentTimeMs;
 			savedPath = player.ReplayTimeline.PathPlaybackEnabled;
+			savedSpeed = player.Clock.PlaybackSpeed;
 			playbackStateSaved = true;
 		}
 
@@ -760,10 +885,13 @@ namespace ReSekai
 			if (player.Clock.IsFixedStep) player.Clock.EndFixedStep();
 		}
 
-		private void Finish(bool succeeded, string message)
+		/// <param name="failure">Why it went wrong, for <see cref="LastFailure"/>; null when it finished or the user stopped it.</param>
+		private void Finish(bool succeeded, string message, string failure = null)
 		{
 			LastSucceeded = succeeded;
 			LastResult = message;
+			LastFailure = succeeded ? null : failure;
+			RunsEnded++;
 			StatusText = string.Empty;
 			EndVideoMode();
 
@@ -828,6 +956,8 @@ namespace ReSekai
 					player.ReplayTimeline.PathPlaybackEnabled = savedPath;
 					player.RefreshAudioMute();
 					player.SetPaused(true);
+					// Paused, so the song is only marked to start again at this speed on the next play.
+					player.SetSpeed(savedSpeed);
 					player.SeekInternal(savedTimeMs, false);
 				}
 			}

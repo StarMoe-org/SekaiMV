@@ -15,8 +15,36 @@ namespace Sekai
 			_masterCostume3DMap = global::CP.SingletonMonoBehaviour<global::Sekai.MasterDataManager>.Instance.GetMasterCostume3DDictionary();
 		}
 
+		/// <summary>SekaiMV: where another region's costumes go among Japan's when sorted by id, see <see cref="PlaceServerCostumes"/>.</summary>
+		private readonly global::System.Collections.Generic.Dictionary<int, int> _places = new global::System.Collections.Generic.Dictionary<int, int>();
+
+		/// <summary>
+		/// SekaiMV: the lists are sorted by id, which for Japan's costumes is the order they came out in. The ids of another
+		/// region's are the app's own and all higher, so each takes the place of the newest of Japan's that was out by then.
+		/// </summary>
+		private void PlaceServerCostumes(global::System.Collections.Generic.IEnumerable<global::Sekai.CostumeSelectCell.ViewData> cells)
+		{
+			_places.Clear();
+			global::System.Collections.Generic.List<MasterCostume3D> all = cells.Select((CostumeSelectCell.ViewData x) => _masterCostume3DMap.TryGetValue(IdOf(x), out MasterCostume3D m) ? m : null).Where((MasterCostume3D m) => m != null).ToList();
+			global::System.Collections.Generic.List<MasterCostume3D> others = all.Where((MasterCostume3D m) => global::Sekai.MVPlayer.MVServers.Of(m.id) != null).OrderBy((MasterCostume3D m) => m.publishedAt).ToList();
+			if (others.Count == 0) return;
+			global::System.Collections.Generic.List<MasterCostume3D> japan = all.Where((MasterCostume3D m) => global::Sekai.MVPlayer.MVServers.Of(m.id) == null).OrderBy((MasterCostume3D m) => m.publishedAt).ToList();
+			int place = 0, next = 0;
+			foreach (MasterCostume3D other in others)
+			{
+				for (; next < japan.Count && japan[next].publishedAt <= other.publishedAt; next++) place = global::System.Math.Max(place, japan[next].id);
+				_places[other.id] = place;
+			}
+		}
+
+		private int IdOf(CostumeSelectCell.ViewData x)
+		{
+			return x?.DefautCostumeStatus?.costume3dId ?? (x?.DefautCostume != null ? x.DefautCostume.Id : 0);
+		}
+
 		public global::System.Collections.Generic.List<global::Sekai.CostumeSelectCell.ViewData> SortCostumes(global::Sekai.UI.CostumeSelectSortDropdown.CostumeSortKey sortKey, global::System.Collections.Generic.Dictionary<int, global::Sekai.CostumeSelectCell.ViewData> maps, CostumePartType partType, SortOrderBy sortOrder, int costume3dId, MasterCostume3DDataModel costume1, MasterCostume3DDataModel costume2)
 		{
+			PlaceServerCostumes(maps.Values);
 			switch (sortKey)
 			{
 			case global::Sekai.UI.CostumeSelectSortDropdown.CostumeSortKey.Default:
@@ -35,7 +63,7 @@ namespace Sekai
 		{
 			if (x?.DefautCostumeStatus != null && _masterCostume3DMap != null && _masterCostume3DMap.TryGetValue(x.DefautCostumeStatus.costume3dId, out MasterCostume3D m))
 			{
-				return m.id;
+				return _places.TryGetValue(m.id, out int place) ? place : m.id;
 			}
 			return x?.DefautCostume != null ? x.DefautCostume.Id : 0;
 		}
@@ -49,7 +77,7 @@ namespace Sekai
 				source = maps.Values.OrderBy((CostumeSelectCell.ViewData x) =>
 				{
 					return this.GetTier(x, partType, costume3dId, costume1, costume2);
-				}).ThenBy((CostumeSelectCell.ViewData x) => x.IsDonorHair ? x.DonorOrder : 0);
+				}).ThenBy((CostumeSelectCell.ViewData x) => x.IsDonorHair ? x.DonorOrder : 0).ThenBy((CostumeSelectCell.ViewData x) => (_places.Count == 0 || x.IsDonorHair) ? 0 : this.SafeMasterId(x)).ThenBy((CostumeSelectCell.ViewData x) => (_places.Count == 0 || x.IsDonorHair) ? 0 : this.IdOf(x));
 				break;
 			default:
 				global::CP.LogUtility.LogError($"無効なSortOrder : {sortOrder}");
@@ -58,7 +86,7 @@ namespace Sekai
 				source = maps.Values.OrderBy((CostumeSelectCell.ViewData x) =>
 				{
 					return this.GetTier(x, partType, costume3dId, costume1, costume2);
-				}).ThenByDescending((CostumeSelectCell.ViewData x) => this.SafeMasterId(x));
+				}).ThenByDescending((CostumeSelectCell.ViewData x) => this.SafeMasterId(x)).ThenByDescending((CostumeSelectCell.ViewData x) => this.IdOf(x));
 				break;
 			}
 			return source.ToList();
@@ -82,7 +110,7 @@ namespace Sekai
 				source = maps.Values.OrderBy((CostumeSelectCell.ViewData x) =>
 				{
 					return this.GetTier(x, partType, costume3dId, costume1, costume2);
-				}).ThenByDescending((CostumeSelectCell.ViewData x) => x.DefautCostumeStatus.obtainedAt).ThenByDescending((CostumeSelectCell.ViewData x) => this.SafeMasterId(x));
+				}).ThenByDescending((CostumeSelectCell.ViewData x) => x.DefautCostumeStatus.obtainedAt).ThenByDescending((CostumeSelectCell.ViewData x) => this.SafeMasterId(x)).ThenByDescending((CostumeSelectCell.ViewData x) => this.IdOf(x));
 				break;
 			}
 			return source.ToList();
@@ -106,7 +134,7 @@ namespace Sekai
 				source = maps.Values.OrderBy((CostumeSelectCell.ViewData x) =>
 				{
 					return this.GetTier(x, partType, costume3dId, costume1, costume2);
-				}).ThenByDescending((CostumeSelectCell.ViewData x) => x.DefautCostume.Costume3dRarity).ThenByDescending((CostumeSelectCell.ViewData x) => this.SafeMasterId(x));
+				}).ThenByDescending((CostumeSelectCell.ViewData x) => x.DefautCostume.Costume3dRarity).ThenByDescending((CostumeSelectCell.ViewData x) => this.SafeMasterId(x)).ThenByDescending((CostumeSelectCell.ViewData x) => this.IdOf(x));
 				break;
 			}
 			return source.ToList();

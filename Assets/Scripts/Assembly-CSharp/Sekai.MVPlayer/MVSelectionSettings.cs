@@ -52,7 +52,8 @@ namespace Sekai.MVPlayer
 			{
 				return true;
 			}
-			if (!ShowSpoilers || costume.publishedAt >= NeverPublishedThresholdMs)
+			// Another region's costume that is not out there yet is never shown, whatever the spoiler switch says.
+			if (!ShowSpoilers || costume.id >= MVServerCostumes.FirstId || costume.publishedAt >= NeverPublishedThresholdMs)
 			{
 				return false;
 			}

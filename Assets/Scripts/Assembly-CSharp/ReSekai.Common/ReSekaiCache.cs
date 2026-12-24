@@ -219,6 +219,12 @@ namespace ReSekai
 		private static int sweepStarted;
 
 		/// <summary>
+		/// Folders in Bundles that start with this hold another region's files (SekaiMV): no manifest of Japan's lists
+		/// them, so the sweep leaves them to the app that made them.
+		/// </summary>
+		public const string ServerPrefix = "server-";
+
+		/// <summary>
 		/// Once per run, after the asset manifest is loaded: deletes bundle files that are not in it and were not written
 		/// for <see cref="KeepDays"/> days (another app on an older version downloads them again if it needs them),
 		/// converted copies whose downloaded file is gone, and temporary files left by crashed runs.
@@ -248,9 +254,11 @@ namespace ReSekai
 						foreach (FileInfo file in new DirectoryInfo(bundles).EnumerateFiles("*", SearchOption.AllDirectories))
 						{
 							// The same string ReSekaiPaths.BundleFile builds: the patcher's file names hash it.
-							string path = bundles + "/" + file.FullName.Substring(bundlesFull.Length + 1).Replace('\\', '/');
+							string relative = file.FullName.Substring(bundlesFull.Length + 1).Replace('\\', '/');
+							string path = bundles + "/" + relative;
 							bool isTemp = file.Name.EndsWith(".part", StringComparison.Ordinal);
-							if ((isTemp && file.LastWriteTimeUtc < stale) || (!isTemp && !current.Contains(path) && file.LastWriteTimeUtc < old))
+							bool isServer = relative.StartsWith(ServerPrefix, StringComparison.Ordinal);
+							if ((isTemp && file.LastWriteTimeUtc < stale) || (!isTemp && !isServer && !current.Contains(path) && file.LastWriteTimeUtc < old))
 							{
 								if (TryDelete(file.FullName)) deleted++;
 								continue;
@@ -358,6 +366,7 @@ namespace ReSekai
 			yield return ReSekaiPaths.Patched;
 			yield return ReSekaiPaths.Manifest;
 			yield return ReSekaiPaths.Master;
+			yield return Path.Combine(ReSekaiPaths.Cache, "servers");   // SekaiMV: another region's tables, lists and pictures
 		}
 	}
 }

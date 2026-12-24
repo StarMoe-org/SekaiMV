@@ -1965,6 +1965,42 @@ namespace Sekai
 			return cachedMaster.costume3ds;
 		}
 
+		/// <summary>SekaiMV: every costume's models, for comparing the regions (MVServerCostumes).</summary>
+		public global::System.Collections.Generic.Dictionary<int, global::Sekai.MasterCostume3DModel[]> GetMasterCostume3DModelMap()
+		{
+			return cachedMaster.costume3dModels;
+		}
+
+		/// <summary>SekaiMV: another region's costumes next to Japan's, in the loaded data only (MVServers).</summary>
+		public void AddServerCostumes(MasterCostume3D[] costumes, MasterCostume3DModel[] models, global::Sekai.ApiData.MasterCostume3dModelDefaultHair[] defaultHairs, global::Sekai.ApiData.MasterCostume3dModelNotAvailablePattern[] notAvailable)
+		{
+			global::System.Collections.Generic.HashSet<int> added = new global::System.Collections.Generic.HashSet<int>(costumes.Select((MasterCostume3D c) => c.id));
+			foreach (MasterCostume3D costume in costumes)
+			{
+				cachedMaster.costume3ds[costume.id] = costume;
+			}
+			foreach (IGrouping<int, MasterCostume3DModel> group in models.GroupBy((MasterCostume3DModel m) => m.costume3dId))
+			{
+				cachedMaster.costume3dModels[group.Key] = group.ToArray();
+			}
+			SnippetMasterCostume3dModelDefaultHairCacheData hairs = cachedMaster.Costume3dModelDefaultHairsData;
+			hairs.costume3dModelDefaultHairs = hairs.costume3dModelDefaultHairs.Where((global::Sekai.ApiData.MasterCostume3dModelDefaultHair x) => !added.Contains(x.headCostume3dId) && !added.Contains(x.hairCostume3dId)).Concat(defaultHairs).ToArray();
+			cachedMaster.costume3dModelNotAvailablePatterns = cachedMaster.costume3dModelNotAvailablePatterns?.Where((global::Sekai.ApiData.MasterCostume3dModelNotAvailablePattern x) => !added.Contains(x.headCostume3dId) && !added.Contains(x.hairCostume3dId)).Concat(notAvailable).ToArray();
+		}
+
+		/// <summary>SekaiMV: takes them out again (the settings' switch).</summary>
+		public void RemoveServerCostumes(global::System.Collections.Generic.ICollection<int> ids)
+		{
+			foreach (int id in ids)
+			{
+				cachedMaster.costume3ds.Remove(id);
+				cachedMaster.costume3dModels.Remove(id);
+			}
+			SnippetMasterCostume3dModelDefaultHairCacheData hairs = cachedMaster.Costume3dModelDefaultHairsData;
+			hairs.costume3dModelDefaultHairs = hairs.costume3dModelDefaultHairs.Where((global::Sekai.ApiData.MasterCostume3dModelDefaultHair x) => !ids.Contains(x.headCostume3dId) && !ids.Contains(x.hairCostume3dId)).ToArray();
+			cachedMaster.costume3dModelNotAvailablePatterns = cachedMaster.costume3dModelNotAvailablePatterns?.Where((global::Sekai.ApiData.MasterCostume3dModelNotAvailablePattern x) => !ids.Contains(x.headCostume3dId) && !ids.Contains(x.hairCostume3dId)).ToArray();
+		}
+
 		public MasterCostume3DModel GetMasterCostume3DModel(int costume3dId, UnitType unit)
 		{
 			global::System.Collections.Generic.Dictionary<int, global::Sekai.MasterCostume3DModel[]> costume3dModels = cachedMaster.costume3dModels;

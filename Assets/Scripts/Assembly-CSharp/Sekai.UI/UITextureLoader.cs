@@ -29,6 +29,10 @@ namespace Sekai.UI
 
 		private string bundleName;
 
+		private bool serverLoading;
+
+		private int serverLoad;
+
 		private string fileName;
 
 		private global::Sekai.AssetManager.BundleElementLoadStatus loadStatus;
@@ -134,6 +138,12 @@ namespace Sekai.UI
 			}
 			OnSuccess = onSuccess;
 			OnError = onError;
+			if (serverLoading)
+			{
+				// Another region's picture may take long to download: what the cell shows next does not wait for it.
+				serverLoading = false;
+				loadStatus = global::Sekai.AssetManager.BundleElementLoadStatus.Ready;
+			}
 			global::Sekai.AssetManager.BundleElementLoadStatus bundleElementLoadStatus = loadStatus;
 			reserved = bundleElementLoadStatus == global::Sekai.AssetManager.BundleElementLoadStatus.ResourceLoading;
 			if (bundleElementLoadStatus == global::Sekai.AssetManager.BundleElementLoadStatus.ResourceLoading)
@@ -209,7 +219,11 @@ namespace Sekai.UI
 			}
 			global::Sekai.LruAssetCacheHandle<global::UnityEngine.Object> lruAssetCacheHandle = lruCacheHandle;
 			loadStatus = global::Sekai.AssetManager.BundleElementLoadStatus.ResourceLoading;
-			if (lruCache != null)
+			if (global::Sekai.MVPlayer.MVServers.ThumbnailOf(fileName) != null)
+			{
+				LoadServerThumbnail(assetBundleName, fileName).Forget();
+			}
+			else if (lruCache != null)
 			{
 				LoadWithLruCache(assetBundleName, fileName, lruCache).Forget();
 			}
@@ -218,6 +232,22 @@ namespace Sekai.UI
 				global::Sekai.AssetManager.BundleElement bundleElement = global::CP.SingletonMonoBehaviour<global::Sekai.AssetManager>.Instance.LoadAssetBundleAndDownload(assetBundleName, fileName, doCache, showIndicator, OnLoadFinished);
 			}
 			lruAssetCacheHandle.Dispose();
+		}
+
+		/// <summary>SekaiMV: another region's costume picture is a file of its own, Japan's bundle does not have it (MVServers).</summary>
+		private async global::Cysharp.Threading.Tasks.UniTaskVoid LoadServerThumbnail(string assetBundleName, string fileName)
+		{
+			global::Sekai.AssetManager.BundleElement element = new global::Sekai.AssetManager.BundleElement(global::Sekai.AssetManager.BundleElementLoadMode.AllLoad, assetBundleName, fileName, doCache, showIndicator, null);
+			int load = ++serverLoad;
+			serverLoading = true;
+			bundleName = string.Empty;   // no bundle to give back in Unload
+			element.LoadedResource = await global::Sekai.MVPlayer.MVServers.LoadThumbnailAsync(fileName);
+			element.LoadStatus = ((element.LoadedResource != null) ? global::Sekai.AssetManager.BundleElementLoadStatus.Success : global::Sekai.AssetManager.BundleElementLoadStatus.Error);
+			if (this != null && serverLoading && load == serverLoad)
+			{
+				serverLoading = false;
+				OnLoadFinished(element);
+			}
 		}
 
 		private async global::Cysharp.Threading.Tasks.UniTaskVoid LoadWithLruCache(string assetBundleName, string fileName, global::Sekai.LruAssetCacheGeneral<global::UnityEngine.Object> lruCache)

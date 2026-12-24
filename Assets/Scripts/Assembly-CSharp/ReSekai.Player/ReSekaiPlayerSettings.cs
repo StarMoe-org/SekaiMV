@@ -360,7 +360,7 @@ namespace ReSekai
 			}
 			if (Time.unscaledTime > captureUntil)
 			{
-				CancelCapture("没有按下按键，已取消");
+				CancelCapture("未按下按键，已取消");
 				return;
 			}
 			if (!ReSekaiGamepad.TryCapture(out PadControl control)) return;
@@ -480,7 +480,7 @@ namespace ReSekai
 			string encoderNote = encoderProblem
 				?? (q.codec == 2 ? ReSekaiRenderQuality.AppleEncoder ? "使用 Mac 的编码芯片，比 x265 快得多；编码速度不起作用，CRF 按近似画质换算。"
 					: "使用显卡的编码芯片：8K 每帧零点几秒（x265 要十几秒）；CRF 相同时文件稍大。"
-				: q.codec == 1 && target.y >= 2160 && q.encoderPreset >= 2 ? "x265 慢档编码 4K/8K 很慢，每帧可能要几秒到二十秒。" : null);
+				: q.codec == 1 && target.y >= 2160 && q.encoderPreset >= 2 ? "x265 慢档编码 4K / 8K 耗时很长，每帧可能需要几秒到二十秒。" : null);
 
 			f.BeginCard("rs-player-encoder", "视频编码（MP4）");
 			int pick = f.Choice(CodecLabels, q.codec);
@@ -490,7 +490,7 @@ namespace ReSekai
 			pick = f.Choice(EncoderPresetLabels, q.encoderPreset);
 			if (pick >= 0) q.encoderPreset = pick;
 			q.crf = Mathf.RoundToInt(f.Slider("压缩 CRF（越小越清晰，文件越大）", q.crf.ToString(), q.crf, 0f, 30f));
-			q.tenBit = f.Switch("10 位色深", q.tenBit, "渐变更细腻，旧剪辑软件可能打不开");
+			q.tenBit = f.Switch("10 位色深", q.tenBit, "渐变更细腻，旧版剪辑软件可能无法打开");
 			q.chroma444 = f.Switch("4:4:4 全色度", q.chroma444, "彩色细节更锐，兼容性最差");
 			q.png16 = f.Switch("PNG 序列存 16 位", q.png16, "文件大一倍，供后期调色");
 			f.Take(4f, 0f);
@@ -773,8 +773,8 @@ namespace ReSekai
 		{
 			"播放 / 暂停", "返回", "添加关键帧", "原镜头 / 自由镜头",
 			"看向下一个角色", "看向上一个角色", "上一个机位", "下一个机位",
-			"用手柄操作界面", "镜头路径开关", "快速移动开关", "侧倾归零",
-			"按住：第二层（关键帧与时间）", "按住：右摇杆改为缩放与侧倾", "下降", "上升",
+			"用手柄操作界面", "镜头路径开关", "快速移动开关", "倾斜归零",
+			"按住：第二层（关键帧与时间）", "按住：右摇杆改为缩放与倾斜", "下降", "上升",
 		};
 
 		internal static readonly string[] RoleLayer =
@@ -874,9 +874,12 @@ namespace ReSekai
 			lines.Add(new KeyLine("L", "循环开关"));
 			lines.Add(new KeyLine("B", "在当前时间加书签"));
 			lines.Add(new KeyLine("P", "走位图"));
-			lines.Add(new KeyLine("Ctrl + Z / Y", "撤销 / 重做"));
-			lines.Add(new KeyLine("Delete", "删除选中关键帧（镜头编辑）"));
-			lines.Add(new KeyLine("Ctrl + C / V", "复制 / 粘贴机位（镜头编辑）"));
+			// A Mac's keyboard: Command (Ctrl works there too, ReSekaiInput.Control takes both).
+			string mod = Application.platform == RuntimePlatform.OSXPlayer || Application.platform == RuntimePlatform.OSXEditor ? "Command" : "Ctrl";
+			lines.Add(new KeyLine(mod + " + Z / Y", "撤销 / 重做"));
+			// Both keys delete (ReSekaiPlayerHud.HandleEditKeys): a Mac's delete key is Backspace.
+			lines.Add(new KeyLine("Delete / Backspace", "删除选中关键帧（镜头编辑）"));
+			lines.Add(new KeyLine(mod + " + C / V", "复制 / 粘贴机位（镜头编辑）"));
 			lines.Add(new KeyLine("1 2 3 4", "关键帧进入方式（镜头编辑）"));
 			lines.Add(new KeyLine("Return", "对话框：确定"));
 			lines.Add(new KeyLine("Esc", "关闭面板，再按一次返回列表"));

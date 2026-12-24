@@ -162,6 +162,8 @@ namespace Sekai
 
 		private global::UnityEngine.GameObject favoriteButton;
 
+		private readonly global::Sekai.MVPlayer.MVServerFilter serverFilter = new global::Sekai.MVPlayer.MVServerFilter();
+
 		private global::Sekai.MVPlayer.MVHairSwapSpec committedHairSwap;
 
 		private global::Sekai.MVPlayer.MVHairSwapSpec workingHairSwap;
@@ -848,6 +850,7 @@ namespace Sekai
 			{
 				favoriteButton = global::Sekai.MVPlayer.CostumeFavorites.CreateButton(sortOrder, sortDropdown.transform as global::UnityEngine.RectTransform, GetPageCostume, OnClickFavorite);
 			}
+			serverFilter.Setup(sortDropdown, favoriteButton != null ? favoriteButton.transform as global::UnityEngine.RectTransform : null, () => GetPageList(_currentPage), CreateListView);
 		}
 
 		/// <summary>The costume selected on the page shown: what the star button stars.</summary>
@@ -1003,7 +1006,10 @@ namespace Sekai
 			if (_bootData.IsMVOnlyDeckEdit)
 			{
 				UserCharacterCostume3D slot = GetMVOnlyCharacterCostume3D();
-				if (slot != null && slot.bodyCostume3dId != 0 && slot.hairCostume3dId != 0) return slot;
+				if (slot != null && slot.bodyCostume3dId != 0 && slot.hairCostume3dId != 0)
+				{
+					return global::Sekai.MVPlayer.MVWardrobe.Wearable(slot.characterId, slot.unit, slot.headCostume3dId, slot.hairCostume3dId, slot.bodyCostume3dId);
+				}
 			}
 			return global::CP.SingletonMonoBehaviour<global::Sekai.UserDataManager>.Instance.GetCharacterCostume3D(masterCharacter.id, selectUnitType);
 		}
@@ -1492,7 +1498,18 @@ namespace Sekai
 				_ => null, 
 			};
 			CostumePage currentPage = _currentPage;
-			costumeSelectView.CreateListView(onCreateCell, GetViewDataList(currentPage).Count());
+			costumeSelectView.CreateListView(onCreateCell, serverFilter.Of(GetPageList(currentPage)).Count);
+		}
+
+		private global::System.Collections.Generic.List<global::Sekai.CostumeSelectCell.ViewData> GetPageList(CostumePage page)
+		{
+			return page switch
+			{
+				CostumePage.Body => bodyList,
+				CostumePage.Accessory => accessoryList,
+				CostumePage.Hair => hairList,
+				_ => null,
+			};
 		}
 
 		private global::System.Collections.Generic.IEnumerable<global::Sekai.CostumeSelectCell.ViewData> GetViewDataList(CostumePage page)
@@ -1509,7 +1526,7 @@ namespace Sekai
 		private void OnSetupAccessoryCell(int dataIndex, int itemIndex, global::UnityEngine.GameObject instance)
 		{
 			CostumeSelectCell cell = instance.GetComponent<CostumeSelectCell>();
-			CostumeSelectCell.ViewData viewData = accessoryList[dataIndex];
+			CostumeSelectCell.ViewData viewData = serverFilter.Of(accessoryList)[dataIndex];
 			viewData.IsSelected = viewUseCase.SelectedAccessoryCostume.Equals(viewData);
 			viewData.IsSettingUp = IsMVHairSwapSlot ? IsCommittedAccessoryCell(viewData) : (viewData.FindAndSelect(userCharacterCostume3D.headCostume3dId) != null);
 			viewData.Icons = viewData.GetHeadIcons();
@@ -1527,7 +1544,7 @@ namespace Sekai
 		private void OnSetupBodyCell(int dataIndex, int itemIndex, global::UnityEngine.GameObject instance)
 		{
 			CostumeSelectCell cell = instance.GetComponent<CostumeSelectCell>();
-			CostumeSelectCell.ViewData viewData = bodyList[dataIndex];
+			CostumeSelectCell.ViewData viewData = serverFilter.Of(bodyList)[dataIndex];
 			viewData.IsSelected = viewUseCase.SelectedBodyCostume.Equals(viewData);
 			viewData.IsSettingUp = viewData.FindAndSelect(userCharacterCostume3D.bodyCostume3dId) != null;
 			viewData.Icons = viewData.GetBodyIcons();
@@ -1545,7 +1562,7 @@ namespace Sekai
 		private void OnSetupHairCell(int dataIndex, int itemIndex, global::UnityEngine.GameObject instance)
 		{
 			CostumeSelectCell component = instance.GetComponent<CostumeSelectCell>();
-			CostumeSelectCell.ViewData viewData = hairList[dataIndex];
+			CostumeSelectCell.ViewData viewData = serverFilter.Of(hairList)[dataIndex];
 			viewData.IsSelected = viewUseCase.SelectedHairCostume.Equals(viewData);
 			viewData.IsSettingUp = IsMVHairSwapSlot ? IsCommittedHairCell(viewData) : (viewData.FindAndSelect(userCharacterCostume3D.hairCostume3dId) != null);
 			viewData.Icons = viewData.GetHairIcons();

@@ -323,6 +323,8 @@ namespace ReSekai
 			savedSkin = GUI.skin;
 			GUI.skin = skin;
 			Scale = ComputeScale();
+			// A Mac window gets a smallest size that goes with the interface size (a cheap check; AppKit is asked rarely).
+			ReSekaiMac.KeepMinWindow(SizeFactors[SizeIndex]);
 			GUI.matrix = Matrix4x4.Scale(new Vector3(Scale, Scale, 1f));
 			Full = new Rect(0f, 0f, Screen.width / Scale, Screen.height / Scale);
 			Rect safe = Screen.safeArea;
@@ -687,7 +689,9 @@ namespace ReSekai
 			WheelScroll(id, view, ref scroll);
 			NavScrollBegin(id, view, ref scroll);
 			scroll.y = Mathf.Clamp(scroll.y, 0f, Mathf.Max(0f, contentHeight - view.height));
+			ThumbFor(view.height);
 			scroll = GUI.BeginScrollView(view, scroll, new Rect(0f, 0f, width, contentHeight), false, false, GUIStyle.none, ThinScrollbar);
+			ThumbForAny();
 			scrollDepth++;
 			scrollVisible = new Rect(scroll.x, scroll.y, view.width, view.height);
 			return width;

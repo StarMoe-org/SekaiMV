@@ -22,7 +22,7 @@ namespace Sekai.MVPlayer
 
 		private static readonly string[] UnitTips =
 		{
-			null, "收藏的歌", "VIRTUAL SINGER", "Leo/need", "MORE MORE JUMP!", "Vivid BAD SQUAD", "Wonderlands×Showtime", "25时，Nightcord见。", null
+			null, "已收藏的歌曲", "VIRTUAL SINGER", "Leo/need", "MORE MORE JUMP!", "Vivid BAD SQUAD", "Wonderlands×Showtime", "25时，Nightcord见。", null
 		};
 
 		private static readonly MusicTag[] UnitTags =
@@ -34,7 +34,7 @@ namespace Sekai.MVPlayer
 
 		private static readonly string[] KindLabels = { "全部", "书下曲" };
 
-		private static readonly string[] SortLabels = { "新歌在前", "旧歌在前", "歌名", "ID" };
+		private static readonly string[] SortLabels = { "新歌在前", "旧歌在前", "歌名", "编号" };
 		private const int SortOldest = 1, SortTitle = 2, SortId = 3;
 
 		private int listUnit, listKind;
@@ -91,7 +91,7 @@ namespace Sekai.MVPlayer
 			Rect filter = tools.FromRight(Mathf.Max(56f, G.ButtonWidth("筛选", filterIcon, 14, tools.H)));
 			Rect field = tools.Rest();
 			// The longest hint that fits (the field is narrower on a small window).
-			const string longHint = "搜歌名、译名、别名、作者、ID", shortHint = "歌名、别名、作者、ID";
+			const string longHint = "搜索歌名、译名、别名、作者、编号", shortHint = "歌名、别名、作者、编号";
 			float room = field.width - 56f;
 			string hint = G.Measure(longHint, 14) <= room ? longHint : G.Measure(shortHint, 14) <= room ? shortHint : "搜索";
 			search = G.TextField(field, SearchField, search, 40, hint, ReSekaiIcon.Search);
@@ -100,7 +100,7 @@ namespace Sekai.MVPlayer
 				filterOpen = true;
 				filterScroll = Vector2.zero;
 			}
-			if (G.Button(random, "随机", ReSekaiIcon.None, G.Look.Panel, false, "从当前列表中随机选一首", null, 14) && !launcher.Busy) PickRandom();
+			if (G.Button(random, "随机", ReSekaiIcon.None, G.Look.Panel, false, "从当前列表中随机选择一首", null, 14) && !launcher.Busy) PickRandom();
 			int unit = G.Segmented(col.Take(G.SegmentedHeight, compact ? 8f : 10f), UnitLabels, listUnit, 12, -1, UnitTips);
 			if (unit >= 0 && unit != listUnit)
 			{
@@ -220,7 +220,7 @@ namespace Sekai.MVPlayer
 			bool narrowed = search.Length > 0 || listUnit != 0 || ListFiltered;
 			if (listUnit == UnitFavorites && search.Length == 0 && !ListFiltered)
 			{
-				G.Text(view, "还没有收藏：选择一首歌曲后点击「收藏」", 13, G.TextFaint, false, TextAnchor.MiddleCenter);
+				G.Text(view, "暂无收藏：选择一首歌曲后点击「收藏」", 13, G.TextFaint, false, TextAnchor.MiddleCenter);
 				return;
 			}
 			if (!narrowed)

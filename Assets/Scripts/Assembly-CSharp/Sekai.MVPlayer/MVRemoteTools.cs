@@ -141,7 +141,7 @@ namespace ReSekai
 		private static MVBootDashboard ListScreen()
 		{
 			MVBootDashboard d = FindObjectOfType<MVBootDashboard>();
-			if (d == null || !d.IsReady) throw new InvalidOperationException("列表页还没准备好（等同步完成；status 的 ready 为 true）");
+			if (d == null || !d.IsReady) throw new InvalidOperationException("数据尚未同步完成，请在 status 的 ready 为 true 后再试");
 			return d;
 		}
 

@@ -91,9 +91,13 @@ namespace Sekai.Live
 				accessoryAssetName = "";
 			}
 			CharacterModelPartsGroup partsGroup = CreateCharacterModelPartsGroup(text, liveCharacterBodyModelName, characterInfo.PrefabType, bodyColorAssetName, accessoryAssetName, accessoryColorAssetName, disposeAssetBundle);
+			global::Sekai.MVPlayer.MVServers.UseLiveShaders(liveCharacterBodyModelName, partsGroup.Body.Prefab);
+			global::Sekai.MVPlayer.MVServers.UseLiveShaders(accessoryAssetName, partsGroup.Accessory?.Prefab);
+			global::Sekai.MVPlayer.MVServers.UseLiveShaders(text, partsGroup.Face?.Prefab);
 			if (hairSwap != null)
 			{
 				hairSwap.DonorPrefab = global::Sekai.AssetBundleUtility.LoadGameObject(hairSwap.DonorBundle, "face", disposeAssetBundle);
+				global::Sekai.MVPlayer.MVServers.UseLiveShaders(hairSwap.DonorBundle, hairSwap.DonorPrefab);
 				partsGroup.HairSwap = hairSwap;
 				partsGroup.AssetBundleNames.Add(hairSwap.DonorBundle);
 			}

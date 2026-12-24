@@ -168,10 +168,15 @@ namespace ReSekai
 		public void ApplyLivePace()
 		{
 			if (IsFixedStep) return;
+			// While nobody can see a frame (screen locked, displays asleep) the timer paces, at the same rate: the engine's
+			// wait for the display has no time limit (ReSekaiMac.ScreenAway). Advance() applies the pace again when that
+			// changes, and when the window's display has another refresh rate than the one this was worked out for.
+			pacedAway = ReSekaiMac.ScreenAway;
+			pacedHz = DisplayHz;
 			int rate = EffectiveRate(ReSekaiRenderQuality.Preview.frameRate);
 			if (rate > 0)
 			{
-				int divisor = SyncDivisor(rate);
+				int divisor = pacedAway ? 0 : SyncDivisor(rate);
 				QualitySettings.vSyncCount = divisor;
 				Application.targetFrameRate = divisor > 0 ? -1 : rate;
 				UTJ.SpringManager.FollowFrameTime = true;
@@ -181,12 +186,34 @@ namespace ReSekai
 			{
 				// The game's 60: in step with the display where a whole fraction of its refresh rate is 60 (60, 120, 240 Hz),
 				// by the engine's timer elsewhere, as the game does.
-				int divisor = SyncDivisor(SimulationFps);
+				int divisor = pacedAway ? 0 : SyncDivisor(SimulationFps);
 				QualitySettings.vSyncCount = divisor;
 				Application.targetFrameRate = divisor > 0 ? -1 : SimulationFps;
 				UTJ.SpringManager.FollowFrameTime = false;
 				LiveRate = SimulationFps;
 			}
+		}
+
+		private bool pacedAway;
+		private double pacedHz;
+		private float displayAskedAt;
+
+		/// <summary>The screen went away or came back, or the window is on a display with another refresh rate: the pace again.</summary>
+		private void FollowDisplay()
+		{
+			if (IsFixedStep || !OwnsEngineTime) return;
+			bool away = ReSekaiMac.ScreenAway;
+			// The display's rate once a second (outside macOS it is asked of the engine each time), the screen every frame.
+			double hz = pacedHz;
+			float now = Time.realtimeSinceStartup;
+			if (now - displayAskedAt >= 1f)
+			{
+				displayAskedAt = now;
+				hz = DisplayHz;
+			}
+			if (away == pacedAway && Math.Abs(hz - pacedHz) < 0.5) return;
+			Debug.Log($"[ReSekaiPace] pacing again: screen {(away ? "away" : "there")}, display {hz:0.##} Hz (was {(pacedAway ? "away" : "there")}, {pacedHz:0.##} Hz)");
+			ApplyLivePace();
 		}
 
 		public void ReleaseEngineTime()
@@ -295,6 +322,7 @@ namespace ReSekai
 		/// </summary>
 		public void Advance()
 		{
+			FollowDisplay();
 			NotePace();
 			if (!IsFixedStep)
 			{

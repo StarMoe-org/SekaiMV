@@ -3130,6 +3130,23 @@ namespace Sekai
 			}
 		}
 
+		/// <summary>SekaiMV: costumes that came after the mock user was made (MVServers) are owned as all the others.</summary>
+		public void AddCostume3DStatuses(global::System.Collections.Generic.IEnumerable<int> costume3dIds)
+		{
+			if (costume3DStatusMap == null || costume3DStatusMap.Count == 0)
+			{
+				return;
+			}
+			UserCostume3DStatus like = costume3DStatusMap.Values.First();
+			foreach (int id in costume3dIds)
+			{
+				if (!costume3DStatusMap.ContainsKey(id))
+				{
+					costume3DStatusMap.Add(id, new UserCostume3DStatus { costume3dId = id, status = like.status, obtainedAt = like.obtainedAt });
+				}
+			}
+		}
+
 		private void UpdateCostume3DStatuses(UserCostume3DStatus[] updateData)
 		{
 			if (updateData == null)
