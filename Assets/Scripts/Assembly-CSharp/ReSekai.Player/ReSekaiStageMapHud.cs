@@ -55,7 +55,7 @@ namespace ReSekai
 			public bool Named;
 		}
 
-		private bool MapVisible => ReSekaiStageMap.Shown && !editMode && !player.IsRecorderBusy;
+		private bool MapVisible => ReSekaiStageMap.Shown && !player.ShowsFilm() && !editMode && !player.IsRecorderBusy;
 
 		private void ToggleMap()
 		{

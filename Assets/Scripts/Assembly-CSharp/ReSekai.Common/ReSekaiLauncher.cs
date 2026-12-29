@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Cysharp.Threading.Tasks;
@@ -45,7 +46,18 @@ namespace ReSekai
 			/// <summary>The app's own settings cards, after the shared ones of each column.</summary>
 			public Action<Sheet> LeftCards;
 			public Action<Sheet> RightCards;
+			/// <summary>下载 (<see cref="ReSekaiDownloads"/>): the page, its settings and the header's count. Null: an app without.</summary>
+			public ReSekaiDownloadsPage.App Downloads;
 		}
+
+		/// <summary>下载's <see cref="Page"/>.</summary>
+		public const int DownloadsPage = 3;
+
+		/// <summary>下载, null in an app without it and in the browser.</summary>
+		public readonly ReSekaiDownloadsPage Downloads;
+
+		/// <summary>What the app's own page is called.</summary>
+		public string OwnPage => host.Page;
 
 		private readonly Host host;
 		private readonly Dictionary<string, float> cardHeights = new Dictionary<string, float>();
@@ -76,6 +88,16 @@ namespace ReSekai
 		private int settingsFrame = -10;
 
 		private Vector2 settingsScroll;
+		private string showCard;
+		private int showCardLeft;
+
+		/// <summary>Opens the settings page at a card.</summary>
+		internal void ShowCard(string key)
+		{
+			Page = 1;
+			showCard = key;
+			showCardLeft = 3;   // the cards above get their heights in the first frames
+		}
 		private float settingsHeight;
 		private string urlInput;
 		private Task<long> cacheSize;
@@ -86,7 +108,7 @@ namespace ReSekai
 		private ReSekaiUpdate.Step updateStep;
 		private static bool pageAsked;
 
-		/// <summary>0 = the app's own page, 1 = settings, 2 = what the app is made of. Other than 0: <see cref="DrawPage"/>.</summary>
+		/// <summary>0 = the app's own page, 1 = settings, 2 = what the app is made of, 3 = downloads. Other than 0: <see cref="DrawPage"/>.</summary>
 		public int Page;
 
 		public NetState Net;
@@ -112,6 +134,11 @@ namespace ReSekai
 		public ReSekaiLauncher(Host host)
 		{
 			this.host = host;
+			if (host.Downloads != null && !ReSekaiWeb.Active)
+			{
+				ReSekaiDownloadsPage.Current = Downloads = new ReSekaiDownloadsPage(host.Downloads, this);
+				ReSekaiDownloads.Attach(host.Downloads.Queue);
+			}
 			ReSekaiUpdate.CheckIfDue();
 			updateStep = ReSekaiUpdate.Phase;
 			string failed = ReSekaiInstaller.TakeLastFailure();
@@ -121,7 +148,7 @@ namespace ReSekai
 			pageAsked = true;
 			string[] args = ReSekaiRemote.CommandLine();
 			int at = Array.IndexOf(args, "-page");
-			if (at >= 0 && at + 1 < args.Length && int.TryParse(args[at + 1], out int page)) Page = Mathf.Clamp(page, 0, 2);
+			if (at >= 0 && at + 1 < args.Length && int.TryParse(args[at + 1], out int page)) Go(page);
 		}
 
 		/// <summary>
@@ -197,6 +224,9 @@ namespace ReSekai
 			cts?.Cancel();
 			cts?.Dispose();
 			cts = null;
+			if (Downloads == null) return;
+			ReSekaiDownloads.Detach(host.Downloads.Queue);
+			if (ReSekaiDownloadsPage.Current == Downloads) ReSekaiDownloadsPage.Current = null;
 		}
 
 		/// <summary>A message at the top of the page for a few seconds (ReSekaiToasts); its kind is read from the text, errors stay longer.</summary>
@@ -291,6 +321,7 @@ namespace ReSekai
 				return;
 			}
 			if (Asking) ClearAsk();
+			else if (Downloads != null && Downloads.Back()) { }
 			else if (Page == 2 && about.Back()) { }
 			else if (Page != 0) Page = 0;
 			else if (busy) AskStop();
@@ -315,11 +346,11 @@ namespace ReSekai
 		/// <summary>The start screen drawn last (see <see cref="ShownFrame"/> for whether it still is).</summary>
 		public static ReSekaiLauncher Shown { get; private set; }
 
-		/// <summary>The menu bar's 前往: one of the pages (0 the app's own, 1 settings, 2 about), unless a question is open.</summary>
+		/// <summary>The menu bar's 前往: one of the pages (0 the app's own, 1 settings, 2 about, 3 downloads), unless a question is open.</summary>
 		public void Go(int page)
 		{
 			if (Asking) return;
-			Page = Mathf.Clamp(page, 0, 2);
+			Page = Mathf.Clamp(page, 0, Downloads != null ? DownloadsPage : 2);
 			GUIUtility.keyboardControl = 0;
 		}
 
@@ -358,7 +389,7 @@ namespace ReSekai
 			}
 
 			compact = area.height < 520f || area.width < 760f;
-			GUI.enabled = !Asking && !appModal;
+			GUI.enabled = !Asking && !appModal && !(Downloads != null && Downloads.Modal);
 			float headerHeight = compact ? 56f : 76f;
 			headerBottom = area.y + headerHeight;
 			DrawHeader(new Rect(area.x, area.y, area.width, headerHeight));
@@ -378,9 +409,16 @@ namespace ReSekai
 		public void End()
 		{
 			GUI.enabled = true;
+			if (Downloads != null && Downloads.Modal)
+			{
+				BeginModal();
+				Downloads.DrawModal();
+				GUI.enabled = true;
+			}
 			if (Asking) DrawAsk();
-			// Messages at the top centre, just below the header: never over the page's bottom bar.
-			Toasts.Draw(G.Area, headerBottom + (compact ? 6f : 12f), 640f);
+			// Messages at the top centre, just below the header (on the download page below its buttons): never over the page's bottom bar.
+			bool downloads = Page == DownloadsPage && Downloads != null && !Downloads.Modal && Downloads.MessageTop > headerBottom;
+			Toasts.Draw(G.Area, (downloads ? Downloads.MessageTop : headerBottom) + (compact ? 6f : 12f), 640f);
 			G.DrawTooltip();
 			// A click on nothing takes the keyboard away from the text field.
 			if (Event.current.type == EventType.MouseDown) GUIUtility.keyboardControl = 0;
@@ -419,12 +457,13 @@ namespace ReSekai
 			}
 
 			// The pages.
-			string[] pages = { host.Page, "设置", "关于" };
+			string[] pages = Downloads != null ? new[] { host.Page, "下载", "设置", "关于" } : new[] { host.Page, "设置", "关于" };
+			int[] numbers = Downloads != null ? new[] { 0, DownloadsPage, 1, 2 } : new[] { 0, 1, 2 };
 			float tabHeight = compact ? 34f : 40f, tabPad = r.width < 480f ? 22f : compact ? 28f : 36f;
 			ReSekaiFont tabFont = G.GroupFont(pages);
 			float[] widths = Array.ConvertAll(pages, p => G.Measure(p, 14, true, tabFont) + tabPad);
 			// The pages: a white pill, the page that shows a slate pill in it.
-			Rect tabs = new Rect(x, r.center.y - tabHeight / 2f - 5f, widths[0] + widths[1] + widths[2] + 10f, tabHeight + 10f);
+			Rect tabs = new Rect(x, r.center.y - tabHeight / 2f - 5f, widths.Sum() + 10f, tabHeight + 10f);
 			G.Drop(tabs, tabs.height / 2f, 3.5f);
 			G.Round(tabs, tabs.height / 2f, G.PanelColor);
 			float tx = tabs.x + 5f;
@@ -432,19 +471,25 @@ namespace ReSekai
 			{
 				Rect t = new Rect(tx, tabs.y + 5f, widths[i], tabHeight);
 				tx += widths[i];
-				if (G.Click(t, 0x7AB0 + i, out bool hover, out _) && Page != i)
+				if (G.Click(t, 0x7AB0 + i, out bool hover, out _) && Page != numbers[i])
 				{
-					Page = i;
+					Page = numbers[i];
 					GUIUtility.keyboardControl = 0;
 				}
-				bool on = Page == i;
+				bool on = Page == numbers[i];
 				if (on) G.Round(t, tabHeight / 2f, G.TabOnColor);
 				else if (hover) G.Round(t, tabHeight / 2f, G.Colors.Hover);
 				G.Text(t, pages[i], 14, on ? Color.white : G.TextColor, on, TextAnchor.MiddleCenter, false, tabFont);
 			}
+			// Over the tabs, after them: the next one's highlight does not cover it.
+			if (Downloads != null) ReSekaiDownloadsPage.DrawBadge(new Rect(tabs.x + 5f + widths[0], tabs.y + 5f, widths[1], tabHeight), compact);
 
 			var right = new G.Row(tabs.xMax + 12f, r.xMax - pad, r.y, r.height, 10f);
-			DrawSyncChip(ref right);
+			// On a phone there is room for one of the two; a sync that went well says the least.
+			G.Row before = right;
+			if (!compact || Net != NetState.Online || (busy && busyIsSync)) DrawSyncChip(ref right);
+			bool downloading = Downloads != null && Downloads.DrawChip(ref right, compact);
+			if (!downloading && right.Right == before.Right) DrawSyncChip(ref right);
 			if (ReSekaiRemote.IsRunning) DrawRemoteChip(ref right);
 			if (ReSekaiUpdate.Newer || ReSekaiUpdate.Busy) DrawUpdateChip(ref right);
 		}
@@ -669,6 +714,9 @@ namespace ReSekai
 			return true;
 		}
 
+		/// <summary>Room for the title of a question (<see cref="Ask"/>).</summary>
+		internal float AskWidth => Mathf.Min(460f, G.Area.width - 32f) - 52f;
+
 		private void DrawAsk()
 		{
 			G.Fill(G.Full, G.ModalScrim);
@@ -724,6 +772,8 @@ namespace ReSekai
 			private const float Pad = 22f;
 
 			private readonly Dictionary<string, float> heights;
+			/// <summary>Where each card begins, for a jump to one (<see cref="ShowCard"/>).</summary>
+			internal readonly Dictionary<string, float> Tops = new Dictionary<string, float>();
 			private string key;
 			private float top;
 			private float lastGap;
@@ -749,6 +799,7 @@ namespace ReSekai
 			{
 				key = cardKey;
 				top = ColumnY;
+				Tops[key] = top;
 				X = ColumnX + Pad;
 				Width = ColumnWidth - Pad * 2f;
 				if (heights.TryGetValue(key, out float height))
@@ -850,6 +901,7 @@ namespace ReSekai
 		public void DrawPage(Rect body)
 		{
 			if (Page == 2) about.Draw(body, compact);
+			else if (Page == DownloadsPage && Downloads != null) Downloads.Draw(body, compact);
 			else DrawSettings(body);
 		}
 
@@ -883,6 +935,7 @@ namespace ReSekai
 			// The page has no cache folder, no update to fetch and cannot listen for a remote control.
 			if (!ReSekaiWeb.Active)
 			{
+				Downloads?.DrawSettings(right);
 				DrawCacheCard(right);
 				// 高级 goes under the shorter column, so an app without left cards (SekaiMS, SL, CP, ST) does not leave the
 				// left column nearly empty beside a long right one. Neither height depends on where 高级 goes: no flip-flop.
@@ -893,6 +946,11 @@ namespace ReSekai
 			}
 			host.RightCards?.Invoke(right);
 			settingsHeight = Mathf.Max(left.ColumnY, right.ColumnY) - 20f + 4f;
+			if (showCard != null && Event.current.type == EventType.Repaint)
+			{
+				if (left.Tops.TryGetValue(showCard, out float at) || right.Tops.TryGetValue(showCard, out at)) settingsScroll.y = Mathf.Clamp(at - 12f, 0f, Mathf.Max(0f, settingsHeight - body.height));
+				if (--showCardLeft <= 0) showCard = null;
+			}
 			G.EndScroll();
 		}
 
@@ -1033,7 +1091,8 @@ namespace ReSekai
 			}
 			if (G.Button(clean, "清理缓存", ReSekaiIcon.Trash, G.Look.Danger, false, null, null, 14, ReSekaiIcon.None, null, true))
 			{
-				Ask("清理下载缓存？", "本机所有 ReSekai 程序共用这份缓存，用到时会重新下载。", "清理", true, CleanCache);
+				if (Downloads != null) Downloads.OpenClean();
+				else Ask("清理下载缓存？", "本机所有 ReSekai 程序共用这份缓存，用到时会重新下载。", "清理", true, CleanCache);
 			}
 			s.End();
 			GUI.enabled = was;
@@ -1054,7 +1113,7 @@ namespace ReSekai
 			GUIUtility.keyboardControl = 0;
 		}
 
-		private void CleanCache()
+		internal void CleanCache()
 		{
 			try
 			{
@@ -1067,7 +1126,10 @@ namespace ReSekai
 				Status = "清理失败：" + ReSekaiErrors.Describe(ex);
 			}
 			cacheSize = null;
+			if (Downloads != null) ReSekaiDownloads.CacheEmptied();
 			host.CacheCleaned?.Invoke();
+			// The queue needs the manifest that went with it.
+			if (Downloads != null && ReSekaiDownloads.ActiveCount > 0) host.Sync?.Invoke(false);
 		}
 
 		private void DrawUpdateCard(Sheet s)

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Newtonsoft.Json;
 using Sekai.Extensions;
 using Sekai.UI;
@@ -95,6 +96,15 @@ namespace Sekai.MVPlayer
 			MasterCostume3DDataModel c = data.DefautCostume;
 			_ = Data;
 			return keys.Contains(Key(c.CharacterId, c.CostumePartType.ToString(), c.Costume3dGroupId));
+		}
+
+		/// <summary>Counts the changes of the stars this run; with the number of them it tells one state from another.</summary>
+		public static string Version => Data.costumes.Aggregate(17, (sum, e) => unchecked(sum * 31 + Key(e.character, e.part, e.group).GetHashCode())).ToString("x");
+
+		public static bool Has(MasterCostume3D costume)
+		{
+			_ = Data;
+			return keys.Contains(Key(costume.characterId, costume.CostumePartType.ToString(), costume.costume3dGroupId));
 		}
 
 		/// <summary>Stars or unstars a cell; returns whether it is starred now.</summary>

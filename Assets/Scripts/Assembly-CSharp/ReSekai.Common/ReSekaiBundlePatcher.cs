@@ -276,17 +276,31 @@ namespace ReSekai
 			ReSekaiCache.WriteAllBytes(cachePath, patched);
 		}
 
+		/// <summary>The bundle can be opened without converting it first: its copy is there, or this platform needs none.</summary>
+		public static bool IsPrepared(string storagePath)
+		{
+#if UNITY_STANDALONE && !UNITY_EDITOR
+			return File.Exists(GetPatchedPath(storagePath, KeepsMeshesReadable(storagePath)));
+#else
+			return true;
+#endif
+		}
+
 		/// <summary>Converts downloaded bundles ahead of time on worker threads, so loading a live does not freeze.</summary>
 		public static async UniTask PrepareAsync(IReadOnlyList<string> storagePaths, Action<int, int> onProgress, CancellationToken ct)
 		{
 #if UNITY_STANDALONE && !UNITY_EDITOR
 			int platform = GetRuntimeTargetPlatform();
 			_ = PatchedDirectory;
+			// Thousands of files for a character's costumes: not looked for on the main thread.
 			var todo = new List<string>();
-			foreach (string path in storagePaths)
+			await UniTask.RunOnThreadPool(() =>
 			{
-				if (File.Exists(path) && !File.Exists(GetPatchedPath(path, KeepsMeshesReadable(path)))) todo.Add(path);
-			}
+				foreach (string path in storagePaths)
+				{
+					if (File.Exists(path) && !File.Exists(GetPatchedPath(path, KeepsMeshesReadable(path)))) todo.Add(path);
+				}
+			});
 			if (todo.Count == 0) return;
 			int done = 0, next = -1;
 			var workers = new List<UniTask>();

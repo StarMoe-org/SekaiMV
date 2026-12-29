@@ -123,7 +123,7 @@ namespace Sekai.MVPlayer
 			Cast cast = known[musicId] = Read(infos);
 			int first = cast.Mains.Length;
 			if (cast.Others.Length == 0 || members.Length != infos.Count || members.Take(first).Any(m => m?.Character == null)) return;
-			if (!MVLaunch.ReturnToNative) MVDeck.LoadSlots(musicId);
+			if (!MVLaunch.ReturnToNative && !MVDownloadList.Listing) MVDeck.LoadSlots(musicId);
 			int[] slots = MVDeck.IsFor(musicId) ? MVDeck.Characters(musicId) : new int[members.Length];
 			int[] all = Everyone(cast, members.Take(first).Select(m => m.Character.id).Concat(slots.Skip(first)).ToList());
 			for (int i = first; i < all.Length; i++)

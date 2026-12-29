@@ -238,7 +238,7 @@ namespace Sekai.MVPlayer
 			MVOnlyDeckCacheData.SaveToStorage(MVOnlyDeckCacheData.LoadFromStorage());
 			bool is6MemberMv = MVDeck.Is6MemberMv(MusicId);
 			Users.MusicVideoLiveBootData = new MusicVideoLiveBootData(MusicId, MusicDifficulty.easy.ToString().ToLower(), VocalId, OriginalMember, is6MemberMv);
-			Users.MusicVideoLiveBootData.SetLiveMode(LiveSettingData.LiveModeType.High3D);
+			Users.MusicVideoLiveBootData.SetLiveMode(ModeOf(MusicId));
 			Users.MusicVideoLiveBootData.LiveEventData = new LiveEventData();
 			Users.MusicVideoLiveBootData.LivePlayMode = LivePlayMode.MusicVideo;
 			ApplicationLocalSettings.LoadFromStorage().SaveToStorage();
@@ -250,6 +250,14 @@ namespace Sekai.MVPlayer
 				Debug.LogError("[SekaiMV] live loading failed, back to the panel");
 				BackToPanel();
 			};
+		}
+
+		/// <summary>3D, or for another region's song the kind of film it has.</summary>
+		public static LiveSettingData.LiveModeType ModeOf(int musicId)
+		{
+			if (!MVServers.IsSong(musicId)) return LiveSettingData.LiveModeType.High3D;
+			MusicCategory[] kinds = M.GetMasterMusicAll(musicId)?.music?.Categories ?? new MusicCategory[0];
+			return kinds.Contains(MusicCategory.mv_2d) ? LiveSettingData.LiveModeType.Mode2D : LiveSettingData.LiveModeType.OriginalMV;
 		}
 
 		/// <summary>The slot's costume when the costume screen opened (MVPresets keeps a change).</summary>
@@ -411,13 +419,17 @@ namespace Sekai.MVPlayer
 		/// </summary>
 		private static void SeedNativeSong()
 		{
+			keepFilmFor = 0;
 			try
 			{
 				int music = PlayerPrefs.GetInt(PrefMusic, 0);
 				var config = new LastSelectedMusicConfig();
 				if (config.SettingDataConfig == null) config.SettingDataConfig = new MusicSelectLastSettingData();
 				MusicSelectLastSettingData data = config.SettingDataConfig;
-				if (music > 0 && data.MusicId != music)
+				// The game's list has no films: it stays on its own song, and the panel on the film unless another is picked there.
+				bool film = MVServers.IsSong(music);
+				keepFilmFor = film ? data.MusicId : 0;
+				if (music > 0 && !film && data.MusicId != music)
 				{
 					data.MusicId = music;
 					data.CategoryTabType = CategoryTabType.ALL;
@@ -431,6 +443,9 @@ namespace Sekai.MVPlayer
 			}
 		}
 
+		/// <summary>The song the game's list opened on while the panel had a film; 0 without one.</summary>
+		private static int keepFilmFor;
+
 		/// <summary>Back from the game's MV list to the panel: the panel opens on the song picked there.</summary>
 		private static void NoteNativeListSong()
 		{
@@ -439,7 +454,7 @@ namespace Sekai.MVPlayer
 				if (!NativeScreensShowing() || !ScreenManager.ExistsInstance || ScreenManager.Instance.GetCurrentUIScreenType() != MenuScreenType.MusicVideoSelect) return;
 				var list = ScreenManager.Instance.GetLayerComponent<ScreenLayerMusicVideoSelect>(MenuScreenType.MusicVideoSelect);
 				int id = list != null ? list.SelectedMusicId : 0;
-				if (id <= 0 || id == PlayerPrefs.GetInt(PrefMusic, 0)) return;
+				if (id <= 0 || id == keepFilmFor || id == PlayerPrefs.GetInt(PrefMusic, 0)) return;
 				PlayerPrefs.SetInt(PrefMusic, id);
 				if (DeckChangedSinceEntry()) KeepDeckFor(id);
 				PlayerPrefs.Save();

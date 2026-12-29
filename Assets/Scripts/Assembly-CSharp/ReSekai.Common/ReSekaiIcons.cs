@@ -9,7 +9,7 @@ namespace ReSekai
 		None, Back, Pencil, Camera, List, Record, Eye, EyeOff, Play, Pause, StepBack, StepForward, ChapterPrev, ChapterNext,
 		KeyPrev, KeyNext, KeyAdd, Undo, Redo, Copy, Paste, Trash, ZoomOut, ZoomIn, Fit, ChevronUp, ChevronDown, ChevronLeft,
 		ChevronRight, Close, Folder, Plus, Check, Diamond, Search, Mic, Music, Download, Upload, Refresh, Remote, File, Image,
-		Warning, Star, StarFilled, Home, GitHub
+		Warning, Star, StarFilled, Home, GitHub, Clock
 	}
 
 	/// <summary>
@@ -171,6 +171,7 @@ namespace ReSekai
 			g[(int)ReSekaiIcon.Warning] = new Glyph().Closed(12, 3.5f, 21.5f, 20, 2.5f, 20).Line(12, 9.5f, 12, 14).Disc(12, 17, 1.1f);
 			g[(int)ReSekaiIcon.Star] = new Glyph().Closed(12, 3.1f, 14.47f, 9.2f, 21.04f, 9.66f, 15.99f, 13.9f, 17.58f, 20.29f, 12, 16.8f, 6.42f, 20.29f, 8.01f, 13.9f, 2.96f, 9.66f, 9.53f, 9.2f);
 			g[(int)ReSekaiIcon.StarFilled] = new Glyph().Closed(12, 3.1f, 14.47f, 9.2f, 21.04f, 9.66f, 15.99f, 13.9f, 17.58f, 20.29f, 12, 16.8f, 6.42f, 20.29f, 8.01f, 13.9f, 2.96f, 9.66f, 9.53f, 9.2f).Fill(12, 3.1f, 14.47f, 9.2f, 21.04f, 9.66f, 15.99f, 13.9f, 17.58f, 20.29f, 12, 16.8f, 6.42f, 20.29f, 8.01f, 13.9f, 2.96f, 9.66f, 9.53f, 9.2f);
+			g[(int)ReSekaiIcon.Clock] = new Glyph().Ring(12, 12, 8.5f).Line(12, 7, 12, 12, 15.5f, 14);
 			g[(int)ReSekaiIcon.Home] = new Glyph().Closed(4, 11, 12, 4, 20, 11, 20, 20, 15, 20, 15, 14, 9, 14, 9, 20, 4, 20);
 			g[(int)ReSekaiIcon.GitHub] = new Glyph().Line(9, 19, 7.3f, 19.3f, 6.1f, 19, 5.3f, 18.4f, 4.7f, 17.7f, 4.2f, 17, 3.5f, 16.6f)
 				.Line(15, 21, 15, 17.6f, 15, 16.8f, 14.9f, 16.2f, 14.5f, 15.6f, 15.9f, 15.4f, 17.2f, 14.9f, 18.3f, 14.2f, 19.2f, 13.1f, 19.8f, 11.6f, 20, 9.6f,

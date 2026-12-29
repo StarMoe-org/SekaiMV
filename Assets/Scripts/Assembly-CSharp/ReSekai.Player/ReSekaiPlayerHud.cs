@@ -369,8 +369,8 @@ namespace ReSekai
 				if (ReSekaiInput.KeyDown(KeyCode.F12)) TakeScreenshot();
 				if (ReSekaiInput.KeyDown(KeyCode.H)) SetHudVisible(!hudVisible);
 				if (ReSekaiInput.KeyDown(KeyCode.Space)) PlayOrPause();
-				if (ReSekaiInput.KeyDown(KeyCode.K)) CaptureAndSelect();
-				if (ReSekaiPlayerApp.HasOriginalCamera && !ctrl && ReSekaiInput.KeyDown(KeyCode.C)) ToggleOriginalCamera();
+				if (!player.ShowsFilm() && ReSekaiInput.KeyDown(KeyCode.K)) CaptureAndSelect();
+				if (ReSekaiPlayerApp.HasOriginalCamera && !player.ShowsFilm() && !ctrl && ReSekaiInput.KeyDown(KeyCode.C)) ToggleOriginalCamera();
 				if (ReSekaiInput.KeyDown(KeyCode.LeftArrow)) { if (shift) player.Seek(player.Clock.CurrentTimeMs - 5000L); else player.StepFrame(-1); }
 				if (ReSekaiInput.KeyDown(KeyCode.RightArrow)) { if (shift) player.Seek(player.Clock.CurrentTimeMs + 5000L); else player.StepFrame(1); }
 				if (!ctrl && ReSekaiInput.Repeated(ReSekaiAction.Up) && ReSekaiInput.Key(KeyCode.UpArrow)) StepVolume(0.05f);
@@ -509,7 +509,7 @@ namespace ReSekai
 						Readout($"镜头路径正在控制镜头：按 {ReSekaiGamepad.Name(ReSekaiGamepad.Button.Select)} 关闭后可手动操作");
 					}
 				}
-				else if (ReSekaiPlayerApp.HasOriginalCamera && player.UseOriginalCamera)
+				else if (ReSekaiPlayerApp.HasOriginalCamera && player.UseOriginalCamera && !player.ShowsFilm())
 				{
 					player.UseOriginalCamera = false;
 					Readout($"已切到自由镜头（按 {ReSekaiGamepad.Name(ReSekaiGamepad.Button.North)} 切回原镜头）");
@@ -603,6 +603,7 @@ namespace ReSekai
 			padScrub = 0f;
 			if (ReSekaiGamepad.Pressed(ReSekaiGamepad.Button.East)) Back();
 			if (ReSekaiGamepad.Pressed(ReSekaiGamepad.Button.South)) PlayOrPause();
+			if (player.ShowsFilm()) return;   // the rest is about the camera
 			if (ReSekaiGamepad.Pressed(ReSekaiGamepad.Button.West))
 			{
 				CaptureAndSelect();
@@ -811,7 +812,8 @@ namespace ReSekai
 			}
 			if (recordingEnded) TellRecordingResult();
 			// Measured while playing at the watching rate: the 设置 drawer warns when the chosen rate is not reached.
-			rateWarning = !player.IsRecorderBusy && !player.Clock.IsPaused && measuredRate > 1f && measuredRate < ReSekaiClock.LiveRate * 0.93f;
+			// Not for a film: it has 24 or 25 pictures a second of its own, and the quality settings do nothing for it.
+			rateWarning = !player.ShowsFilm() && !player.IsRecorderBusy && !player.Clock.IsPaused && measuredRate > 1f && measuredRate < ReSekaiClock.LiveRate * 0.93f;
 			// Said once per show, without opening the drawer: frames that cannot keep the chosen rate come unevenly spaced,
 			// which reads as jitter (12-15: 120 asked at MSAA 4x on a 5K window, about 80 reached).
 			if (!rateWarning) rateLowSince = -1f;
@@ -1189,7 +1191,7 @@ namespace ReSekai
 			for (int i = 0; i < TopLabels.Length; i++)
 			{
 				bool isEdit = TopDrawers[i] == Drawer.None;
-				bool has = isEdit ? editMode : TopDrawers[i] != Drawer.Chapters || ReSekaiPlayerApp.HasChapters;
+				bool has = isEdit ? editMode : TopDrawers[i] == Drawer.Camera ? !player.ShowsFilm() : TopDrawers[i] != Drawer.Chapters || ReSekaiPlayerApp.HasChapters;
 				// Narrow: icons only (设置 has none of its own, so it keeps its word).
 				bool iconOnly = compact && TopIcons[i] != ReSekaiIcon.None;
 				topWidths[i] = !has ? 0f : iconOnly ? 44f : G.ButtonWidth(TopLabels[i], TopIcons[i], 14, 40f, null, ReSekaiIcon.None, null, true, 16f);
@@ -1491,7 +1493,7 @@ namespace ReSekai
 			if (ReSekaiPlayerApp.HasChapters && G.Button(row.Left(44f, 44f), null, ReSekaiIcon.ChapterNext, Look.Soft, tip: "下一章（PageDown）", radius: 22f)) JumpChapter(1);
 
 			// The camera: both choices in sight, the one in use lit (the keyframe path and the editor are in the 镜头 drawer).
-			if (ReSekaiPlayerApp.HasOriginalCamera)
+			if (ReSekaiPlayerApp.HasOriginalCamera && !player.ShowsFilm())
 			{
 				string[] modes = tight ? CameraModeTight : compact ? CameraModeShort : CameraModeLabels;
 				int mode = G.Segmented(row.FromRight(G.SegmentedWidth(modes, 13) + 8f, 44f), modes, player.UseOriginalCamera ? 0 : 1, 13, -1, CameraModeTips, true);
@@ -1515,6 +1517,7 @@ namespace ReSekai
 			// 关键帧: records this shot at the current time, paused or playing. On the bar and not only in the 镜头 drawer, which
 			// covers the side of a phone's screen that turns the camera. A narrow bar shows the mark and the count, or the
 			// mark alone.
+			if (player.ShowsFilm()) return;
 			string keyText = compact ? null : "关键帧";
 			string keyCount = Timeline.Keyframes.Count.ToString();
 			if (compact && KeyButtonWidth(null, keyCount, false) > row.Free) keyCount = null;
@@ -2197,12 +2200,15 @@ namespace ReSekai
 			GUILayout.Space(4f);
 
 			GUILayout.Space(6f);
-			G.LLabel("画质");
-			pick = G.LSegmented(ReSekaiScreenshot.QualitySourceLabels, shot.UseRecordQuality ? 0 : 1);
-			if (pick >= 0) shot.UseRecordQuality = pick == 0;
-			string lowered = ReSekaiPlayerSettings.MsaaLowered(chosen.Quality, chosen.Width, chosen.Height, "截屏降到");
-			G.LCaption($"{chosen.Quality.Summary()}。{RenderDescription(chosen.Quality, chosen.Width, chosen.Height)}"
-				+ (lowered != null ? $"。{lowered}。" : "。"), G.TextDim);
+			if (!player.ShowsFilm())
+			{
+				G.LLabel("画质");
+				pick = G.LSegmented(ReSekaiScreenshot.QualitySourceLabels, shot.UseRecordQuality ? 0 : 1);
+				if (pick >= 0) shot.UseRecordQuality = pick == 0;
+				string lowered = ReSekaiPlayerSettings.MsaaLowered(chosen.Quality, chosen.Width, chosen.Height, "截屏降到");
+				G.LCaption($"{chosen.Quality.Summary()}。{RenderDescription(chosen.Quality, chosen.Width, chosen.Height)}"
+					+ (lowered != null ? $"。{lowered}。" : "。"), G.TextDim);
+			}
 
 			GUILayout.Space(6f);
 #if UNITY_ANDROID && !UNITY_EDITOR

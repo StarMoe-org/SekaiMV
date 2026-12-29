@@ -32,12 +32,17 @@ namespace Sekai.MVPlayer
 
 		private const int UnitFavorites = 1;
 
-		private static readonly string[] KindLabels = { "全部", "书下曲" };
+		private static readonly string[] KindLabels = { "全部", "书下曲", "其他区服" };
 
 		private static readonly string[] SortLabels = { "新歌在前", "旧歌在前", "歌名", "编号" };
 		private const int SortOldest = 1, SortTitle = 2, SortId = 3;
 
-		private int listUnit, listKind;
+		private const string PrefListSaved = "MV_LIST_SAVED";
+
+		/// <summary>下载状态 of the filter.</summary>
+		private static readonly string[] SavedLabels = { "全部", "已下载", "未下载" };
+
+		private int listUnit, listKind, listSaved;
 		private int listSort = -1;
 		private string search = string.Empty;
 		private string shownFor;
@@ -54,7 +59,7 @@ namespace Sekai.MVPlayer
 		private Vector2 filterScroll;
 		private float filterHeight = 220f;
 
-		private bool ListFiltered => listKind != 0;
+		private bool ListFiltered => listKind != 0 || listSaved != 0;
 
 		private void LoadListPicks()
 		{
@@ -62,6 +67,7 @@ namespace Sekai.MVPlayer
 			int Pick(string key, int count) => Mathf.Clamp(PlayerPrefs.GetInt(key, 0), 0, count - 1);
 			listUnit = Pick(PrefListUnit, UnitLabels.Length);
 			listKind = Pick(PrefListKind, KindLabels.Length);
+			listSaved = launcher.Downloads != null ? Pick(PrefListSaved, SavedLabels.Length) : 0;
 			listSort = Mathf.Clamp(PlayerPrefs.GetInt(PrefListSort, PlayerPrefs.GetInt(PrefOldestFirst, 0)), 0, SortLabels.Length - 1);
 		}
 
@@ -69,6 +75,7 @@ namespace Sekai.MVPlayer
 		{
 			PlayerPrefs.SetInt(PrefListUnit, listUnit);
 			PlayerPrefs.SetInt(PrefListKind, listKind);
+			PlayerPrefs.SetInt(PrefListSaved, listSaved);
 			PlayerPrefs.SetInt(PrefListSort, listSort);
 			PlayerPrefs.Save();
 		}
@@ -108,8 +115,8 @@ namespace Sekai.MVPlayer
 				SaveListPicks();
 			}
 
-			string picks = search + "|" + listUnit + "|" + listKind + "|" + listSort + "|";
-			string key = picks + MVFavorites.Version + "|" + MVNames.Version + "|" + musics.Count;
+			string picks = search + "|" + listUnit + "|" + listKind + "|" + listSort + "|" + listSaved + "|";
+			string key = picks + (listSaved != 0 ? ReSekaiDownloads.Version : 0) + "|" + MVFavorites.Version + "|" + MVNames.Version + "|" + musics.Count;
 			if (shownFor != key)
 			{
 				bool same = shownFor != null && shownFor.StartsWith(picks);
@@ -169,7 +176,7 @@ namespace Sekai.MVPlayer
 		private void SearchKeys()
 		{
 			if (Event.current.type != EventType.Layout || searchKeyFrame == Time.frameCount || !ready || launcher.Busy || spinId != 0) return;
-			if (filterOpen || pickSlot >= 0 || wardrobeOpen || specialCutsOpen || lineupsOpen || launcher.Asking || launcher.Page != 0) return;
+			if (filterOpen || pickSlot >= 0 || wardrobeOpen || specialCutsOpen || lineupsOpen || creditsOpen || launcher.Asking || launcher.Page != 0) return;
 			if (GUI.GetNameOfFocusedControl() != SearchField || !string.IsNullOrEmpty(Input.compositionString)) return;
 			if (!ReSekaiInput.PressedOnKeyboard(ReSekaiAction.Down)) return;
 			searchKeyFrame = Time.frameCount;
@@ -231,7 +238,8 @@ namespace Sekai.MVPlayer
 			var parts = new List<string>(3);
 			if (search.Length > 0) parts.Add("搜索「" + search.Trim() + "」");
 			if (listUnit != 0) parts.Add("分类「" + (UnitTips[listUnit] ?? UnitLabels[listUnit]) + "」");
-			if (ListFiltered) parts.Add("曲目「" + KindLabels[listKind] + "」");
+			if (listKind != 0) parts.Add("曲目「" + KindLabels[listKind] + "」");
+			if (listSaved != 0) parts.Add("下载状态「" + SavedLabels[listSaved] + "」");
 			string clearLabel = "清除搜索和筛选";
 			float bw = Mathf.Min(view.width, G.ButtonWidth(clearLabel, ReSekaiIcon.Close, 14, G.LargeControlHeight, null, ReSekaiIcon.None, null, false, 18f));
 			float noteHeight = G.ParagraphHeight("当前条件：" + string.Join(" · ", parts), 12, Mathf.Max(40f, view.width - 24f));
@@ -244,7 +252,7 @@ namespace Sekai.MVPlayer
 			{
 				search = string.Empty;
 				listUnit = 0;
-				listKind = 0;
+				listKind = listSaved = 0;
 				SaveListPicks();
 				GUIUtility.keyboardControl = 0;
 				locateSong = true;
@@ -310,7 +318,7 @@ namespace Sekai.MVPlayer
 		private void DrawSongRow(Rect row, MasterMusicAll m, bool on, bool jacket)
 		{
 			if (Event.current.type != EventType.Repaint) return;
-			G.Text(new Rect(row.x + 2f, row.y, 44f, row.height), m.id.ToString(), 12, on ? G.AccentInk : G.TextFaint, false, TextAnchor.MiddleRight);
+			G.Text(new Rect(row.x + 2f, row.y, 44f, row.height), m.id.ToString(), m.id > 9999 ? 10 : 12, on ? G.AccentInk : G.TextFaint, false, TextAnchor.MiddleRight);
 			DrawJacket(new Rect(row.x + 54f, row.center.y - 23f, 46f, 46f), jacket ? m : null, false, 10f);
 
 			float end = row.xMax - 10f;
@@ -318,6 +326,17 @@ namespace Sekai.MVPlayer
 			{
 				ReSekaiIcons.Draw(new Rect(end - 18f, row.center.y - 9f, 18f, 18f), ReSekaiIcon.StarFilled, G.KeyColor, 16f);
 				end -= 24f;
+			}
+			// The download's mark left of the star, so the stars keep one column.
+			if (launcher.Downloads != null && ReSekaiDownloadsPage.Mark(new Rect(end - 18f, row.center.y - 9f, 18f, 18f), ReSekaiDownloads.Find(MVDownloads.Song, m.id.ToString()))) end -= 24f;
+
+			MVServer[] owners = MVServers.OwnersOfSong(m.id);
+			if (owners.Length > 0)
+			{
+				string region = MVServerFilter.BadgeText(owners).Replace(" ", "  ");   // so small, one space is hardly seen
+				float w = G.TagWidth(region, 11);
+				G.Tag(new Rect(end - w, row.center.y - 10f, w, 20f), region, Color.white, MVServerFilter.BadgeColor, 11);
+				end -= w + 6f;
 			}
 
 			// Under the title: what the search found, when that is not a name shown here; else the Chinese title.
@@ -370,6 +389,12 @@ namespace Sekai.MVPlayer
 				list = list.Where(m => HasTag(m.id, UnitTags[listUnit]));
 			}
 			if (listKind == 1) list = list.Where(m => m.music.isNewlyWrittenMusic);
+			else if (listKind == 2) list = list.Where(m => MVServers.IsSong(m.id));
+			if (listSaved != 0)
+			{
+				var saved = new HashSet<string>(ReSekaiDownloads.Downloaded.Where(i => i.kind == MVDownloads.Song).Select(i => i.key));
+				list = list.Where(m => saved.Contains(m.id.ToString()) == (listSaved == 1));
+			}
 
 			switch (listSort)
 			{
@@ -424,6 +449,12 @@ namespace Sekai.MVPlayer
 				listKind = picked;
 				changed = true;
 			}
+			picked = launcher.Downloads == null ? -1 : Chips(ref col, compact, "下载状态", null, SavedLabels, i => i == listSaved);
+			if (picked >= 0)
+			{
+				listSaved = picked;
+				changed = true;
+			}
 			G.EndScroll();
 			if (Event.current.type == EventType.Repaint) filterHeight = col.Y;
 
@@ -437,7 +468,7 @@ namespace Sekai.MVPlayer
 			GUI.enabled = was && (ListFiltered || listSort != 0);
 			if (G.Button(row.FromRight(resetWidth, G.LargeControlHeight), "重置", ReSekaiIcon.None, G.Look.Line, false, "排序和曲目恢复为默认", null, 14))
 			{
-				listKind = listSort = 0;
+				listKind = listSort = listSaved = 0;
 				changed = true;
 			}
 			GUI.enabled = was;
@@ -510,7 +541,7 @@ namespace Sekai.MVPlayer
 		private void TickSpin()
 		{
 			if (spinId == 0) return;
-			if (launcher.Busy || launcher.Page != 0 || pickSlot >= 0 || wardrobeOpen || specialCutsOpen || lineupsOpen || listHeight <= 0f)
+			if (launcher.Busy || launcher.Page != 0 || pickSlot >= 0 || wardrobeOpen || specialCutsOpen || lineupsOpen || creditsOpen || listHeight <= 0f)
 			{
 				spinId = 0;
 				return;

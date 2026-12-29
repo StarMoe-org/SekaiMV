@@ -18,7 +18,7 @@ namespace Sekai.MVPlayer
 	{
 		private const string Japan = "jp";
 
-		private static readonly Color BadgeColor = new Color32(0xD9, 0x36, 0x4A, 0xF0);
+		public static readonly Color BadgeColor = new Color32(0xD9, 0x36, 0x4A, 0xF0);
 
 		private string choice;   // null: everything
 
@@ -36,9 +36,15 @@ namespace Sekai.MVPlayer
 
 		private readonly List<string> names = new List<string>();
 
-		private static string RegionOf(CostumeSelectCell.ViewData x) => x?.DefautCostume == null || x.DefautCostume.IsUnset ? null : MVServers.Of(x.DefautCostume.Id)?.Key ?? Japan;
+		/// <summary>Whether a costume is one of the region's own; null for 「なし」, which belongs to none. Several regions can have the same one.</summary>
+		private static bool? IsOf(CostumeSelectCell.ViewData x, string key)
+		{
+			if (x?.DefautCostume == null || x.DefautCostume.IsUnset) return null;
+			MVServer[] owners = MVServers.OwnersOf(x.DefautCostume.Id);
+			return owners.Length == 0 ? key == Japan : Array.Exists(owners, s => s.Key == key);
+		}
 
-		private static bool Has(List<CostumeSelectCell.ViewData> list, string key) => key == null || list != null && list.Exists(x => RegionOf(x) == key);
+		private static bool Has(List<CostumeSelectCell.ViewData> list, string key) => key == null || list != null && list.Exists(x => IsOf(x, key) == true);
 
 		/// <summary>What the page shows of its sorted list; 「なし」 belongs to no region and is always there.</summary>
 		public List<CostumeSelectCell.ViewData> Of(List<CostumeSelectCell.ViewData> list)
@@ -48,7 +54,7 @@ namespace Sekai.MVPlayer
 			source = list;
 			sourceChoice = choice;
 			shownChoice = Has(list, choice) ? choice : null;
-			shown = shownChoice == null ? list : list.Where(x => RegionOf(x) is string key ? key == choice : true).ToList();
+			shown = shownChoice == null ? list : list.Where(x => IsOf(x, choice) != false).ToList();
 			return shown;
 		}
 
@@ -130,6 +136,19 @@ namespace Sekai.MVPlayer
 				string caption = index == 0 ? "区服：" + filter.names[0] : filter.names[index];
 				if (filter.dropdown.captionText.text != caption) filter.dropdown.captionText.text = caption;
 			}
+		}
+
+		/// <summary>CN for one region, CN TW KR for several (国服 and 国际服 begin alike); Japan's own, most of the list, have none.</summary>
+		public static string BadgeText(MVServer[] owners) => string.Join(" ", owners.Select(o => o.Short));
+
+		public static void SetBadge(TMP_Text badge, MVServer[] owners)
+		{
+			var rect = (RectTransform)badge.transform.parent;
+			rect.gameObject.SetActive(owners.Length > 0);
+			if (owners.Length == 0) return;
+			badge.text = BadgeText(owners);
+			badge.fontSize = owners.Length > 2 ? 16f : 19f;
+			rect.sizeDelta = new Vector2(18f + badge.GetPreferredValues(badge.text).x, rect.sizeDelta.y);
 		}
 
 		/// <summary>The badge at a cell's upper right: the region's name in a red capsule. Look and font are the cell's own.</summary>

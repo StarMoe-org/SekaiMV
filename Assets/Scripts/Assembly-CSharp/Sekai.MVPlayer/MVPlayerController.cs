@@ -15,7 +15,7 @@ namespace Sekai.MVPlayer
 	/// fixed-step video rendering), the camera (the MV's own, free, or a keyframe path), picture quality and the end.
 	/// The on-screen controls live in <see cref="ReSekaiPlayerHud"/>, video output in <see cref="ReSekaiOfflineRecorder"/>.
 	/// </summary>
-	public class MVPlayerController : MonoBehaviour, IReSekaiPlayer, IReSekaiCast
+	public class MVPlayerController : MonoBehaviour, IReSekaiPlayer, IReSekaiCast, IReSekaiFilm
 	{
 		/// <summary>Who places the camera.</summary>
 		public enum CameraMode { Original, Free }
@@ -69,6 +69,9 @@ namespace Sekai.MVPlayer
 		public ReSekaiScreenshot Screenshot { get; private set; }
 		public ReSekaiFrontView FrontView => frontView;
 		public MusicVideoController Mv => mv;
+
+		/// <summary>The MV is a film (another region's, MVMovieView): no stage, nobody on it, one picture.</summary>
+		public bool IsFilm { get; private set; }
 
 		/// <summary>True once the song runs and this player drives the time (MusicVideoController.IsExternalClockDriven).</summary>
 		public bool OwnsTime { get; private set; }
@@ -144,7 +147,7 @@ namespace Sekai.MVPlayer
 		{
 			get
 			{
-				var model = Sekai.Live.Model.MusicVideoModel.Instance?.MainCharacterModel;
+				var model = IsFilm ? null : Sekai.Live.Model.MusicVideoModel.Instance?.MainCharacterModel;
 				return model?.CharacterModelList ?? new Sekai.Core.CharacterModel[0];
 			}
 		}
@@ -283,8 +286,8 @@ namespace Sekai.MVPlayer
 
 		private void TakeOver()
 		{
-			var cameraModel = Sekai.Live.Model.MusicVideoModel.Instance?.MainCameraModel?.MainCameraModel;
-			mainCamera = cameraModel?.MainCamera;
+			IsFilm = MVMovieView.Current != null;
+			mainCamera = IsFilm ? MVMovieView.Current.Camera : Sekai.Live.Model.MusicVideoModel.Instance?.MainCameraModel?.MainCameraModel?.MainCamera;
 			if (mainCamera == null) throw new InvalidOperationException("没有找到 MV 相机");
 			gameTarget = mainCamera.targetTexture;
 			shots.Clear();
@@ -293,7 +296,7 @@ namespace Sekai.MVPlayer
 				Camera = mainCamera,
 				PostEffect = mainCamera.GetComponentInParent<Sekai.Core.Graphics.PostEffectV2>() ?? mainCamera.transform.root.GetComponentInChildren<Sekai.Core.Graphics.PostEffectV2>()
 			});
-			foreach (Sekai.Live.Model.MusicVideoCameraModel cutIn in Sekai.Live.Model.MusicVideoModel.Instance.CutInCameraModels)
+			foreach (Sekai.Live.Model.MusicVideoCameraModel cutIn in IsFilm ? new Sekai.Live.Model.MusicVideoCameraModel[0] : Sekai.Live.Model.MusicVideoModel.Instance.CutInCameraModels.ToArray())
 			{
 				// A cut-in that is not to show has no camera; the others are off until their shot.
 				Camera camera = cutIn?.MainCameraModel?.MainCamera;
@@ -343,9 +346,26 @@ namespace Sekai.MVPlayer
 					ReportProblem("关键帧文件损坏，已忽略。", ex);
 				}
 			}
+			ApplyStandIns();
 			ApplyQuality(ReSekaiRenderQuality.Preview);
 			LoadingProgress = 1f;
 			Phase = ReSekaiPlayerPhase.Ready;
+		}
+
+		/// <summary>MMD models in place of characters (own feature, see Mmd.MmdStandIns); also after the setting changes.</summary>
+		public void ApplyStandIns(bool rebuild = false)
+		{
+			try
+			{
+				int count = Mmd.MmdStandIns.Apply(Characters, mv?.BootData?.LiveModelData?.OriginalMember ?? false, rebuild);
+				List<string> problems = Mmd.MmdStandIns.Problems;
+				if (problems.Count > 0) hud.Toast(problems.Count == 1 ? problems[0] : $"{problems[0]}（另有 {problems.Count - 1} 个问题）", 8f);
+				else if (count > 0) hud.Toast($"{count} 个位置换上了 MMD 模型");
+			}
+			catch (Exception ex)
+			{
+				ReportProblem("MMD 模型加载失败：" + ex.Message, ex);
+			}
 		}
 
 		/// <summary>The end of the song: the game ends the MV when the song audio ends (BaseLiveController.musicLength, the cue length).</summary>
@@ -464,6 +484,11 @@ namespace Sekai.MVPlayer
 		private void SetCameraMode(CameraMode mode)
 		{
 			if (freeCamera == null || cameraMode == mode) return;
+			if (IsFilm)
+			{
+				hud.Toast("这首 MV 是一段影像，没有自由镜头");
+				return;
+			}
 			if (mode == CameraMode.Free)
 			{
 				// Start where the MV camera is, so switching does not jump.
@@ -490,6 +515,7 @@ namespace Sekai.MVPlayer
 		/// </summary>
 		private void ApplyReplayCamera()
 		{
+			if (IsFilm) return;
 			// Turning the keyframe path on hands the camera to it.
 			if (ReplayTimeline.PathPlaybackEnabled && cameraMode == CameraMode.Original) SetCameraMode(CameraMode.Free);
 			bool usePath = cameraMode == CameraMode.Free && ReplayTimeline.PathPlaybackEnabled && ReplayTimeline.Keyframes.Count >= 1;
@@ -839,7 +865,7 @@ namespace Sekai.MVPlayer
 		private void SetMonitorResolution(int scale)
 		{
 			var monitors = Sekai.Rendering.Utility.System.SingletonMonoBehaviour<Sekai.Core.LiveMonitorManager>.Instance;
-			var subCamera = Sekai.Live.Model.MusicVideoModel.Instance?.MainCameraModel?.SubCameraModel?.subCamera;
+			var subCamera = IsFilm ? null : Sekai.Live.Model.MusicVideoModel.Instance?.MainCameraModel?.SubCameraModel?.subCamera;
 			RenderTexture current = monitors != null ? monitors.subCameraRenderTexture : null;
 			if (current == null || subCamera == null) return;
 			if (gameMonitorSize == Vector2Int.zero) gameMonitorSize = new Vector2Int(current.width, current.height);

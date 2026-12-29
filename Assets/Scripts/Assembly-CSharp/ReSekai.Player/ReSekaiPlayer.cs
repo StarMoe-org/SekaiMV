@@ -109,6 +109,15 @@ namespace ReSekai
 	}
 
 	/// <summary>
+	/// A player that can also show a film (SekaiMV's MVs from other regions) in place of a stage: no camera to move and
+	/// nobody on it, so the HUD leaves out what is about those.
+	/// </summary>
+	public interface IReSekaiFilm
+	{
+		bool IsFilm { get; }
+	}
+
+	/// <summary>
 	/// A player whose failed load can be tried again (SekaiVL's live): the HUD's failure panel then offers 重试 as its main
 	/// button, with 返回列表 beside it and <see cref="FailureDetail"/> behind 详细信息. A player without it keeps the single
 	/// 返回列表.
@@ -133,6 +142,9 @@ namespace ReSekai
 			get => current is Object o && o != null ? current : null;
 			set => current = value;
 		}
+
+		/// <summary>See <see cref="IReSekaiFilm"/>.</summary>
+		public static bool ShowsFilm(this IReSekaiPlayer player) => player is IReSekaiFilm film && film.IsFilm;
 
 		/// <summary>See <see cref="IReSekaiCast.ModelsOf"/>.</summary>
 		public static IReadOnlyList<Sekai.Core.CharacterModel> ModelsOf(this IReSekaiPlayer player, int index)

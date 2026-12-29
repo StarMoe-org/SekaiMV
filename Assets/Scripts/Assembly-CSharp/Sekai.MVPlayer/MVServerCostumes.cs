@@ -25,12 +25,18 @@ namespace Sekai.MVPlayer
 	public sealed class MVServerCostumes
 	{
 		/// <summary>Counted up when the rules below change: saved results are made again.</summary>
-		public const string Rules = "1";
+		public const string Rules = "5";
 
 		public static readonly string[] Tables =
 		{
 			"costume3ds", "costume3dGroups", "costume3dColors", "compactCostume3dModels", "costume3dModelDefaultHairs", "costume3dModelNotAvailablePatterns"
 		};
+
+		/// <summary>The global version's tables have Japan's columns: names, characters and colours are in the costume's own row.</summary>
+		public static readonly string[] GlobalTables = { "costume3ds", "costume3dModels", "costume3dModelDefaultHairs", "costume3dModelNotAvailablePatterns" };
+
+		/// <summary>Between the region and the name of a picture: the regions and Japan use some of the same names for different ones.</summary>
+		public const char PictureMark = ':';
 
 		private const string ModelRoot = "live_pv/model/character";
 		public const string LiveShaders = "shader/live";
@@ -41,6 +47,13 @@ namespace Sekai.MVPlayer
 		public MasterCostume3dModelDefaultHair[] DefaultHairs;
 		public MasterCostume3dModelNotAvailablePattern[] NotAvailable;
 		public List<MVServerBundle> Bundles;
+
+		public MasterMusicAll[] Songs;
+		public MasterMusicCategory[] SongCategories;
+		public MasterOutsideCharacter[] Singers;
+
+		/// <summary>The versions it was made from.</summary>
+		public string Key;
 
 		public static string TableFile(string folder, string table) => Path.Combine(folder, table + ".json.gz");
 
@@ -53,7 +66,7 @@ namespace Sekai.MVPlayer
 
 		// ---------------------------------------------------------------- the other region's bundle list
 
-		/// <summary>The character models of the game's manifest, with what they depend on. Its elements carry a folder each (downloadPath).</summary>
+		/// <summary>The character models and song bundles of the game's manifest, with what they depend on. Its elements carry a folder each (downloadPath).</summary>
 		public static List<MVServerBundle> ReadManifest(byte[] bytes, string server, string root)
 		{
 			var all = new Dictionary<string, MVServerBundle>(StringComparer.Ordinal);
@@ -80,7 +93,7 @@ namespace Sekai.MVPlayer
 			}
 			var result = new List<MVServerBundle>();
 			var seen = new HashSet<string>(StringComparer.Ordinal);
-			var next = new Stack<string>(all.Keys.Where(n => n.StartsWith(ModelRoot, StringComparison.Ordinal)));
+			var next = new Stack<string>(all.Keys.Where(n => n.StartsWith(ModelRoot, StringComparison.Ordinal) || MVServerSongs.IsSongBundle(n)));
 			while (next.Count > 0)
 			{
 				string name = next.Pop();
@@ -89,6 +102,27 @@ namespace Sekai.MVPlayer
 				foreach (string d in b.Element.dependencies ?? Array.Empty<string>()) next.Push(d);
 			}
 			return result;
+		}
+
+		/// <summary>The part of the global version's host names that changes, from its answer about an app version.</summary>
+		public static string ReadHost(byte[] bytes)
+		{
+			int at = 0, fields = MessagePackBinary.ReadMapHeader(bytes, at, out int size);
+			at += size;
+			for (int f = 0; f < fields; f++)
+			{
+				string field = MessagePackBinary.ReadString(bytes, at, out size);
+				at += size;
+				if (field == "assetbundleHostHash")
+				{
+					string host = MessagePackBinary.ReadString(bytes, at, out size);
+					// It becomes part of an address.
+					if (!string.IsNullOrEmpty(host) && host.All(c => c >= '0' && c <= '9' || c >= 'a' && c <= 'z')) return host;
+					break;
+				}
+				at += MessagePackBinary.ReadNextBlock(bytes, at);
+			}
+			throw new InvalidDataException("no host name");
 		}
 
 		private static MVServerBundle ReadElement(byte[] bytes, ref int at, string server, string root)
@@ -133,7 +167,7 @@ namespace Sekai.MVPlayer
 				at += size;
 			}
 			// Part of the other region's app package or not, here it is always a download.
-			return new MVServerBundle { Element = e, Url = $"{root}{path}/{e.bundleName}" };
+			return new MVServerBundle { Element = e, Url = path.Length == 0 ? root + e.bundleName : $"{root}{path}/{e.bundleName}" };
 		}
 
 		public static byte[] WriteBundles(List<MVServerBundle> list)
@@ -197,6 +231,10 @@ namespace Sekai.MVPlayer
 				Block(CP.BinarySerializer.Serialize(DefaultHairs));
 				Block(CP.BinarySerializer.Serialize(NotAvailable));
 				Block(WriteBundles(Bundles));
+				w.Write(Songs.Length);
+				foreach (MasterMusicAll song in Songs) Block(CP.BinarySerializer.Serialize(song));   // no formatter for a list of them
+				Block(CP.BinarySerializer.Serialize(SongCategories));
+				Block(CP.BinarySerializer.Serialize(Singers));
 				w.Flush();
 				return stream.ToArray();
 			}
@@ -218,7 +256,10 @@ namespace Sekai.MVPlayer
 						Models = CP.BinarySerializer.Deserialize<MasterCostume3DModel[]>(Block()),
 						DefaultHairs = CP.BinarySerializer.Deserialize<MasterCostume3dModelDefaultHair[]>(Block()),
 						NotAvailable = CP.BinarySerializer.Deserialize<MasterCostume3dModelNotAvailablePattern[]>(Block()),
-						Bundles = ReadBundles(new BinaryReader(new MemoryStream(Block())))
+						Bundles = ReadBundles(new BinaryReader(new MemoryStream(Block()))),
+						Songs = Enumerable.Range(0, r.ReadInt32()).Select(_ => CP.BinarySerializer.Deserialize<MasterMusicAll>(Block())).ToArray(),
+						SongCategories = CP.BinarySerializer.Deserialize<MasterMusicCategory[]>(Block()),
+						Singers = CP.BinarySerializer.Deserialize<MasterOutsideCharacter[]>(Block())
 					};
 				}
 			}
@@ -252,7 +293,7 @@ namespace Sekai.MVPlayer
 			}
 		}
 
-		private static JsonTextReader Open(string folder, string table) =>
+		internal static JsonTextReader Open(string folder, string table) =>
 			new JsonTextReader(new StreamReader(new GZipStream(File.OpenRead(TableFile(folder, table)), CompressionMode.Decompress))) { DateParseHandling = DateParseHandling.None };
 
 		private static int Int(Dictionary<string, object> row, string name) => row.TryGetValue(name, out object v) ? Convert.ToInt32(v) : 0;
@@ -266,6 +307,13 @@ namespace Sekai.MVPlayer
 			public int CostumeId;
 			public string Unit, Name, Color, Head, Part, Thumbnail;
 		}
+
+		/// <summary>The model table as a plain list.</summary>
+		private static Model[] ReadPlainModels(string folder) => Rows(folder, "costume3dModels").Select(r => new Model
+		{
+			CostumeId = Int(r, "costume3dId"), Unit = Text(r, "unit"), Name = Text(r, "assetbundleName"), Color = Text(r, "colorAssetbundleName"),
+			Head = Text(r, "headCostume3dAssetbundleType"), Part = Text(r, "part"), Thumbnail = Text(r, "thumbnailAssetbundleName")
+		}).ToArray();
 
 		/// <summary>The model table comes as one list per column; words that repeat are numbers into __ENUM__.</summary>
 		private static Model[] ReadModels(string folder)
@@ -334,15 +382,19 @@ namespace Sekai.MVPlayer
 
 		private struct Row
 		{
-			public int Id, Seq, Group, Color;
+			public int Id, Seq, Group, Color, Character;
 			public string Part, Name, HowToObtain;
+
+			// Only in the global version's row; elsewhere they are the group's.
+			public string Title, ColorName, Rarity, Designer, ArchiveDisplay;
+			public long Published, ArchivePublished;
 		}
 
 		private static string KeyOf(string part, int character, string unit, string model, string color, string head) =>
 			string.Join("|", part, character.ToString(), unit, model, string.IsNullOrEmpty(color) ? string.Empty : color, string.IsNullOrEmpty(head) ? string.Empty : head);
 
 		/// <param name="figures">Character id to the name of its body's build in bundle names (ladies_m).</param>
-		public static MVServerCostumes Build(string folder, Dictionary<int, MasterCostume3D> japan, Dictionary<int, MasterCostume3DModel[]> japanModels, Dictionary<int, string> figures)
+		public static MVServerCostumes Build(MVServer server, string folder, HashSet<int> japanSongs, Dictionary<int, MasterCostume3D> japan, Dictionary<int, MasterCostume3DModel[]> japanModels, Dictionary<int, string> figures)
 		{
 			// Japan's models: which there are, and the hair costume each hair model has (the other region may number it differently).
 			var known = new HashSet<string>(StringComparer.Ordinal);
@@ -364,19 +416,20 @@ namespace Sekai.MVPlayer
 				rows[Int(r, "id")] = new Row
 				{
 					Id = Int(r, "id"), Seq = Int(r, "seq"), Group = Int(r, "costume3dGroupId"), Color = Int(r, "colorId"),
-					Part = Text(r, "partType"), Name = Text(r, "assetbundleName"), HowToObtain = Text(r, "howToObtain")
+					Part = Text(r, "partType"), Name = Text(r, "assetbundleName"), HowToObtain = Text(r, "howToObtain"),
+					Character = Int(r, "characterId"), Title = Text(r, "name"), ColorName = Text(r, "colorName"), Rarity = Text(r, "costume3dRarity"),
+					Designer = Text(r, "designer"), ArchiveDisplay = Text(r, "archiveDisplayType"), Published = Long(r, "publishedAt"), ArchivePublished = Long(r, "archivePublishedAt")
 				};
 			}
-			var characters = new Dictionary<int, int>();
-			foreach (Dictionary<string, object> r in Rows(folder, "costume3dGroups")) characters[Int(r, "groupId")] = Int(r, "characterId");
+			if (!server.IsGlobal) FillFromGroups(folder, rows);
 
 			Dictionary<string, MVServerBundle> bundles;
 			using (var r = new BinaryReader(new MemoryStream(File.ReadAllBytes(BundleFile(folder))))) bundles = ReadBundles(r).ToDictionary(b => b.Element.bundleName, StringComparer.Ordinal);
-			Model[] allModels = ReadModels(folder).ToArray();
+			Model[] allModels = server.IsGlobal ? ReadPlainModels(folder) : ReadModels(folder);
 			// A damaged file can still read as an empty one; that is not a region without costumes.
-			if (rows.Count == 0 || characters.Count == 0 || allModels.Length == 0 || bundles.Count == 0)
+			if (rows.Count == 0 || allModels.Length == 0 || bundles.Count == 0)
 			{
-				throw new InvalidDataException($"empty: {rows.Count} costumes, {characters.Count} groups, {allModels.Length} models, {bundles.Count} bundles");
+				throw new InvalidDataException($"empty: {rows.Count} costumes, {allModels.Length} models, {bundles.Count} bundles");
 			}
 			List<string> faces = bundles.Keys.Where(n => n.Contains("/face/")).ToList();
 
@@ -386,7 +439,8 @@ namespace Sekai.MVPlayer
 			var needed = new List<string>();
 			foreach (Model m in allModels)
 			{
-				if (!rows.TryGetValue(m.CostumeId, out Row row) || !characters.TryGetValue(row.Group, out int character)) continue;
+				if (!rows.TryGetValue(m.CostumeId, out Row row)) continue;
+				int character = row.Character;
 				string key = KeyOf(row.Part, character, m.Unit, m.Name, m.Color, m.Head);
 				if (known.Contains(key))
 				{
@@ -408,7 +462,7 @@ namespace Sekai.MVPlayer
 			{
 				Row row = rows[id];
 				int number = chosen[id].Min(m => NumberOf(m.Name)), part = PartOf(row.Part);
-				int made = number > 0 && number < 100_000 && part > 0 && row.Color < 10 ? NewId(number, characters[row.Group], row.Color, part) : 0;
+				int made = number > 0 && number < 100_000 && part > 0 && row.Color < 10 ? NewId(number, row.Character, row.Color, part) : 0;
 				if (made == 0 || !taken.Add(made))
 				{
 					UnityEngine.Debug.LogWarning($"[MVServers] costume {id} ({chosen[id][0].Name}) left out: {(made == 0 ? "no number" : "id taken")}");
@@ -419,42 +473,32 @@ namespace Sekai.MVPlayer
 				if (part == 3) hairIds[id] = made;
 			}
 
-			var colors = Rows(folder, "costume3dColors").ToDictionary(r => Int(r, "id"), r => Text(r, "name"));
-			var wanted = new Dictionary<int, List<int>>();
-			foreach (int id in newIds.Keys)
-			{
-				if (!wanted.TryGetValue(rows[id].Group, out List<int> list)) wanted[rows[id].Group] = list = new List<int>();
-				list.Add(id);
-			}
 			var costumes = new List<MasterCostume3D>();
 			var models = new List<MasterCostume3DModel>();
-			foreach (Dictionary<string, object> g in Rows(folder, "costume3dGroups"))
+			foreach (KeyValuePair<int, int> pair in newIds)
 			{
-				if (!wanted.TryGetValue(Int(g, "groupId"), out List<int> ids)) continue;
-				foreach (int id in ids)
+				Row row = rows[pair.Key];
+				string thumbnail = server.IsGlobal ? row.Name : ThumbnailOf(row);
+				string Picture(Model m) => server.Key + PictureMark + (m.Thumbnail ?? thumbnail);
+				var costume = new MasterCostume3D
 				{
-					Row row = rows[id];
-					string thumbnail = ThumbnailOf(row);
-					var costume = new MasterCostume3D
+					id = pair.Value, seq = row.Seq, costume3dGroupId = NewGroupId(numbers[pair.Key], row.Character), costume3dType = "normal",
+					name = row.Title?.Trim(), partType = row.Part, colorId = row.Color, colorName = row.ColorName ?? string.Empty,
+					characterId = row.Character, costume3dRarity = row.Rarity, howToObtain = row.HowToObtain,
+					assetbundleName = Picture(chosen[pair.Key][0]), designer = row.Designer, publishedAt = row.Published,
+					archivePublishedAt = row.ArchivePublished, archiveDisplayType = row.ArchiveDisplay
+				};
+				((IMessagePackSerializationCallbackReceiver)costume).OnAfterDeserialize();
+				costumes.Add(costume);
+				foreach (Model m in chosen[pair.Key])
+				{
+					var model = new MasterCostume3DModel
 					{
-						id = newIds[id], seq = row.Seq, costume3dGroupId = NewGroupId(numbers[id], Int(g, "characterId")), costume3dType = "normal",
-						name = Text(g, "name"), partType = row.Part, colorId = row.Color, colorName = colors.TryGetValue(row.Color, out string color) ? color : string.Empty,
-						characterId = Int(g, "characterId"), costume3dRarity = Text(g, "rarity"), howToObtain = row.HowToObtain ?? Text(g, "howToObtain"),
-						assetbundleName = thumbnail, designer = Text(g, "designer"), publishedAt = Long(g, "publishedAt"),
-						archivePublishedAt = Long(g, "archivePublishedAt"), archiveDisplayType = Text(g, "archiveDisplayType")
+						id = pair.Value, costume3dId = pair.Value, unit = m.Unit, assetbundleName = m.Name, headCostume3dAssetbundleType = m.Head,
+						colorAssetbundleName = m.Color, thumbnailAssetbundleName = Picture(m), part = m.Part
 					};
-					((IMessagePackSerializationCallbackReceiver)costume).OnAfterDeserialize();
-					costumes.Add(costume);
-					foreach (Model m in chosen[id])
-					{
-						var model = new MasterCostume3DModel
-						{
-							id = newIds[id], costume3dId = newIds[id], unit = m.Unit, assetbundleName = m.Name, headCostume3dAssetbundleType = m.Head,
-							colorAssetbundleName = m.Color, thumbnailAssetbundleName = m.Thumbnail ?? thumbnail, part = m.Part
-						};
-						model.OnAfterDeserialize();
-						models.Add(model);
-					}
+					model.OnAfterDeserialize();
+					models.Add(model);
 				}
 			}
 
@@ -484,6 +528,8 @@ namespace Sekai.MVPlayer
 				notAvailable.Add(row);
 			}
 
+			MVServerSongs.Build(Array.IndexOf(MVServers.All, server), folder, japanSongs, bundles, used, out MasterMusicAll[] songs, out MasterMusicCategory[] songCategories, out MasterOutsideCharacter[] singers);
+
 			// The bundles with everything they depend on; what Japan has too is Japan's when they are added.
 			var list2 = new List<MVServerBundle>();
 			var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -500,7 +546,39 @@ namespace Sekai.MVPlayer
 					b.Element.dependencies = b.Element.dependencies.Append(LiveShaders).ToArray();
 				}
 			}
-			return new MVServerCostumes { Costumes = costumes.ToArray(), Models = models.ToArray(), DefaultHairs = defaults.ToArray(), NotAvailable = notAvailable.ToArray(), Bundles = list2 };
+			return new MVServerCostumes { Costumes = costumes.ToArray(), Models = models.ToArray(), DefaultHairs = defaults.ToArray(), NotAvailable = notAvailable.ToArray(), Bundles = list2, Songs = songs, SongCategories = songCategories, Singers = singers };
+		}
+
+		/// <summary>Names, characters, rarity and dates are the group's, colour names in a table of their own. Rows without a group go.</summary>
+		private static void FillFromGroups(string folder, Dictionary<int, Row> rows)
+		{
+			var colors = Rows(folder, "costume3dColors").ToDictionary(r => Int(r, "id"), r => Text(r, "name"));
+			var groups = new Dictionary<int, List<int>>();
+			foreach (Row row in rows.Values)
+			{
+				if (!groups.TryGetValue(row.Group, out List<int> list)) groups[row.Group] = list = new List<int>();
+				list.Add(row.Id);
+			}
+			foreach (Dictionary<string, object> g in Rows(folder, "costume3dGroups"))
+			{
+				if (!groups.TryGetValue(Int(g, "groupId"), out List<int> ids)) continue;
+				groups.Remove(Int(g, "groupId"));
+				foreach (int id in ids)
+				{
+					Row row = rows[id];
+					row.Character = Int(g, "characterId");
+					row.Title = Text(g, "name");
+					row.ColorName = colors.TryGetValue(row.Color, out string color) ? color : null;
+					row.Rarity = Text(g, "rarity");
+					row.HowToObtain = row.HowToObtain ?? Text(g, "howToObtain");
+					row.Designer = Text(g, "designer");
+					row.Published = Long(g, "publishedAt");
+					row.ArchivePublished = Long(g, "archivePublishedAt");
+					row.ArchiveDisplay = Text(g, "archiveDisplayType");
+					rows[id] = row;
+				}
+			}
+			foreach (int id in groups.Values.SelectMany(x => x)) rows.Remove(id);
 		}
 
 		/// <summary>

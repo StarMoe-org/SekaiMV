@@ -40,7 +40,8 @@ namespace Sekai.Live
 			}
 			IL_00dc:
 			list.Add(LoadLiveView(path, root));
-			list.Add(LoadLiveView((bootData.MusicCategory == global::Sekai.MusicCategory.mv) ? "Live/View/Background3DView" : "Live/View/Background2DView", root));
+			// SekaiMV: a film has a view of its own (the game's Background2DView is not in this app).
+			list.Add(bootData.MusicCategory == global::Sekai.MusicCategory.mv ? LoadLiveView("Live/View/Background3DView", root) : global::Sekai.MVPlayer.MVMovieView.Create(root));
 			return list.ToArray();
 		}
 

@@ -45,7 +45,7 @@ namespace ReSekai
 			if (ReSekaiInput.KeyDown(KeyCode.RightBracket)) SetLoopPoint(false);
 			if (ReSekaiInput.KeyDown(KeyCode.L)) SetLoop(!practice.LoopEnabled);
 			if (ReSekaiInput.KeyDown(KeyCode.B)) AddBookmarkHere();
-			if (ReSekaiInput.KeyDown(KeyCode.P)) ToggleMap();
+			if (!player.ShowsFilm() && ReSekaiInput.KeyDown(KeyCode.P)) ToggleMap();
 		}
 
 		private void ToggleMirror()
@@ -251,12 +251,14 @@ namespace ReSekai
 		{
 			bool mirror = G.LSwitchRow("镜像画面", practice.Mirror, "左右翻转，像照镜子（M）");
 			if (mirror != practice.Mirror) practice.Mirror = mirror;
-			DrawMapSection();
+			bool film = player.ShowsFilm();
+			if (!film) DrawMapSection();
 
 			G.LSeparator();
 			DrawLoopSection();
 			G.LSeparator();
 			DrawBookmarkSection();
+			if (film) return;
 			G.LSeparator();
 			DrawMemberSection(contentWidth);
 			G.LSeparator();

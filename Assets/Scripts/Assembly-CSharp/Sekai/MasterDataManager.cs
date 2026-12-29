@@ -1988,6 +1988,38 @@ namespace Sekai
 			cachedMaster.costume3dModelNotAvailablePatterns = cachedMaster.costume3dModelNotAvailablePatterns?.Where((global::Sekai.ApiData.MasterCostume3dModelNotAvailablePattern x) => !added.Contains(x.headCostume3dId) && !added.Contains(x.hairCostume3dId)).Concat(notAvailable).ToArray();
 		}
 
+		/// <summary>SekaiMV: another region's songs next to Japan's, in the loaded data only (MVServers).</summary>
+		public void AddServerSongs(MasterMusicAll[] songs, global::Sekai.ApiData.MasterMusicCategory[] categories, MasterOutsideCharacter[] singers)
+		{
+			foreach (MasterOutsideCharacter singer in singers)
+			{
+				cachedMaster.outsideCharacters[singer.id] = singer;
+			}
+			foreach (MasterMusicAll song in songs)
+			{
+				cachedMaster.musicAlls[song.id] = song;
+				foreach (MasterMusicVocal vocal in song.musicVocals)
+				{
+					cachedMaster.musicVocals[vocal.id] = vocal;
+				}
+			}
+			cachedMaster.musicCategories = cachedMaster.musicCategories.Concat(categories).ToArray();
+		}
+
+		public void RemoveServerSongs(global::System.Collections.Generic.ICollection<int> ids)
+		{
+			foreach (int id in ids)
+			{
+				if (!cachedMaster.musicAlls.TryGetValue(id, out MasterMusicAll song)) continue;
+				foreach (MasterMusicVocal vocal in song.musicVocals)
+				{
+					cachedMaster.musicVocals.Remove(vocal.id);
+				}
+				cachedMaster.musicAlls.Remove(id);
+			}
+			cachedMaster.musicCategories = cachedMaster.musicCategories.Where((global::Sekai.ApiData.MasterMusicCategory c) => !ids.Contains(c.musicId)).ToArray();
+		}
+
 		/// <summary>SekaiMV: takes them out again (the settings' switch).</summary>
 		public void RemoveServerCostumes(global::System.Collections.Generic.ICollection<int> ids)
 		{

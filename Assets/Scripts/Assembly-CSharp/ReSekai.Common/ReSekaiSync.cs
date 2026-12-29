@@ -400,6 +400,43 @@ namespace ReSekai
 			return await PrepareOfficialAsync(info, force, onStatus, ct);
 		}
 
+		/// <summary>The mirror does not deliver: the official servers until the next sync. False when they are in use already.</summary>
+		public static async UniTask<bool> UseOfficialAsync(string reason, CancellationToken ct)
+		{
+			if (Last == null || !ReSekaiSource.Mirror) return false;
+			global::Sekai.AssetBundleInfo before = Bundles.ServerBundles;
+			if (before == null || !ReSekaiSource.FallBack(reason)) return false;
+			try
+			{
+				await PrepareOfficialAsync(Last, false, _ => { }, ct);
+				await EnsureCookieAsync(false, ct);
+				Bundles.RefreshSignedCookie();
+				if (!Bundles.HasServerBundles) throw new Exception("没有资源清单");
+				Bundles.TakeOtherRegions(before);
+				mirrorBundles = before;
+				return true;
+			}
+			catch
+			{
+				// They do not answer either: the mirror as it was.
+				mirrorBundles = before;
+				UseMirror();
+				throw;
+			}
+		}
+
+		private static global::Sekai.AssetBundleInfo mirrorBundles;
+
+		/// <summary>Back from the official servers to the mirror, with the manifest it had (<see cref="UseOfficialAsync"/>). False when it was not left.</summary>
+		public static bool UseMirror()
+		{
+			if (mirrorBundles == null || !ReSekaiSource.FellBack) return false;
+			ReSekaiSource.ResetFallBack();
+			if (Bundles.ServerBundles != mirrorBundles) InitMirror(mirrorBundles);
+			mirrorBundles = null;
+			return true;
+		}
+
 		/// <summary>The game's own manifest, with the signature its downloads need.</summary>
 		private static async UniTask<string> PrepareOfficialAsync(VersionInfo info, bool force, Action<string> onStatus, CancellationToken ct)
 		{

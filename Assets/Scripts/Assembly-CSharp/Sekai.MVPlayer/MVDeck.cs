@@ -43,6 +43,7 @@ namespace Sekai.MVPlayer
 		/// <summary>Those of them the master data names.</summary>
 		public static int LineupCount(int musicId)
 		{
+			if (MVServers.IsSong(musicId)) return 0;   // a film
 			int members = OriginalMembers(musicId).Count;
 			return members == 0 ? 5 : System.Math.Min(members, GameSlots);
 		}
@@ -430,6 +431,37 @@ namespace Sekai.MVPlayer
 			return new LiveCharacterModelData(slot.characterId, unit, costume.bodyCostume3dId, costume.hairCostume3dId, costume.headCostume3dId, cardId: slot.cardId)
 			{
 				HairSwap = MVHairSwapStore.GetSlot(index)?.Clone()
+			};
+		}
+
+		/// <summary>
+		/// Whom an MV would put on stage if it were picked now, line-up only and without touching the slots: the slots when
+		/// they are this song's, else what the player left on it (MVPresets), else its own members (see <see cref="LoadSlots"/>).
+		/// </summary>
+		public static LiveCharacterModelData[] ModelsFor(int musicId)
+		{
+			int count = LineupCount(musicId);
+			if (IsFor(musicId) && IsComplete(musicId)) return Enumerable.Range(0, count).Select(Model).ToArray();
+			MVOnlyDeckCacheData deck = MVOnlyDeckCacheData.LoadFromStorage();
+			List<MVPresets.Member> kept = MVPresets.SongMembers(SongKey(musicId));
+			if (kept == null || kept.Count < count) kept = OriginalPlan(musicId, deck).Select(p => p.member).ToList();
+			return kept.Take(count).Select(m => m == null ? null : ModelOf(m, deck)).ToArray();
+		}
+
+		private static LiveCharacterModelData ModelOf(MVPresets.Member member, MVOnlyDeckCacheData deck)
+		{
+			MasterGameCharacter character = M.GetMasterGameCharacter(member.character);
+			if (character == null) return null;
+			UnitType unit = CP.TextUtility.StringToEnum(member.unit, UnitType.none);
+			if (!Units(character).Contains(unit)) unit = character.UnitType;
+			MasterCard card = PickCard(character, unit);
+			if (card == null) return null;
+			var costume = new MVOnlyDeckCostumeLocalData(0, UnitType.none);
+			if (member.costume != null && member.costume.hair != 0 && member.costume.body != 0) Put(costume, member.costume);
+			else FillCostume(deck, new MVOnlyDeckCharacterLocalData(0) { characterId = character.id, cardId = card.id, unit = DeckUnit(character, card).ToString() }, costume);
+			return new LiveCharacterModelData(character.id, deck.GetMVOnlyDeckFixCostumeUnitType(character, card), costume.bodyCostume3dId, costume.hairCostume3dId, costume.headCostume3dId, cardId: card.id)
+			{
+				HairSwap = member.hairSwap?.Clone()
 			};
 		}
 

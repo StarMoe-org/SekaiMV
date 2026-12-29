@@ -80,6 +80,21 @@ SOFTWARE.
   Lua.org, PUC-Rio) and LuaSocket (MIT, Copyright 1999-2013 Diego Nehab). The full text, with the notices of the
   parts, is `third_party/xlua/LICENSE.TXT`.
 
+## PL_MPEG — MPEG-1 video decoder
+
+- File: `Assets/Scripts/Assembly-CSharp/Sekai.MVPlayer/MVMpegFilm.cs`: a C# version of the video part of `pl_mpeg.h`, with its
+  tables, changed to give any frame and to read the 11 bit means of the game's films. Used for film MVs on macOS.
+- Source: https://github.com/phoboslab/pl_mpeg
+- Licence: MIT, Copyright (c) Dominic Szablewski (https://phoboslab.org). Permission is hereby granted, free of charge, to any
+  person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without
+  restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+  sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following
+  conditions: The above copyright notice and this permission notice shall be included in all copies or substantial portions of
+  the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+  TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+  COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
+  ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
 ## Source Han Sans — interface font (Chinese)
 
 - Files: `Assets/Scripts/Assembly-CSharp/ReSekai.Common/Resources/resekai/ReSekaiCJK-Medium.otf`, `ReSekaiCJK-Bold.otf`
@@ -90,6 +105,8 @@ SOFTWARE.
 - Source: https://github.com/adobe-fonts/source-han-sans
 - Licence: SIL Open Font License 1.1, Copyright 2014-2025 Adobe (http://www.adobe.com/), with Reserved Font Name
   'Source'. The full text is beside the fonts: `Resources/resekai/ReSekaiCJK-OFL.txt`, `WebFonts/LICENSE-SourceHanSans.txt`.
+- Also `Assets/Scripts/Assembly-CSharp/Sekai.MVPlayer/Resources/resekai/ReSekaiKR-Bold.otf`: Source Han Sans KR Bold 2.004, cut down
+  to the 11 172 Hangul syllables and renamed "ReSekai KR Bold", for costume names of the Korean server. Same source and licence.
 
 The other faces of the interface: JetBrains Mono and Space Grotesk (OFL 1.1, texts beside them in `Resources/resekai`), and
 the game's own Rodin (`Assets/Resources/font`, part of the game's assets, not redistributed apart from them).

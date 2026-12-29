@@ -1821,6 +1821,12 @@ namespace CriMana
 			InternalUpdate();
 		}
 
+		/// <summary>SekaiMV: an update with the manual timer where it is (MVMovieView waits for a frame).</summary>
+		public void UpdateWithManualTimeKept()
+		{
+			InternalUpdate();
+		}
+
 
 		/**
 		 * <summary>Updates the status.</summary>
@@ -3879,6 +3885,12 @@ namespace CriWare.CriMana
 				global::UnityEngine.Debug.LogError("[CRIWARE] Timer type is invalid.");
 			}
 			CRIWARE4E99F976(playerId);
+			InternalUpdate();
+		}
+
+		/// <summary>SekaiMV: an update with the manual timer where it is (MVMovieView waits for a frame).</summary>
+		public void UpdateWithManualTimeKept()
+		{
 			InternalUpdate();
 		}
 

@@ -410,6 +410,7 @@ namespace ReSekai
 			if (p != null) f.Note(InUse(p, q, forRecording), G.TextDim);
 			else f.Note(ReSekaiPlayer.Words("观看", ReSekaiPlayerApp.Noun, "时使用，下次播放时生效；录制画质在播放界面的「录制」中设置。"), G.TextFaint);
 
+			if (p != null && p.ShowsFilm()) f.Note("现在播放的是影像，画质预设和选项只对 3D 画面有作用。", G.TextFaint);
 			f.Label("预设");
 			int pick = f.Choice(ReSekaiRenderQuality.PresetLabels, MatchingPreset(q, forRecording, before));
 			if (pick >= 0) ApplyPreset(q, pick, forRecording);
@@ -848,11 +849,14 @@ namespace ReSekai
 		}
 
 		private static KeyLine[] keyLines;
+		private static bool keyLinesOfFilm;
 
 		/// <summary>The player's keyboard shortcuts (they work while an MV plays and no text field has the keyboard).</summary>
-		private static KeyLine[] KeyLines()
+		private static KeyLine[] KeyLines(bool film)
 		{
-			if (keyLines != null) return keyLines;
+			if (keyLines != null && film == keyLinesOfFilm) return keyLines;
+			keyLinesOfFilm = film;
+			keyWidth = 0f;
 			var lines = new List<KeyLine>
 			{
 				new KeyLine("空格", "播放 / 暂停"),
@@ -862,17 +866,29 @@ namespace ReSekai
 			bool chapters = ReSekaiPlayerApp.HasChapters;
 			if (chapters) lines.Add(new KeyLine("PageUp PageDown", "上一章 / 下一章"));
 			lines.Add(new KeyLine("↑ ↓", "音量"));
-			lines.Add(new KeyLine("K", "在当前时间记录关键帧"));
-			if (ReSekaiPlayerApp.HasOriginalCamera) lines.Add(new KeyLine("C", ReSekaiPlayer.Words(ReSekaiPlayerApp.Noun, "原镜头 / 自由镜头")));
-			lines.Add(new KeyLine("W A S D", "移动镜头"));
-			lines.Add(new KeyLine("Q E", "下降 / 上升"));
-			lines.Add(new KeyLine("按住 Shift / Ctrl", "移动加快 / 放慢"));
+			if (!film) lines.Add(new KeyLine("K", "在当前时间记录关键帧"));
+			if (!film && ReSekaiPlayerApp.HasOriginalCamera) lines.Add(new KeyLine("C", ReSekaiPlayer.Words(ReSekaiPlayerApp.Noun, "原镜头 / 自由镜头")));
+			if (!film)
+			{
+				lines.Add(new KeyLine("W A S D", "移动镜头"));
+				lines.Add(new KeyLine("Q E", "下降 / 上升"));
+				lines.Add(new KeyLine("按住 Shift / Ctrl", "移动加快 / 放慢"));
+			}
 			lines.Add(new KeyLine("F12", "截屏（不含界面）"));
 			lines.Add(new KeyLine("H", "隐藏 / 显示界面"));
 			lines.Add(new KeyLine("M", "镜像画面"));
-			lines.Add(new KeyLine("[ ]", "循环起点 / 终点（镜头编辑中：上 / 下一个关键帧）"));
+			lines.Add(new KeyLine("[ ]", film ? "循环起点 / 终点" : "循环起点 / 终点（镜头编辑中：上 / 下一个关键帧）"));
 			lines.Add(new KeyLine("L", "循环开关"));
 			lines.Add(new KeyLine("B", "在当前时间加书签"));
+			if (!film) AddStageKeys(lines);
+			lines.Add(new KeyLine("Return", "对话框：确定"));
+			lines.Add(new KeyLine("Esc", "关闭面板，再按一次返回列表"));
+			keyLines = lines.ToArray();
+			return keyLines;
+		}
+
+		private static void AddStageKeys(List<KeyLine> lines)
+		{
 			lines.Add(new KeyLine("P", "走位图"));
 			// A Mac's keyboard: Command (Ctrl works there too, ReSekaiInput.Control takes both).
 			string mod = Application.platform == RuntimePlatform.OSXPlayer || Application.platform == RuntimePlatform.OSXEditor ? "Command" : "Ctrl";
@@ -881,22 +897,19 @@ namespace ReSekai
 			lines.Add(new KeyLine("Delete / Backspace", "删除选中关键帧（镜头编辑）"));
 			lines.Add(new KeyLine(mod + " + C / V", "复制 / 粘贴机位（镜头编辑）"));
 			lines.Add(new KeyLine("1 2 3 4", "关键帧进入方式（镜头编辑）"));
-			lines.Add(new KeyLine("Return", "对话框：确定"));
-			lines.Add(new KeyLine("Esc", "关闭面板，再按一次返回列表"));
-			keyLines = lines.ToArray();
-			return keyLines;
 		}
 
 		private static float keyWidth;
 
 		private static void DrawKeyList(Form f)
 		{
+			KeyLine[] lines = KeyLines(f.Player != null && f.Player.ShowsFilm());
 			if (keyWidth <= 0f)
 			{
-				foreach (KeyLine line in KeyLines()) keyWidth = Mathf.Max(keyWidth, G.TagWidth(line.Keys, 12, ReSekaiFont.Mono));
+				foreach (KeyLine line in lines) keyWidth = Mathf.Max(keyWidth, G.TagWidth(line.Keys, 12, ReSekaiFont.Mono));
 			}
 			float column = Mathf.Min(keyWidth, f.Width * 0.45f);
-			foreach (KeyLine line in KeyLines())
+			foreach (KeyLine line in lines)
 			{
 				Rect r = f.Take(28f, 2f);
 				if (Event.current.type != EventType.Repaint) continue;

@@ -526,6 +526,21 @@ namespace Sekai.Movie
 			return result;
 		}
 
+		/// <summary>SekaiMV: the bundle's film as a file, for a player of its own (MVMovieView, which deletes it); null when there is none.</summary>
+		public async global::Cysharp.Threading.Tasks.UniTask<string> ExtractAsync(string assetBundleName)
+		{
+			global::Sekai.AssetBundleLoader loader = await LoadReadyAssetBundle(assetBundleName);
+			try
+			{
+				MovieBundleBuildData buildData = loader?.LoadResource<MovieBundleBuildData>("MovieBundleBuildData");
+				return buildData == null ? null : (await Copy(assetBundleName, buildData, loader)).FilePathDatas.FirstOrDefault();
+			}
+			finally
+			{
+				global::CP.SingletonMonoBehaviour<global::Sekai.AssetManager>.Instance.Dispose(assetBundleName);
+			}
+		}
+
 		private async global::Cysharp.Threading.Tasks.UniTask<bool> PrefetchInternal(string assetBundleName)
 		{
 			bool result;

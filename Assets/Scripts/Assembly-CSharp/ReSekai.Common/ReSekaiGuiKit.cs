@@ -868,9 +868,10 @@ namespace ReSekai
 		private static bool Reachable(Vector2 mouse) => scrollDepth <= 0 || scrollVisible.Contains(mouse);
 
 		/// <summary>A press that counts when released over the same rectangle, like GUI.Button; true on that release.</summary>
-		private static bool Press(int id, Rect r, int hint)
+		private static bool Press(int id, Rect r, int hint) => NavControl(hint, r) || PointerPress(id, r);   // first: a gamepad's confirm on the focused control (ReSekaiGuiNav)
+
+		private static bool PointerPress(int id, Rect r)
 		{
-			if (NavControl(hint, r)) return true;   // a gamepad's confirm on the focused control (ReSekaiGuiNav)
 			Event e = Event.current;
 			switch (e.GetTypeForControl(id))
 			{
@@ -914,6 +915,28 @@ namespace ReSekai
 			down = GUIUtility.hotControl == id;
 			hover = down || Hover(r);
 			return clicked;
+		}
+
+		/// <summary>
+		/// Makes a title copy itself: a click on it puts <paramref name="name"/> (whole, however short it is drawn) on the
+		/// clipboard and says so. No button shows for it; under a mouse the text gets a faint fill and a tip. Call it just
+		/// before the text is drawn, with <paramref name="r"/> the box of the text alone, so nothing beside it is covered.
+		/// For a pointer or a finger: a pad's focus does not stop here. Not on the web, where Unity's clipboard is not the
+		/// system's.
+		/// </summary>
+		public static void CopyOnClick(Rect r, string name)
+		{
+			int id = GUIUtility.GetControlID(Hint(name, 0x43), FocusType.Passive);
+			if (ReSekaiWeb.Active || string.IsNullOrEmpty(name)) return;
+			if (PointerPress(id, r))
+			{
+				GUIUtility.systemCopyBuffer = name;
+				ReSekaiLauncher.Shown?.Say("已复制 " + name, ReSekaiToastKind.Success);
+			}
+			bool down = GUIUtility.hotControl == id;
+			if (Event.current.type != EventType.Repaint || !(down || Hover(r))) return;
+			Round(new Rect(r.x - 6f, r.y, r.width + 12f, r.height), 8f, down ? palette.Press : palette.Hover);
+			SetTip("点击复制");
 		}
 
 		// ------------------------------------------------------------------ buttons
@@ -1088,9 +1111,10 @@ namespace ReSekai
 		/// The main action and anything switched on are bold; <paramref name="bold"/> overrides that.
 		/// </summary>
 		public static bool Button(Rect r, string text, ReSekaiIcon icon = ReSekaiIcon.None, Look look = Look.Panel, bool on = false, string tip = null,
-			string badge = null, int fontSize = 0, ReSekaiIcon trail = ReSekaiIcon.None, string hint = null, bool? bold = null, float radius = -1f)
+			string badge = null, int fontSize = 0, ReSekaiIcon trail = ReSekaiIcon.None, string hint = null, bool? bold = null, float radius = -1f, int key = 0)
 		{
-			int key = Hint(text, (int)icon * 7919 + 0x5A17);
+			// A label that counts by itself needs a key of its own: with another text a press would not end on the same button.
+			if (key == 0) key = Hint(text, (int)icon * 7919 + 0x5A17);
 			int id = GUIUtility.GetControlID(key, FocusType.Passive);
 			bool clicked = Press(id, r, key);
 			if (Event.current.type != EventType.Repaint) return clicked;

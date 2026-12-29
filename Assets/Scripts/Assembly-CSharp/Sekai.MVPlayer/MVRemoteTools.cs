@@ -46,9 +46,15 @@ namespace ReSekai
 						+ "\"members\":{\"type\":\"array\",\"items\":{\"type\":\"object\"},\"description\":\"每个位置的角色，按位置顺序 [{character: 角色编号, unit: 团体（piapro、light_sound、idol、street、theme_park、school_refusal，虚拟歌手可选）}]，个数要等于位置数（26 人都上场的 MV 给 26 个不重复的角色，或只给前 6 个）。想换上其他角色的发型时再加：hair_character 来源角色编号，hair_costume_id 发型的 costume3d 编号（不给用默认发型），hair_unit 来源是虚拟歌手时的团体，hair_head_id 该发型专用头饰的 costume3d 编号，match_color 染成本人的发色（默认 true），strip_acc 去掉自带发饰（默认 true），auto_fit 贴合头型（默认 true），forehead_mode 额头上的刘海阴影：rebake 新刘海（默认）、clean 不要阴影、raw 保持原样\"}}", "id"),
 					Description = "从列表页播放 3D MV（缺资源会先下载）。立刻返回，用 status 看进度，screen 变成 mv 且 phase 为 Ready 即可操作。" },
 				new Tool { Name = "exit_mv", Run = (r, c) => r.ExitMv(c), Schema = Schema("{}"), Description = "退出 MV，回到列表页。" },
+				new Tool { Name = "mmd", Run = (r, c) => r.Mmd(c),
+					Schema = Schema("{\"action\":{\"type\":\"string\",\"enum\":[\"status\",\"set\",\"clear\",\"credits\",\"tune\",\"measure\",\"dump\"]},\"slot\":{\"type\":\"integer\",\"description\":\"位置，从 1 开始\"},"
+						+ "\"path\":{\"type\":\"string\",\"description\":\"set 时：本机 .pmx 文件的完整路径\"},"
+						+ "\"physics\":{\"type\":\"object\",\"description\":\"tune 时：物理参数，没给的不变：gravity（重力，模型单位/秒²，MMD 默认 98）、substeps（每 1/60 秒的子步数）、iterations（求解迭代次数，Bullet 默认 10）、stop_erp（关节超限每步纠正比例，默认 0.475）、linked_collide（关节相连的刚体互相碰撞，默认否）、collisions（刚体碰撞，默认开）、rehang（扯断的一串挂回原形，默认开）、strays（位置远在模型之外的刚体也参与，默认否）\"}}", "action"),
+					Description = "MMD 模型替角色跳：status 列出各位置设定和台上的模型（骨骼、物理、问题），set 把某个位置换成 .pmx 模型（播放时开着「原版成员」就不上场），clear 换回游戏角色，credits 列出每个导入过的模型读到的署名（说明文件里的、模型文件里的、用户改的），tune 调物理参数（只在本次运行有效，台上模型重建），measure 从现在起统计某个位置头发末端相对头部每帧移动多少毫米（游戏角色和 MMD 模型各一份，在 status 里看），dump 把某个位置当前所有刚体和骨骼的位置写到 path（诊断用）。在 MV 里改动立刻生效。" },
 				new Tool { Name = "timelines", Run = (r, c) => r.Timelines(c), Schema = Schema("{}"),
 					Description = "诊断用：场景里每条时间线（PlayableDirector）的状态、时间、长度、结尾方式和图是否还在，以及受时间线驱动的 Animator。" }
 			};
+			tools.AddRange(DownloadTools("song（歌曲编号）或 costume（starred 为收藏的服装，或角色编号）"));
 			tools.AddRange(PlayerTools());
 			return tools;
 		}
@@ -87,6 +93,115 @@ namespace ReSekai
 			yield break;
 		}
 
+		private IEnumerator Mmd(Call c)
+		{
+			string action = (string)c.Args["action"] ?? "status";
+			if (action == "set" || action == "clear")
+			{
+				int slot = ((int?)c.Args["slot"] ?? 0) - 1;
+				if (slot < 0) throw new ArgumentException("slot 从 1 开始");
+				string path = action == "set" ? (string)c.Args["path"] : null;
+				if (action == "set" && (string.IsNullOrEmpty(path) || !File.Exists(path))) throw new ArgumentException("找不到 path 指的 .pmx 文件");
+				if (path != null) Sekai.MVPlayer.Mmd.MmdStandIns.Import(path);
+				Sekai.MVPlayer.Mmd.MmdStandIns.Set(slot, path);
+				(Player() as MVPlayerController)?.ApplyStandIns();
+			}
+			if (action == "credits")
+			{
+				Sekai.MVPlayer.Mmd.MmdStandIns.RefreshLibrary();
+				var list = new JArray();
+				foreach (Sekai.MVPlayer.Mmd.MmdStandIns.LibraryItem item in Sekai.MVPlayer.Mmd.MmdStandIns.Library)
+				{
+					Sekai.MVPlayer.Mmd.MmdCredits.Source source = Sekai.MVPlayer.Mmd.MmdCredits.Read(item);
+					list.Add(new JObject { ["path"] = item.path, ["name"] = item.Title, ["problem"] = item.Trouble, ["document"] = source.Document, ["document_name"] = source.DocumentName, ["model"] = source.Model, ["edited"] = item.credit });
+				}
+				c.Json(new JObject { ["models"] = list });
+				yield break;
+			}
+			Sekai.MVPlayer.Mmd.MmdPhysics.Tuning t = Sekai.MVPlayer.Mmd.MmdPhysics.Settings;
+			if (action == "tune")
+			{
+				JObject ph = c.Args["physics"] as JObject ?? new JObject();
+				t.gravity = ph["gravity"] != null ? (float)ph["gravity"] : t.gravity;
+				t.substeps = ph["substeps"] != null ? Mathf.Clamp((int)ph["substeps"], 1, 8) : t.substeps;
+				t.iterations = ph["iterations"] != null ? Mathf.Clamp((int)ph["iterations"], 1, 64) : t.iterations;
+				t.stopErp = ph["stop_erp"] != null ? Mathf.Clamp01((float)ph["stop_erp"]) : t.stopErp;
+				t.linkedCollide = ph["linked_collide"] != null ? (bool)ph["linked_collide"] : t.linkedCollide;
+				t.collisions = ph["collisions"] != null ? (bool)ph["collisions"] : t.collisions;
+				t.rehang = ph["rehang"] != null ? (bool)ph["rehang"] : t.rehang;
+				t.strays = ph["strays"] != null ? (bool)ph["strays"] : t.strays;
+				(Player() as MVPlayerController)?.ApplyStandIns(true);
+			}
+			if (action == "measure")
+			{
+				int slot = ((int?)c.Args["slot"] ?? 1) - 1;
+				Sekai.Core.CharacterModel ch = (Player() as MVPlayerController)?.GetCharacterAtIndex(slot);
+				if (ch == null) throw new ArgumentException("这个位置没有角色");
+				Sekai.MVPlayer.Mmd.MmdHairMeter.Begin(ch);
+			}
+			if (action == "dump")
+			{
+				int slot = ((int?)c.Args["slot"] ?? 1) - 1;
+				string path = (string)c.Args["path"];
+				if (string.IsNullOrEmpty(path)) throw new ArgumentException("dump 要给 path");
+				Sekai.Core.CharacterModel ch = (Player() as MVPlayerController)?.GetCharacterAtIndex(slot);
+				Sekai.MVPlayer.Mmd.MmdStandIn s = ch != null ? Sekai.MVPlayer.Mmd.MmdStandIn.All.Find(x => x != null && x.Character == ch) : null;
+				if (s == null || s.Model?.physics == null) throw new ArgumentException("这个位置没有 MMD 模型");
+				File.WriteAllText(path, s.Model.physics.Dump());
+			}
+			var assigned = new JArray();
+			foreach ((int slot, string path) in Sekai.MVPlayer.Mmd.MmdStandIns.Assigned) assigned.Add(new JObject { ["slot"] = slot + 1, ["path"] = path });
+			var onStage = new JArray();
+			foreach (Sekai.MVPlayer.Mmd.MmdStandIn s in Sekai.MVPlayer.Mmd.MmdStandIn.All)
+			{
+				if (s == null || s.Model == null) continue;
+				Sekai.MVPlayer.Mmd.MmdModel m = s.Model;
+				onStage.Add(new JObject
+				{
+					["model"] = m.pmx.name, ["path"] = s.Source, ["vertices"] = m.pmx.positions.Length, ["triangles"] = m.pmx.indices.Length / 3,
+					["materials"] = m.materials.Length, ["blend_shapes"] = m.mesh.blendShapeCount, ["metres_per_unit"] = Math.Round(m.unit, 4),
+					["rigid_bodies"] = m.physics?.BodyCount ?? 0, ["moving_bodies"] = m.physics?.DynamicCount ?? 0, ["joints"] = m.physics?.JointCount ?? 0,
+					["colliders"] = m.physics?.ColliderCount ?? 0, ["recoveries"] = m.physics?.Recoveries ?? 0, ["stray_bodies"] = m.physics?.Strays ?? 0,
+					["visible"] = m.renderer.enabled, ["ik_chains"] = s.IkCount, ["game_face"] = JObject.FromObject(s.FaceNow()), ["replaces_shader"] = s.SourceShader, ["hidden_game_renderers"] = s.HiddenCount, ["problems"] = new JArray(m.problems.ToArray())
+				});
+			}
+			var physics = new JObject { ["gravity"] = t.gravity, ["substeps"] = t.substeps, ["iterations"] = t.iterations, ["stop_erp"] = t.stopErp, ["linked_collide"] = t.linkedCollide, ["collisions"] = t.collisions, ["rehang"] = t.rehang, ["strays"] = t.strays };
+			// Each character's own meshes: how many there are and how many are kept from drawing (checks the hiding).
+			var cast = new JArray();
+			if (Player() is MVPlayerController mv)
+			{
+				for (int i = 0; i < mv.CharacterCount; i++)
+				{
+					Sekai.Core.CharacterModel ch = mv.GetCharacterAtIndex(i);
+					if (ch == null) continue;
+					int total = 0, off = 0, on = 0;
+					foreach (SkinnedMeshRenderer r in ch.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+					{
+						if (r.GetComponentInParent<Sekai.MVPlayer.Mmd.MmdStandIn>(true) != null) continue;
+						total++;
+						if (r.forceRenderingOff) off++;
+						if (r.enabled && r.gameObject.activeInHierarchy) on++;
+					}
+					var entry = new JObject { ["slot"] = i + 1, ["meshes"] = total, ["forced_off"] = off, ["enabled"] = on,
+						["stand_ins"] = Sekai.MVPlayer.Mmd.MmdStandIn.All.FindAll(s => s != null && s.Character == ch).Count };
+					Sekai.MVPlayer.Mmd.MmdHairMeter meter = ch.GetComponent<Sekai.MVPlayer.Mmd.MmdHairMeter>();
+					if (meter != null)
+					{
+						JObject Hair(Sekai.MVPlayer.Mmd.MmdHairMeter.Reading r) => r == null ? null : new JObject
+						{
+							["ends"] = r.ends, ["frames"] = r.frames, ["all_mm"] = Math.Round(r.allMm, 2), ["long_mm"] = Math.Round(r.longMm, 2),
+							["long_peak_mm"] = Math.Round(r.longPeakMm, 1), ["long_reach_m"] = Math.Round(r.longReach, 3), ["long_hz"] = Math.Round(r.longHz, 2)
+						};
+						entry["hair_game"] = Hair(meter.Game);
+						entry["hair_mmd"] = Hair(meter.Mmd);
+					}
+					cast.Add(entry);
+				}
+			}
+			c.Json(new JObject { ["assigned"] = assigned, ["on_stage"] = onStage, ["cast"] = cast, ["physics"] = physics, ["problems"] = new JArray(Sekai.MVPlayer.Mmd.MmdStandIns.Problems.ToArray()) });
+			yield break;
+		}
+
 		/// <summary>The gamepad's part of status: the focus ring (null when it is not showing) and the mapping.</summary>
 		private static void PadStatus(JObject o)
 		{
@@ -120,6 +235,7 @@ namespace ReSekai
 			o["mv"] = new JObject { ["id"] = p.ContentId, ["title"] = p.ContentTitle, ["vocal"] = p.Subtitle };
 			PlayerStatus(o, p);
 			if (p is MVPlayerController player) o["cut_in"] = player.CutIn;
+			if (MVMovieView.Current != null) o["film"] = MVMovieView.Current.Describe();
 			if (p.Phase == ReSekaiPlayerPhase.Ready)
 			{
 				ReSekaiClock clock = p.Clock;

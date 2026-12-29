@@ -334,7 +334,8 @@ namespace ReSekai
 				foreach (FileInfo file in new DirectoryInfo(dir).GetFiles("*", SearchOption.AllDirectories))
 				{
 					long length = file.Length;
-					if (TryDelete(file.FullName))
+					// Some systems accept it for an open file, which then stays until it is closed.
+					if (TryDelete(file.FullName) && !File.Exists(file.FullName))
 					{
 						freed += length;
 					}

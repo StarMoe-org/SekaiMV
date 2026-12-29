@@ -162,7 +162,9 @@ namespace ReSekai
 				float single = G.Measure(item.Text, TextSize);
 				float textW = Mathf.Min(single, textMax);
 				float lineH = G.ParagraphHeight("字", TextSize, 200f);
-				float textH = Mathf.Min(G.ParagraphHeight(item.Text, TextSize, textW), lineH * 3f);
+				// Measured at the width it is drawn at: at exactly its own width a text with a space in it counts as two lines.
+				float fullH = G.ParagraphHeight(item.Text, TextSize, textW + 4f);
+				float textH = Mathf.Min(fullH, lineH * 3f);
 				float h = Mathf.Max(46f, textH + 22f);
 				float w = textW + 64f;
 				Rect r = new Rect(area.center.x - w / 2f, y, w, h);
@@ -177,7 +179,7 @@ namespace ReSekai
 				}
 				if (hover && !Application.isMobilePlatform) paused = item;
 				if (!repaint) continue;
-				bool cut = textH < G.ParagraphHeight(item.Text, TextSize, textW) - 1f;
+				bool cut = textH < fullH - 1f;
 				if (cut && hover) G.SetTip(item.Text);
 				float alpha = Mathf.Clamp01((now - item.Since) / FadeIn) * Mathf.Clamp01((until - now) / FadeOut);
 				Color saved = GUI.color;
