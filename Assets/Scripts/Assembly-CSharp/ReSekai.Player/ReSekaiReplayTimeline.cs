@@ -43,6 +43,10 @@ namespace ReSekai
 			public float fov = 50f;
 			public float roll = 0f;
 			public int lockOnCharIndex = -1;
+			/// <summary>Depth of field (ReSekaiLens); files without these have none.</summary>
+			public float blur;
+			public int focus;
+			public float focusDistance = ReSekaiLens.DefaultDistance;
 			/// <summary>Stored as a number (0 smooth, 1 linear, 2 ease, 3 cut); files without it are all smooth.</summary>
 			public KeyEase ease = KeyEase.Smooth;
 
@@ -60,6 +64,13 @@ namespace ReSekai
 				set { rx = value.x; ry = value.y; rz = value.z; rw = value.w; }
 			}
 
+			[JsonIgnore]
+			public ReSekaiLens Lens
+			{
+				get => new ReSekaiLens { Blur = blur, Focus = focus, Distance = focusDistance };
+				set { blur = value.Blur; focus = value.Focus; focusDistance = value.Distance; }
+			}
+
 			public CameraKeyframe Clone() => (CameraKeyframe)MemberwiseClone();
 
 			public void CopyPoseFrom(CameraKeyframe other)
@@ -69,6 +80,7 @@ namespace ReSekai
 				fov = other.fov;
 				roll = other.roll;
 				lockOnCharIndex = other.lockOnCharIndex;
+				Lens = other.Lens;
 			}
 		}
 
@@ -175,7 +187,7 @@ namespace ReSekai
 		}
 
 		/// <summary>Adds a keyframe, or updates the pose of the one already on this frame (keeping how it is reached).</summary>
-		public CameraKeyframe AddOrUpdateKeyframe(long timeMs, Vector3 pos, Quaternion rot, float fov, float roll, int lockOnIdx = -1)
+		public CameraKeyframe AddOrUpdateKeyframe(long timeMs, Vector3 pos, Quaternion rot, float fov, float roll, int lockOnIdx, ReSekaiLens lens)
 		{
 			RecordUndo();
 			CameraKeyframe kf = FindAt(timeMs);
@@ -189,6 +201,7 @@ namespace ReSekai
 			kf.fov = fov;
 			kf.roll = roll;
 			kf.lockOnCharIndex = lockOnIdx;
+			kf.Lens = lens;
 			Changed();
 			return kf;
 		}
@@ -271,10 +284,11 @@ namespace ReSekai
 			public Vector4 Q;
 			public float Fov;
 			public float Roll;
+			public float Blur;
 
-			public static Pose operator +(Pose a, Pose b) => new Pose { P = a.P + b.P, Q = a.Q + b.Q, Fov = a.Fov + b.Fov, Roll = a.Roll + b.Roll };
-			public static Pose operator -(Pose a, Pose b) => new Pose { P = a.P - b.P, Q = a.Q - b.Q, Fov = a.Fov - b.Fov, Roll = a.Roll - b.Roll };
-			public static Pose operator *(Pose a, float s) => new Pose { P = a.P * s, Q = a.Q * s, Fov = a.Fov * s, Roll = a.Roll * s };
+			public static Pose operator +(Pose a, Pose b) => new Pose { P = a.P + b.P, Q = a.Q + b.Q, Fov = a.Fov + b.Fov, Roll = a.Roll + b.Roll, Blur = a.Blur + b.Blur };
+			public static Pose operator -(Pose a, Pose b) => new Pose { P = a.P - b.P, Q = a.Q - b.Q, Fov = a.Fov - b.Fov, Roll = a.Roll - b.Roll, Blur = a.Blur - b.Blur };
+			public static Pose operator *(Pose a, float s) => new Pose { P = a.P * s, Q = a.Q * s, Fov = a.Fov * s, Roll = a.Roll * s, Blur = a.Blur * s };
 		}
 
 		/// <summary>Quaternion put on the same hemisphere as the reference, so blending takes the short way.</summary>
@@ -283,7 +297,7 @@ namespace ReSekai
 			Quaternion r = k.Rotation;
 			var q = new Vector4(r.x, r.y, r.z, r.w);
 			if (Vector4.Dot(q, reference) < 0f) q = -q;
-			return new Pose { P = k.Position, Q = q, Fov = k.fov, Roll = k.roll };
+			return new Pose { P = k.Position, Q = q, Fov = k.fov, Roll = k.roll, Blur = k.blur };
 		}
 
 		private static Pose PoseOf(CameraKeyframe k)
@@ -292,7 +306,7 @@ namespace ReSekai
 			return PoseOf(k, new Vector4(r.x, r.y, r.z, r.w));
 		}
 
-		public bool Evaluate(double timeMs, out Vector3 pos, out Quaternion rot, out float fov, out float roll, out int lockOnIdx)
+		public bool Evaluate(double timeMs, out Vector3 pos, out Quaternion rot, out float fov, out float roll, out int lockOnIdx, out ReSekaiLensPull lens)
 		{
 			int n = Keyframes.Count;
 			if (n == 0)
@@ -302,19 +316,20 @@ namespace ReSekai
 				fov = 50f;
 				roll = 0f;
 				lockOnIdx = -1;
+				lens = default;
 				return false;
 			}
 			// Keyframe times are whole milliseconds and the clock is not: pick the segment on the millisecond grid,
 			// so a keyframe (a cut above all) placed on this frame shows on this frame.
 			double grid = Math.Round(timeMs);
-			if (n == 1 || grid <= Keyframes[0].timeMs) return Hold(Keyframes[0], out pos, out rot, out fov, out roll, out lockOnIdx);
-			if (grid >= Keyframes[n - 1].timeMs) return Hold(Keyframes[n - 1], out pos, out rot, out fov, out roll, out lockOnIdx);
+			if (n == 1 || grid <= Keyframes[0].timeMs) return Hold(Keyframes[0], out pos, out rot, out fov, out roll, out lockOnIdx, out lens);
+			if (grid >= Keyframes[n - 1].timeMs) return Hold(Keyframes[n - 1], out pos, out rot, out fov, out roll, out lockOnIdx, out lens);
 
 			int a = 0;
 			while (a < n - 2 && grid >= Keyframes[a + 1].timeMs) a++;
 			int b = a + 1;
 			CameraKeyframe ka = Keyframes[a], kb = Keyframes[b];
-			if (kb.ease == KeyEase.Cut) return Hold(ka, out pos, out rot, out fov, out roll, out lockOnIdx);
+			if (kb.ease == KeyEase.Cut) return Hold(ka, out pos, out rot, out fov, out roll, out lockOnIdx, out lens);
 
 			double span = Math.Max(1.0, kb.timeMs - ka.timeMs);
 			float u = Mathf.Clamp01((float)((timeMs - ka.timeMs) / span));
@@ -342,6 +357,9 @@ namespace ReSekai
 			fov = Mathf.Clamp(result.Fov, 10f, 110f);
 			roll = result.Roll;
 			lockOnIdx = ka.lockOnCharIndex;
+			ReSekaiLens from = ka.Lens;
+			from.Blur = Mathf.Clamp01(result.Blur);
+			lens = new ReSekaiLensPull { From = from, To = kb.Lens, Weight = kb.ease == KeyEase.Linear ? u : u * u * (3f - 2f * u) };
 			return true;
 		}
 
@@ -384,13 +402,14 @@ namespace ReSekai
 			return (pb - pa) * (float)(1.0 / span);
 		}
 
-		private static bool Hold(CameraKeyframe k, out Vector3 pos, out Quaternion rot, out float fov, out float roll, out int lockOnIdx)
+		private static bool Hold(CameraKeyframe k, out Vector3 pos, out Quaternion rot, out float fov, out float roll, out int lockOnIdx, out ReSekaiLensPull lens)
 		{
 			pos = k.Position;
 			rot = k.Rotation;
 			fov = k.fov;
 			roll = k.roll;
 			lockOnIdx = k.lockOnCharIndex;
+			lens = new ReSekaiLensPull(k.Lens);
 			return true;
 		}
 

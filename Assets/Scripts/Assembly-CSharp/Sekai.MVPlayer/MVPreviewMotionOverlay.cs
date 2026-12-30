@@ -55,9 +55,23 @@ namespace Sekai.MVPlayer
 
 		private static float ButtonWidth => G.ButtonWidth(ButtonLabel, ReSekaiIcon.Play, 13, 40f, null, ReSekaiIcon.None, null, true, 14f);
 
+		private static readonly Vector3[] corners = new Vector3[4];
+
+		/// <summary>Right of the game's back button: beside our controls it is larger on a phone than in a window.</summary>
+		private static float Left(Rect area)
+		{
+			float x = area.x + 88f;
+			var back = ScreenManager.Instance != null ? ScreenManager.Instance.BackKeyChecker?.BackButton : null;
+			if (back == null) return x;
+			((RectTransform)back.transform).GetWorldCorners(corners);
+			Canvas canvas = back.GetComponentInParent<Canvas>();
+			Camera camera = canvas == null || canvas.rootCanvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.rootCanvas.worldCamera;
+			return Mathf.Max(x, RectTransformUtility.WorldToScreenPoint(camera, corners[2]).x / Screen.width * G.Full.width + 8f);
+		}
+
 		public static float NextButtonX(Rect area)
 		{
-			return area.x + 88f + (instance != null && instance.isActiveAndEnabled ? ButtonWidth + 8f : 0f);
+			return Left(area) + (instance != null && instance.isActiveAndEnabled ? ButtonWidth + 8f : 0f);
 		}
 
 		public static void ClosePanel()
@@ -115,7 +129,7 @@ namespace Sekai.MVPlayer
 			GUI.depth = -21;
 			G.Begin();
 			Rect area = G.Area;
-			Rect button = new Rect(area.x + 88f, area.y + 18f, ButtonWidth, 40f);
+			Rect button = new Rect(Left(area), area.y + 18f, ButtonWidth, 40f);
 			Cover(buttonShield, button);
 			if (G.Button(button, ButtonLabel, ReSekaiIcon.Play, G.Look.Overlay, fontSize: 13, bold: true, radius: 20f))
 			{

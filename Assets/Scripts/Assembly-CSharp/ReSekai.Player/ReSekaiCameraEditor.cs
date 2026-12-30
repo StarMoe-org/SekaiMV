@@ -26,15 +26,13 @@ namespace ReSekai
 		private static readonly string[] EaseLabels = { "平滑", "线性", "缓动", "切镜" };
 		private static readonly string[] EaseTips =
 		{
-			"平滑（1）：自然加减速，连着前后关键帧走",
-			"线性（2）：匀速直线过去",
-			"缓动（3）：从静止慢慢起步，再慢慢停下",
-			"切镜（4）：上一个镜头停住，到这一帧直接跳过来"
+			"平滑（1）：与前后关键帧自然衔接",
+			"线性（2）：匀速直线移动",
+			"缓动（3）：缓慢起步与停止",
+			"切镜（4）：直接切换至该机位"
 		};
 		private static readonly string[] ZoomLabels = { "−", "+", "本章" };
 		private static readonly string[] ZoomTips = { "缩小时间轴（滚轮）", "放大时间轴（滚轮）", "显示整个当前章节" };
-		private static readonly string[] HistoryLabels = { "撤销", "重做", "清空" };
-		private static readonly ReSekaiIcon[] HistoryIcons = { ReSekaiIcon.Undo, ReSekaiIcon.Redo, ReSekaiIcon.Trash };
 		private static readonly double[] RulerSteps = { 100, 200, 500, 1000, 2000, 5000, 10000, 15000, 30000, 60000, 120000, 300000, 600000 };
 
 		private bool editMode;
@@ -74,7 +72,8 @@ namespace ReSekai
 			ClampView();
 			// The path is what is being edited: with it on, every seek shows the shot at that time.
 			Timeline.PathPlaybackEnabled = true;
-			Toast(Timeline.Keyframes.Count == 0 ? "暂停后摆好机位，按 K 记录关键帧" : "暂停时可以调整机位，按 K 记录；点菱形选中，拖动改时间", 4f);
+			// With no keyframe yet the timeline itself says so.
+			if (Timeline.Keyframes.Count > 0) Toast(Application.isMobilePlatform ? "暂停后可调整机位并记录" : "暂停后可调整机位，按 K 记录", 4f);
 		}
 
 		private static string EaseLabel(KeyEase ease)
@@ -164,6 +163,7 @@ namespace ReSekai
 			player.Seek(key.timeMs);
 			player.UseOriginalCamera = false;
 			player.FreeCamera.SetPoseImmediate(key.Position, key.Rotation, key.fov, key.roll, key.lockOnCharIndex);
+			player.FreeCamera.SetLens(key.Lens);
 		}
 
 		private void JumpKeyframe(int direction)
@@ -190,7 +190,7 @@ namespace ReSekai
 			if (t == selectedKey.timeMs) return;
 			if (!Timeline.MoveKeyframe(selectedKey, t))
 			{
-				Toast("那一帧已经有关键帧", 1.5f);
+				Toast("该帧已有关键帧", 1.5f);
 				return;
 			}
 			player.SaveKeyframes();
@@ -201,7 +201,7 @@ namespace ReSekai
 			if (selectedKey == null) return;
 			Timeline.SetEase(selectedKey, ease);
 			player.SaveKeyframes();
-			if (ease == KeyEase.Cut && Timeline.Keyframes.IndexOf(selectedKey) == 0) Toast("这是第一个关键帧，之前没有可切换的镜头", 3f);
+			if (ease == KeyEase.Cut && Timeline.Keyframes.IndexOf(selectedKey) == 0) Toast("首个关键帧之前没有可切换的镜头", 3f);
 		}
 
 		private void OverwriteKey()
@@ -228,7 +228,8 @@ namespace ReSekai
 				Rotation = cam.CurrentRotation,
 				fov = cam.FieldOfView,
 				roll = cam.Roll,
-				lockOnCharIndex = cam.LockOnCharacterIndex
+				lockOnCharIndex = cam.LockOnCharacterIndex,
+				Lens = cam.Lens
 			};
 		}
 
@@ -248,6 +249,7 @@ namespace ReSekai
 			}
 			player.UseOriginalCamera = false;
 			player.FreeCamera.SetPoseImmediate(copiedPose.Position, copiedPose.Rotation, copiedPose.fov, copiedPose.roll, copiedPose.lockOnCharIndex);
+			player.FreeCamera.SetLens(copiedPose.Lens);
 			CaptureAndSelect();
 		}
 
@@ -341,7 +343,7 @@ namespace ReSekai
 			if (G.Button(row.Left(bh, bh), null, ReSekaiIcon.KeyNext, Look.Panel, tip: "下一个关键帧（]）")) JumpKeyframe(1);
 			string keyText = tiny ? null : narrow ? "关键帧" : "记录关键帧";
 			string keyCap = tiny ? null : "K";
-			if (KeyButton(row.Left(KeyButtonWidth(keyText, keyCap, true), bh), keyText, keyCap, true, "在当前时间记录机位（K）")) CaptureAndSelect();
+			if (KeyButton(row.Left(KeyButtonWidth(keyText, keyCap, true), bh), keyText, keyCap, true, "记录关键帧（K）")) CaptureAndSelect();
 			row.Separator();
 			bool enabled = GUI.enabled;
 			GUI.enabled = enabled && tl.CanUndo;
@@ -351,7 +353,7 @@ namespace ReSekai
 			GUI.enabled = enabled;
 			if (G.Button(row.Left(bh, bh), null, ReSekaiIcon.Copy, Look.Ghost, tip: "复制机位（Ctrl+C）")) CopyPose();
 			GUI.enabled = enabled && copiedPose != null;
-			if (G.Button(row.Left(bh, bh), null, ReSekaiIcon.Paste, Look.Ghost, tip: "把复制的机位记到当前时间（Ctrl+V）")) PastePose();
+			if (G.Button(row.Left(bh, bh), null, ReSekaiIcon.Paste, Look.Ghost, tip: "粘贴机位（Ctrl+V）")) PastePose();
 			GUI.enabled = enabled;
 
 			string pathText = tiny ? "路径" : "镜头路径";
@@ -376,7 +378,7 @@ namespace ReSekai
 			var row = new G.Row(line.x + 14f, line.xMax - (line.height - bh) / 2f, line.y, line.height, 8f);
 			if (offPathShown)
 			{
-				string warn = narrow ? "按 K 记录机位" : "机位已改动 · 按 K 记录";
+				string warn = Application.isMobilePlatform ? "机位已改动" : narrow ? "按 K 记录机位" : "机位已改动 · 按 K 记录";
 				Rect chip = row.FromRight(G.Measure(warn, 13) + 36f, 28f);
 				G.Round(chip, 9f, G.Alpha(G.WarnColor, 0.14f));
 				G.Dot(chip.x + 15.5f, chip.center.y, 3.5f, G.WarnColor);
@@ -385,8 +387,8 @@ namespace ReSekai
 			if (selectedKey == null)
 			{
 				string hint = tl.Keyframes.Count == 0
-					? "暂停后摆好机位，按 K 或「记录关键帧」记下第一个镜头"
-					: "点时间轴上的菱形选中关键帧，拖动改时间；滚轮缩放，右键拖动平移";
+					? Application.isMobilePlatform ? "暂停后调整机位，再记录关键帧" : "暂停后调整机位，按 K 记录关键帧"
+					: "点击菱形选中关键帧，拖动调整时间；滚轮缩放，右键拖动平移";
 				G.Line(new Rect(row.X, row.Y, Mathf.Max(0f, row.Free), row.H), hint, 13, G.TextDim);
 				return;
 			}
@@ -414,13 +416,13 @@ namespace ReSekai
 				return;
 			}
 			string overwrite = narrow ? "覆盖" : "用当前机位覆盖";
-			if (G.Button(row.FromRight(G.ButtonWidth(overwrite, ReSekaiIcon.Camera, 13, bh), bh), overwrite, ReSekaiIcon.Camera, Look.Panel, tip: "用现在的机位替换这个关键帧"))
+			if (G.Button(row.FromRight(G.ButtonWidth(overwrite, ReSekaiIcon.Camera, 13, bh), bh), overwrite, ReSekaiIcon.Camera, Look.Panel, tip: "用当前机位覆盖该关键帧"))
 			{
 				OverwriteKey();
 			}
 			int ease = G.Segmented(row.FromRight(G.SegmentedWidth(EaseLabels), bh), EaseLabels, (int)selectedKey.ease, 13, (int)KeyEase.Cut, EaseTips, true);
 			if (ease >= 0) SetKeyEase((KeyEase)ease);
-			if (!narrow) G.Text(row.FromRight(G.Measure("进入方式", 12) + 2f), "进入方式", 12, G.TextDim);
+			if (!narrow) G.Text(row.FromRight(G.Measure("过渡方式", 12) + 2f), "过渡方式", 12, G.TextDim);
 		}
 
 		/// <summary>The whole show over the timeline, with the time at its right end.</summary>
@@ -784,10 +786,26 @@ namespace ReSekai
 			if (Event.current.type == EventType.Layout)
 			{
 				keyRowsLaidOut = keyframes.Count;
-				keyHintLaidOut = !editMode && keyframes.Count == 0;
+				keyHintLaidOut = keyframes.Count == 0;
 			}
-			G.LHeading($"关键帧 {keyframes.Count}", "自动保存");
-			if (keyHintLaidOut) G.LCaption("暂停后摆好机位，按 K 记录。上方「镜头编辑」打开时间轴，可拖动关键帧、设置切镜和进入方式。");
+			var head = G.LHeadingRow($"关键帧 {keyframes.Count}");
+			bool enabled = GUI.enabled;
+			GUI.enabled = enabled && keyframes.Count > 0;
+			if (G.HeadingButton(ref head, "清空"))
+			{
+				Ask($"清空全部 {keyframes.Count} 个关键帧？\n此操作可撤销。", () =>
+				{
+					tl.ClearKeyframes();
+					selectedKey = null;
+					player.SaveKeyframes();
+				});
+			}
+			GUI.enabled = enabled && tl.CanRedo;
+			if (G.HeadingButton(ref head, ReSekaiIcon.Redo, "重做（Ctrl+Y）")) RedoEdit();
+			GUI.enabled = enabled && tl.CanUndo;
+			if (G.HeadingButton(ref head, ReSekaiIcon.Undo, "撤销（Ctrl+Z）")) UndoEdit();
+			GUI.enabled = enabled;
+			if (keyHintLaidOut) G.LCaption("暂无关键帧");
 			int remove = -1;
 			// Fewer rows than laid out (one removed in this event) only leave places unused.
 			int rows = Math.Min(keyRowsLaidOut, keyframes.Count);
@@ -800,9 +818,9 @@ namespace ReSekai
 				if (G.ListRow(r, selected, 0x4B00 + i, r.width - 42f, 10f)) GoToKeyframe(k);
 				ReSekaiIcons.Draw(new Rect(r.x + 10f, r.y, 12f, r.height), ReSekaiIcon.Diamond, selected ? (G.OnSlate ? Color.white : G.AccentInk) : cut ? G.CutColor : G.KeyColor, 10f);
 				G.Text(new Rect(r.x + 32f, r.y, 76f, r.height), ReSekaiClock.FormatTimeMs(k.timeMs - player.Clock.StartMs), 13, G.TextColor, false, TextAnchor.MiddleLeft, false, ReSekaiFont.Mono);
-				G.Text(new Rect(r.x + 112f, r.y, 80f, r.height), $"视野 {k.fov:F0}°", 12, G.TextDim);
+				G.Line(new Rect(r.x + 112f, r.y, r.width - 112f - (i > 0 ? 108f : 44f), r.height), $"视野 {k.fov:F0}°" + (k.blur > 0f ? $" 虚化 {k.blur * 100f:F0}%" : string.Empty), 12, G.TextDim);
 				if (i > 0) G.Text(new Rect(r.xMax - 104f, r.y, 58f, r.height), EaseLabel(k.ease), 12, EaseInk(k.ease), false, TextAnchor.MiddleRight);
-				if (G.Button(new Rect(r.xMax - 40f, r.y, 40f, 40f), null, ReSekaiIcon.Trash, Look.Ghost, tip: "删除这个关键帧", radius: 10f)) remove = i;
+				if (G.Button(new Rect(r.xMax - 40f, r.y, 40f, 40f), null, ReSekaiIcon.Trash, Look.Ghost, tip: "删除关键帧", radius: 10f)) remove = i;
 			}
 			if (remove >= 0)
 			{
@@ -811,22 +829,6 @@ namespace ReSekai
 				if (k == selectedKey) selectedKey = null;
 				player.SaveKeyframes();
 			}
-			GUILayout.Space(2f);
-			buttonEnabled[0] = tl.CanUndo;
-			buttonEnabled[1] = tl.CanRedo;
-			buttonEnabled[2] = keyframes.Count > 0;
-			int pick = G.LButtonRow(HistoryLabels, HistoryIcons, 40f, buttonEnabled);
-			if (pick == 0) UndoEdit();
-			else if (pick == 1) RedoEdit();
-			else if (pick == 2)
-			{
-				Ask($"删除全部 {keyframes.Count} 个关键帧？（可以撤销）", () =>
-				{
-					tl.ClearKeyframes();
-					selectedKey = null;
-					player.SaveKeyframes();
-				});
-			}
 		}
 
 		private void DrawSchemeSection()
@@ -834,16 +836,16 @@ namespace ReSekai
 			int liveId = player.ContentId;
 			if (liveId <= 0) return;
 			G.LSeparator();
-			G.LHeading("镜头方案", "留下多个版本，载入后可以撤销");
+			var head = G.LHeadingRow("镜头方案");
+#if UNITY_STANDALONE || UNITY_EDITOR
+			if (G.HeadingButton(ref head, ReSekaiIcon.Folder, "打开文件夹")) OpenFolder(ReSekaiReplayTimeline.GetSchemeDirectory(liveId));
+#endif
 			if (schemeNameInput == null) schemeNameInput = $"方案 {DateTime.Now:MMdd-HHmm}";
 			string clean = ReSekaiReplayTimeline.CleanSchemeName(schemeNameInput);
 			var row = new G.Row(G.LRect(40f), 6f);
-#if UNITY_STANDALONE || UNITY_EDITOR
-			if (G.Button(row.FromRight(40f), null, ReSekaiIcon.Folder, Look.Panel, tip: "打开方案文件夹")) OpenFolder(ReSekaiReplayTimeline.GetSchemeDirectory(liveId));
-#endif
 			bool enabled = GUI.enabled;
 			GUI.enabled = enabled && clean.Length > 0 && Timeline.Keyframes.Count > 0;
-			if (G.Button(row.FromRight(G.ButtonWidth("另存为方案", ReSekaiIcon.None, 13, 40f, null, ReSekaiIcon.None, null, false, 14f)), "另存为方案", ReSekaiIcon.None, Look.Panel, fontSize: 13)) SaveScheme(clean);
+			if (G.Button(row.FromRight(64f), "保存", ReSekaiIcon.None, Look.Panel, fontSize: 13)) SaveScheme(clean);
 			GUI.enabled = enabled;
 			schemeNameInput = G.TextField(row.Rest(), SchemeFieldName, schemeNameInput, 40, "方案名称", ReSekaiIcon.None, ReSekaiFont.Ui, true, TextAnchor.MiddleLeft, 13);
 
@@ -853,7 +855,7 @@ namespace ReSekai
 				if (schemeCache == null) RefreshSchemes();
 				schemeRows = schemeCache;
 			}
-			if (schemeRows.Count == 0) G.LCaption("尚无已保存的方案");
+			if (schemeRows.Count == 0) G.LCaption("暂无已保存的方案");
 			for (int i = 0; i < schemeRows.Count; i++)
 			{
 				string scheme = schemeRows[i];
@@ -862,7 +864,7 @@ namespace ReSekai
 				G.Line(new Rect(r.x + 12f, r.y, r.width - 116f, r.height), scheme, 13, G.TextColor);
 				if (G.Button(new Rect(r.xMax - 40f - 58f, r.y + 4f, 54f, 32f), "载入", ReSekaiIcon.None, Look.Panel, fontSize: 12))
 				{
-					Ask($"载入方案「{scheme}」？\n当前关键帧会被替换（可以撤销）。", () => LoadScheme(scheme));
+					Ask($"载入方案「{scheme}」？\n当前关键帧将被替换，此操作可撤销。", () => LoadScheme(scheme));
 				}
 				if (G.Button(new Rect(r.xMax - 40f, r.y, 40f, 40f), null, ReSekaiIcon.Trash, Look.Ghost, tip: "删除方案", radius: 10f))
 				{
@@ -888,7 +890,7 @@ namespace ReSekai
 		{
 			if (schemeCache != null && schemeCache.Any(s => string.Equals(s, name, StringComparison.OrdinalIgnoreCase)))
 			{
-				Ask($"方案「{name}」已存在，覆盖它？", () => WriteScheme(name));
+				Ask($"方案「{name}」已存在，是否覆盖？", () => WriteScheme(name));
 				return;
 			}
 			WriteScheme(name);
@@ -919,7 +921,7 @@ namespace ReSekai
 				selectedKey = null;
 				Timeline.PathPlaybackEnabled = true;
 				player.SaveKeyframes();
-				Toast($"已载入方案「{name}」（{Timeline.Keyframes.Count} 个关键帧，可以撤销）", 3f);
+				Toast($"已载入方案「{name}」（{Timeline.Keyframes.Count} 个关键帧，可撤销）", 3f);
 			}
 			catch (Exception ex)
 			{

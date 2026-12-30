@@ -82,18 +82,18 @@ namespace Sekai.MVPlayer
 			return s;
 		}
 
-		/// <summary>character3ds.json of the synced master data (MasterDataManager has no getter for the whole table).</summary>
+		/// <summary>character3ds of the synced master data (MasterDataManager has no getter for the whole table).</summary>
 		private static MasterCharacter3D[] ReadCharacter3ds(string masterDir)
 		{
 			try
 			{
-				string path = Path.Combine(masterDir, "character3ds.json");
-				if (!File.Exists(path))
+				string json = ReSekai.ReSekaiTables.Read(masterDir, "character3ds");
+				if (json == null)
 				{
-					Debug.LogError("[SekaiMV] character3ds.json missing: " + path);
+					Debug.LogError("[SekaiMV] no character3ds in " + masterDir);
 					return new MasterCharacter3D[0];
 				}
-				return CP.BinarySerializer.Deserialize<MasterCharacter3D[]>(ReSekai.ReSekaiJson.JsonToMsgpack(File.ReadAllText(path))) ?? new MasterCharacter3D[0];
+				return CP.BinarySerializer.Deserialize<MasterCharacter3D[]>(ReSekai.ReSekaiJson.JsonToMsgpack(json)) ?? new MasterCharacter3D[0];
 			}
 			catch (Exception ex)
 			{

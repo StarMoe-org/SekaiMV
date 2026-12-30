@@ -69,10 +69,12 @@ namespace ReSekai
 			return query.TryGetValue(name, out string value) ? value : null;
 		}
 
+		/// <summary>Where a mirror's bundles are (on the page from its query, else what <see cref="ReSekaiSource"/> says).</summary>
 		public static string BundleBase
 		{
 			get
 			{
+				if (!Active) return ReSekaiSource.BundleBase;
 				string url = Resolve(Query("bundles"));
 				if (string.IsNullOrEmpty(url)) return DefaultBundleBase;
 				return url.EndsWith("/") ? url : url + "/";
@@ -89,25 +91,11 @@ namespace ReSekai
 		}
 
 		/// <summary>The index at <paramref name="url"/>, with a ten-minute slot in the query (any cached copy is that fresh).</summary>
-		internal static async UniTask<string> GetIndexText(string url, CancellationToken ct)
+		internal static async UniTask<string> GetIndexText(string url, CancellationToken ct, Action<long, long> onProgress = null)
 		{
 			string slot = (DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 600).ToString();
-			using (UnityWebRequest req = UnityWebRequest.Get(url + (url.Contains("?") ? "&" : "?") + "t=" + slot))
-			{
-				req.timeout = 60;
-				try
-				{
-					await req.SendWebRequest().ToUniTask(cancellationToken: ct);
-				}
-				catch (UnityWebRequestException)
-				{
-				}
-				if (req.result != UnityWebRequest.Result.Success)
-				{
-					throw new Exception($"资源清单下载失败：{req.responseCode} {req.error}");
-				}
-				return req.downloadHandler.text;
-			}
+			byte[] json = await ReSekaiSync.GetBytesAsync(url + (url.Contains("?") ? "&" : "?") + "t=" + slot, ct, 180, onProgress);
+			return System.Text.Encoding.UTF8.GetString(json);
 		}
 
 		/// <summary>An address relative to the page (UnityWebRequest needs absolute ones).</summary>
@@ -203,6 +191,7 @@ namespace ReSekai
 				for (int d = 0; d < dependencies.Length; d++) dependencies[d] = index.names[index.deps[first + d]];
 				string cacheDir = IndexText(index.cacheDirs, i, count);
 				string cacheFile = IndexText(index.cacheFiles, i, count);
+				if (!ReSekaiPaths.IsSafe(name) || !ReSekaiPaths.IsSafe(cacheDir) || !ReSekaiPaths.IsSafe(cacheFile) || !ReSekaiPaths.IsSafe(index.hashes[i])) throw new Exception("资源清单中的文件名不正确");
 				int category = index.categories != null && index.categories.Length == count ? index.categories[i] : -1;
 				info.bundles[name] = new global::Sekai.AssetBundleElement
 				{

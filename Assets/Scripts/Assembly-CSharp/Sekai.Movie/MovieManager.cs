@@ -619,6 +619,8 @@ namespace Sekai.Movie
 
 		private async global::Cysharp.Threading.Tasks.UniTask Save(int index, long totalbyte, string usmFileName, string outputFilePath, global::Sekai.AssetBundleLoader loader)
 		{
+			// ReSekai: the name is out of the bundle, which can come from any address: it stays in the film's folder.
+			if (!global::ReSekai.ReSekaiPaths.IsSafe(usmFileName)) throw new global::System.IO.InvalidDataException("MovieManager.Save: " + usmFileName);
 			if (global::System.IO.File.Exists(outputFilePath))
 			{
 				if (new global::System.IO.FileInfo(outputFilePath).Length == totalbyte)

@@ -52,7 +52,7 @@ namespace Sekai.MVPlayer
 			string error = dashboard.RemotePlay(id, wanted, null, null, null);
 			if (error != null && wanted.HasValue && dashboard.HasMusic(id)) error = dashboard.RemotePlay(id, null, null, null, null);
 			if (error != null && dashboard.IsHiddenSpoiler(id)) dashboard.ShowNotice(error);
-			else if (error != null) dashboard.ShowNotice(dashboard.HasMusic(id) ? $"无法打开编号为 {id} 的歌曲：{error}" : $"编号为 {id} 的歌曲没有 3D MV（或当前数据中尚未收录）");
+			else if (error != null) dashboard.ShowNotice(dashboard.HasMusic(id) ? $"无法打开编号为 {id} 的歌曲：{error}" : $"编号为 {id} 的歌曲没有 MV（或当前数据中尚未收录）");
 		}
 
 		private static int? IntAfter(string[] args, string name)

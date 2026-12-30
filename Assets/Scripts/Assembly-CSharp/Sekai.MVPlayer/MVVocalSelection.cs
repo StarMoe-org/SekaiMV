@@ -33,6 +33,12 @@ namespace Sekai.MVPlayer
 			return vocalId > 0 && music?.musicVocals?.Any(v => v != null && v.id == vocalId && v.musicId == music.id) == true;
 		}
 
+		/// <summary>The version to begin with for a kind of MV: of those the open servers have and that go with it.</summary>
+		public static int Resolve(MasterMusicAll music, MVKind kind)
+		{
+			return music == null ? 0 : Resolve(music, MVCatalog.VocalsOf(music).Where(v => MVCatalog.Fits(music.id, v.id, kind)));
+		}
+
 		public static int Resolve(MasterMusicAll music, IEnumerable<MasterMusicVocal> candidates = null)
 		{
 			if (music == null) return 0;

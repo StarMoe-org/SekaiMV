@@ -71,7 +71,7 @@ namespace ReSekai
 			for (int i = 0; i < words.Length; i += 2)
 			{
 				string name = words[i];
-				if (!name.StartsWith("-", StringComparison.Ordinal)) return $"「{Short(name)}」前面少了选项名，写法是 -选项 值";
+				if (!name.StartsWith("-", StringComparison.Ordinal)) return $"「{Short(name)}」缺少选项名，格式为 -选项 值";
 				if (!Names.Contains(name)) return $"不支持 {Short(name)}，只接受调整编码器的选项";
 				if (i + 1 >= words.Length) return $"{name} 后面少了值";
 				string value = words[i + 1];

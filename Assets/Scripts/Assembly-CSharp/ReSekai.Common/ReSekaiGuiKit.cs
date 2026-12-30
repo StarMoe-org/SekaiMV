@@ -1261,9 +1261,10 @@ namespace ReSekai
 		/// One of several, side by side, in a pill-shaped trough. Returns the index clicked this event, or -1. The choice has
 		/// one look everywhere: a pill filled with the accent, its label white and bold (on slate: a white pill, dark
 		/// label); <paramref name="dangerIndex"/> is shown in red (a cut), filled red when chosen.
-		/// <paramref name="neutral"/> is kept for the callers and does not change the look.
+		/// <paramref name="neutral"/> is kept for the callers and does not change the look. <paramref name="off"/>: which
+		/// ones cannot be chosen now; they stay in their place, greyed.
 		/// </summary>
-		public static int Segmented(Rect r, string[] labels, int selected, int fontSize = 13, int dangerIndex = -1, string[] tips = null, bool neutral = false)
+		public static int Segmented(Rect r, string[] labels, int selected, int fontSize = 13, int dangerIndex = -1, string[] tips = null, bool neutral = false, System.Func<int, bool> off = null)
 		{
 			int n = Mathf.Min(labels.Length, segmentWidths.Length);
 			if (n == 0) return -1;
@@ -1323,8 +1324,16 @@ namespace ReSekai
 				x += w;
 				int hint = Hint(labels[i], 0x3C9 + i);
 				int id = GUIUtility.GetControlID(hint, FocusType.Passive);
+				bool enabled = GUI.enabled, isOff = off != null && off(i);
+				GUI.enabled = enabled && !isOff;
 				if (Press(id, s, hint)) result = i;
+				GUI.enabled = enabled;
 				if (!repaint) continue;
+				if (isOff)
+				{
+					Text(s, Fit(labels[i], s.width - inset, fontSize, i == selected, font), fontSize, Alpha(TextFaint, 0.6f), i == selected, TextAnchor.MiddleCenter, true, font);
+					continue;
+				}
 				bool focused = LastControlFocused;
 				bool on = i == selected;
 				bool down = GUIUtility.hotControl == id;

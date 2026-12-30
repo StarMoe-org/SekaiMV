@@ -7,16 +7,17 @@ using Sekai;
 namespace ReSekai
 {
 	/// <summary>
-	/// The 练习 drawer and the practice marks on the time bar: the loop with its two handles, bookmarks, the count-down
-	/// before a repeat, and the practice keys. The practice state itself is <see cref="ReSekaiPractice"/>.
+	/// The 练习 drawer (the loop, bookmarks, the mirrored picture, the map) and the practice marks on the time bar: the
+	/// loop's two handles, bookmarks, the count-down before a repeat, and the practice keys. The practice state itself is
+	/// <see cref="ReSekaiPractice"/>.
 	/// </summary>
 	public partial class ReSekaiPlayerHud
 	{
 		private const string BookmarkFieldName = "bookmark_name";
 		private static readonly int LoopStartHint = "ReSekaiLoopStart".GetHashCode();
 		private static readonly int LoopEndHint = "ReSekaiLoopEnd".GetHashCode();
-		private static readonly string[] LoopButtonLabels = { "起点=现在", "终点=现在", "清除" };
-		private static readonly string[] GapLabels = { "不停", "1 秒", "2 秒", "3 秒" };
+		private static readonly string[] LoopButtonLabels = { "设为起点", "设为终点", "清除" };
+		private static readonly string[] GapLabels = { "无", "1 秒", "2 秒", "3 秒" };
 		/// <summary>The loop's colour on the time bar, apart from the accent of what has played and the keyframes' yellow.</summary>
 		private static readonly Color LoopColor = new Color32(0x4E, 0xD6, 0xC4, 0xFF);
 
@@ -25,7 +26,6 @@ namespace ReSekai
 		private int loopEndControlId;
 		private int selectedBookmark = -1;
 		private string bookmarkNameInput = string.Empty;
-		private string[] memberLabels;
 		private readonly bool[] loopButtonsEnabled = { true, true, true };
 		// The bookmark rows (and the rename row under them) as the last layout pass made them: a bookmark added or picked
 		// by a click shows from the next pass, so the rows after it ask GUILayout for no more places than that pass made.
@@ -51,7 +51,7 @@ namespace ReSekai
 		private void ToggleMirror()
 		{
 			practice.Mirror = !practice.Mirror;
-			Toast(practice.Mirror ? "镜像：画面左右翻转（M 切换）" : "镜像已关闭", 2f);
+			Toast(practice.Mirror ? "镜像画面已开启" : "镜像画面已关闭", 2f);
 		}
 
 		private string TimeText(long ms) => ReSekaiClock.FormatTimeMs(ms - player.Clock.StartMs);
@@ -61,8 +61,8 @@ namespace ReSekai
 			long now = player.Clock.CurrentTimeMs;
 			if (start) practice.SetLoopStart(now);
 			else practice.SetLoopEnd(now);
-			if (practice.LoopActive) Toast($"循环 {TimeText(practice.LoopStartMs)} – {TimeText(practice.LoopEndMs)}（L 关闭）", 2.5f);
-			else Toast($"循环起点 {TimeText(practice.LoopStartMs)}，再按 ] 设终点", 2.5f);
+			if (practice.LoopActive) Toast($"循环 {TimeText(practice.LoopStartMs)} – {TimeText(practice.LoopEndMs)}", 2.5f);
+			else Toast($"循环起点 {TimeText(practice.LoopStartMs)}，按 ] 设置终点", 2.5f);
 		}
 
 		/// <summary>Switching the loop on outside it starts at its beginning.</summary>
@@ -70,7 +70,7 @@ namespace ReSekai
 		{
 			if (!practice.SetLoopEnabled(on))
 			{
-				Toast("先设循环起点和终点（[ 和 ]，或在「练习」里）", 3f);
+				Toast("请先设置循环起点（[）和终点（]）", 3f);
 				return;
 			}
 			long now = player.Clock.CurrentTimeMs;
@@ -237,53 +237,25 @@ namespace ReSekai
 
 		// ------------------------------------------------------------------ drawer
 
-		private string[] MemberLabels()
+		private void DrawPracticeTab()
 		{
-			int count = player.CharacterCount;
-			if (memberLabels != null && memberLabels.Length == count + 1) return memberLabels;
-			memberLabels = new string[count + 1];
-			memberLabels[0] = "不选";
-			for (int i = 0; i < count; i++) memberLabels[i + 1] = (i + 1).ToString();
-			return memberLabels;
-		}
-
-		private void DrawPracticeTab(float contentWidth)
-		{
-			bool mirror = G.LSwitchRow("镜像画面", practice.Mirror, "左右翻转，像照镜子（M）");
-			if (mirror != practice.Mirror) practice.Mirror = mirror;
-			bool film = player.ShowsFilm();
-			if (!film) DrawMapSection();
-
-			G.LSeparator();
 			DrawLoopSection();
-			G.LSeparator();
+			GUILayout.Space(8f);
 			DrawBookmarkSection();
-			if (film) return;
-			G.LSeparator();
-			DrawMemberSection(contentWidth);
-			G.LSeparator();
-			G.LHeading("画面干扰");
-			bool stickersShown = practice.StickersShown;
-			if (practice.HasStickers)
-			{
-				bool free = ReSekaiPlayerApp.HasOriginalCamera && !player.UseOriginalCamera;
-				bool shown = G.LSwitchRow(ReSekaiPlayer.Words(ReSekaiPlayerApp.Noun, "贴纸和画框"), stickersShown,
-					free ? "自由镜头下始终隐藏" : ReSekaiPlayer.Words(ReSekaiPlayerApp.Noun, "原镜头叠加的贴纸和文字"), false, true);
-				if (shown != stickersShown) practice.StickersShown = shown;
-			}
-			bool effects = G.LSwitchRow("粒子和光斑", practice.EffectsShown, "关闭后动作更清楚", practice.HasStickers, true);
-			if (effects != practice.EffectsShown) practice.EffectsShown = effects;
-			bool freeCamera = ReSekaiPlayerApp.HasOriginalCamera && !player.UseOriginalCamera;
-			bool blur = G.LSwitchRow("景深和模糊", practice.BlurShown, freeCamera ? "自由镜头下始终关闭" : "景深、柔焦、动态模糊和画面扭曲", true);
-			if (blur != practice.BlurShown) practice.BlurShown = blur;
+			GUILayout.Space(8f);
+			G.LHeading("辅助显示");
+			bool film = player.ShowsFilm();
+			bool mirror = G.LSwitch("镜像画面", practice.Mirror, null, "M", false, !film);
+			if (mirror != practice.Mirror) practice.Mirror = mirror;
+			if (!film) DrawMapSection();
 		}
 
 		private void DrawLoopSection()
 		{
-			G.LHeading("区间循环", "[ 起点　] 终点　L 开关");
+			G.LHeading("区间循环");
 			Rect card = G.LRect(112f);
 			G.Round(card, 14f, G.Raised);
-			string state = practice.LoopActive ? "循环中" : practice.HasLoopRange ? "已关闭" : practice.LoopStartMs >= 0L ? "还差终点" : "未设置";
+			string state = practice.LoopActive ? "循环中" : practice.HasLoopRange ? "已关闭" : practice.LoopStartMs >= 0L ? "未设置终点" : "未设置";
 			G.Text(new Rect(card.x + 12f, card.y + 8f, card.width - 24f, 18f), state, 12, practice.LoopActive ? LoopColor : G.TextDim, practice.LoopActive);
 			if (practice.HasLoopRange)
 			{
@@ -300,18 +272,16 @@ namespace ReSekai
 			if (pick == 0) SetLoopPoint(true);
 			else if (pick == 1) SetLoopPoint(false);
 			else if (pick == 2) practice.ClearLoop();
+			GUILayout.Space(5f);
 
 			bool enabled = GUI.enabled;
 			GUI.enabled = enabled && practice.HasLoopRange;
-			bool on = G.LSwitchRow("循环播放", practice.LoopEnabled, practice.HasLoopRange ? "播到终点后回到起点（L）" : "请先设置起点和终点", false, true);
+			bool on = G.LSwitch("循环播放", practice.LoopEnabled, null, "L", false, true);
 			GUI.enabled = enabled;
 			if (on != practice.LoopEnabled) SetLoop(on);
-			Rect gapRow = G.LRect(44f);
-			G.Line(new Rect(gapRow.x, gapRow.y, 96f, gapRow.height), "重来前停顿", 12, G.TextDim);
-			int gap = G.Segmented(new Rect(gapRow.x + 100f, gapRow.y, gapRow.width - 100f, gapRow.height), GapLabels, Array.IndexOf(ReSekaiPractice.Gaps, practice.GapSec), 12, -1, null, true);
+			int gap = G.LJoinedChoice("循环间隔", GapLabels, Array.IndexOf(ReSekaiPractice.Gaps, practice.GapSec), true, true);
 			if (gap >= 0) practice.GapSec = ReSekaiPractice.Gaps[gap];
-			G.LCaption("停顿时画面停在起点并倒数，便于摆好起始动作");
-			bool resume = G.LSwitchRow("继续播放前倒数", practice.ResumeCountdown, "暂停后按播放，先倒数 3 秒");
+			bool resume = G.LSwitch("播放前倒数 3 秒", practice.ResumeCountdown, null, null, true);
 			if (resume != practice.ResumeCountdown) practice.ResumeCountdown = resume;
 		}
 
@@ -324,13 +294,19 @@ namespace ReSekai
 				bookmarkRowsLaidOut = marks.Count;
 				renameRowLaidOut = selectedBookmark >= 0;
 			}
-			G.LHeading($"分段书签 {marks.Count}", Application.isMobilePlatform ? null : "按 B 在当前时间加");
-			if (G.LButton("在当前时间加书签", ReSekaiIcon.Plus)) AddBookmarkHere();
-			if (bookmarkRowsLaidOut == 0)
+			var head = G.LHeadingRow($"书签 {marks.Count}");
+			bool enabled = GUI.enabled;
+			GUI.enabled = enabled && marks.Count > 0;
+			if (G.HeadingButton(ref head, "清空"))
 			{
-				G.LCaption("按段落（前奏、A 段、副歌等）加书签；点击跳转，右侧按钮循环该段。");
-				return;
+				Ask($"清空全部 {marks.Count} 个书签？", () =>
+				{
+					practice.ClearBookmarks();
+					selectedBookmark = -1;
+				});
 			}
+			GUI.enabled = enabled;
+			if (bookmarkRowsLaidOut == 0) G.LCaption("暂无书签");
 			long now = player.Clock.CurrentTimeMs;
 			int current = -1;
 			for (int i = 0; i < marks.Count; i++)
@@ -355,7 +331,7 @@ namespace ReSekai
 				G.Text(new Rect(r.x + 12f, r.y, 70f, r.height), TimeText(mark.timeMs), 13, i == current ? G.AccentInk : G.TextDim, false, TextAnchor.MiddleLeft, false, ReSekaiFont.Mono);
 				G.Line(new Rect(r.x + 84f, r.y, r.width - 84f - 92f, r.height), mark.label, 14, G.TextColor, i == selectedBookmark);
 				bool looping = practice.LoopActive && practice.LoopStartMs == mark.timeMs;
-				if (G.Button(new Rect(r.xMax - 84f, r.y, 40f, 40f), null, ReSekaiIcon.Refresh, looping ? Look.Tinted : Look.Ghost, looping, "循环这一段（到下一个书签）", radius: 10f)) loop = i;
+				if (G.Button(new Rect(r.xMax - 84f, r.y, 40f, 40f), null, ReSekaiIcon.Refresh, looping ? Look.Tinted : Look.Ghost, looping, "循环该段", radius: 10f)) loop = i;
 				if (G.Button(new Rect(r.xMax - 40f, r.y, 40f, 40f), null, ReSekaiIcon.Trash, Look.Ghost, tip: "删除书签", radius: 10f)) remove = i;
 			}
 			if (loop >= 0)
@@ -374,9 +350,8 @@ namespace ReSekai
 				GUILayout.Space(2f);
 				var row = new G.Row(G.LRect(40f), 6f);
 				string clean = ReSekaiPractice.CleanLabel(bookmarkNameInput);
-				bool enabled = GUI.enabled;
 				GUI.enabled = enabled && clean.Length > 0 && clean != marks[selectedBookmark].label;
-				if (G.Button(row.FromRight(64f), "改名", ReSekaiIcon.None, Look.Panel, fontSize: 13))
+				if (G.Button(row.FromRight(64f), "重命名", ReSekaiIcon.None, Look.Panel, fontSize: 13))
 				{
 					practice.RenameBookmark(selectedBookmark, clean);
 					GUIUtility.keyboardControl = 0;
@@ -385,14 +360,7 @@ namespace ReSekai
 				bookmarkNameInput = G.TextField(row.Rest(), BookmarkFieldName, bookmarkNameInput, 24, "书签名称", ReSekaiIcon.None, ReSekaiFont.Ui, true, TextAnchor.MiddleLeft, 13);
 			}
 			GUILayout.Space(2f);
-			if (G.LButton("清除全部书签", ReSekaiIcon.Trash))
-			{
-				Ask($"删除这首的全部 {marks.Count} 个书签？", () =>
-				{
-					practice.ClearBookmarks();
-					selectedBookmark = -1;
-				});
-			}
+			if (G.KeyedButton(G.LRect(44f), "添加书签", "B", ReSekaiIcon.Plus)) AddBookmarkHere();
 		}
 
 		private bool nobody;
@@ -401,74 +369,8 @@ namespace ReSekai
 		private bool NobodyToPick()
 		{
 			ReSekaiFreeCamera cam = player.FreeCamera;
-			if (Event.current.type == EventType.Layout) nobody = player.CharacterCount == 0 && practice.Member < 0 && cam.TrackCharacterIndex < 0 && cam.LockOnCharacterIndex < 0;
+			if (Event.current.type == EventType.Layout) nobody = player.CharacterCount == 0 && cam.TrackCharacterIndex < 0 && cam.LockOnCharacterIndex < 0;
 			return nobody;
-		}
-
-		private void DrawMemberSection(float contentWidth)
-		{
-			ReSekaiFreeCamera cam = player.FreeCamera;
-			if (NobodyToPick())
-			{
-				G.LHeading("练习成员");
-				G.LCaption("当前台上没有演出者", (Color?)null);
-				return;
-			}
-			G.LHeading("练习成员", "只看一人、镜头跟拍");
-			string[] labels = MemberLabels();
-			int pick = Crowd ? DrawCrowd(contentWidth, labels[0], practice.Member) : G.LSegmented(labels, practice.Member + 1);
-			if (pick >= 0 && pick - 1 != practice.Member)
-			{
-				practice.SetMember(pick - 1, practice.Solo);
-				if (cam.TrackCharacterIndex >= 0)
-				{
-					if (pick > 0) cam.StartTracking(pick - 1, cam.TrackViewMode);
-					else cam.StopTracking();
-				}
-			}
-			// Always one line, so the switches below stay where they are when a member is picked.
-			// Asked again each time: in some shows another performer takes the place.
-			string who = practice.Member >= 0 ? ReSekaiPractice.MemberName(player.CharacterDataIdOf(practice.Member)) : null;
-			string away = practice.Member >= 0 && !OnStageNow(practice.Member) ? " · 现在不在台上" : string.Empty;
-			G.LCaption(who != null ? $"{practice.Member + 1} 号 · {who}{away}" : practice.Member >= 0 ? $"{practice.Member + 1} 号{away}" : "请先选择成员，再打开下面的开关",
-				practice.Member >= 0 ? G.TextDim : (Color?)null);
-			bool enabled = GUI.enabled;
-			GUI.enabled = enabled && practice.Member >= 0;
-			bool solo = G.LSwitchRow("只显示这个成员", practice.Solo, "其他成员不显示，录制时也一样", false, true);
-			// The state before the switch is drawn decides the rows under it (as 走位图's): switching tracking on adds them
-			// from the next layout pass, not within its own event.
-			bool tracking = cam.TrackCharacterIndex >= 0;
-			bool track = G.LSwitchRow("镜头跟拍", tracking, "镜头跟随成员，方向固定朝向舞台", true);
-			GUI.enabled = enabled;
-			if (solo != practice.Solo) practice.SetMember(practice.Member, solo);
-			if (track != tracking) SetTracking(track);
-			if (!tracking) return;
-			GUILayout.Space(4f);
-			int view = G.LSegmented(ReSekaiFreeCamera.TrackViewLabels, (int)cam.TrackViewMode);
-			if (view >= 0 && cam.TrackCharacterIndex >= 0)
-			{
-				cam.StartTracking(cam.TrackCharacterIndex, (ReSekaiFreeCamera.TrackView)view);
-				cam.ResetTrackAngle();
-			}
-			cam.TrackDistance = G.LSliderRow("距离", $"{cam.TrackDistance:F1} 米", cam.TrackDistance, ReSekaiFreeCamera.MinTrackDistance, 12f);
-			G.LCaption("正面：看脸；背面：在身后，与成员同向");
-			G.LCaption(Input.touchSupported
-				? "拖动右侧画面或左摇杆左右：环绕；摇杆前后或双指：远近"
-				: "拖动画面或 A/D：环绕；W/S 或滚轮：远近；Q/E：升降");
-		}
-
-		/// <summary>The free camera follows the chosen member; the content's own camera and the keyframe path give way.</summary>
-		private void SetTracking(bool on)
-		{
-			ReSekaiFreeCamera cam = player.FreeCamera;
-			if (!on || practice.Member < 0)
-			{
-				cam.StopTracking();
-				return;
-			}
-			player.UseOriginalCamera = false;
-			Timeline.PathPlaybackEnabled = false;
-			cam.StartTracking(practice.Member, cam.TrackViewMode);
 		}
 	}
 }

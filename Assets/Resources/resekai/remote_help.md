@@ -91,17 +91,19 @@ print(call("status"))
   - `characters`（人数）
   - `cast [{n,id,name,shown?}]`：台上的每个人（26 人都上场的 MV 是 26 个），`shown` 为 false 是这时不在台上
   - `cut_in`：正在显示第几段插入镜头（从 1 开始），0 表示主舞台
-  - `camera {position,forward,fov,follow,mode,keyframes,use_keyframes,track,track_view?,track_distance?}`
-  - `practice {mirror,loop {enabled,active,gap,start,end},counting_down,bookmarks [{index,time,label}],member,solo,stickers,has_stickers,effects,hidden_renderers,blur,blur_removed,blur_now,map}`
+  - `camera {position,forward,fov,dof,focus,focus_distance,follow,mode,keyframes,use_keyframes,track,track_view?,track_distance?}`
+  - `practice {mirror,loop {enabled,active,gap,start,end},counting_down,bookmarks [{index,time,label}],member,solo,cast,stickers,has_stickers,effects,hidden_renderers,blur,blur_removed,blur_now,map}`
   - `quality {active,output_size,render_size}`
   - `recorder {busy,stage,progress,status,last_result,last_output,last_ok}`
 
-### list_mvs `{query?, limit?=30, details?=false}`
-返回 `{total, shown, mvs:[{id, title, vocals?, slots?, special_cuts?}]}`，新歌在前。query 可以是歌名、读音或编号的一部分。
+### list_mvs `{query?, kind?, limit?=30, details?=false}`
+返回 `{total, shown, mvs:[{id, title, kinds, vocals?, slots?, special_cuts?}]}`，新歌在前。query 可以是歌名、读音或编号的一部分。
+`kinds` 是这首歌有哪几种 MV、每种由哪些已开启的区服收录，例如 `{"3d":["jp","cn"],"2d":["jp"]}`；`kind`（`3d`、`2d`、`original` 原版）只列出有这种 MV 的歌。2D 和原版 MV 是影像，没有成员、服装和自由镜头。
 details 时：`vocals [{id, name}]` 是演唱版本（セカイ版、原曲版、Another Vocal、cover 等，name 含歌手），`slots` 是位置数（台上有几人就是几：1–6，585 和 730 是 26），`special_cuts` 是这首歌有特殊镜头的角色编号（没有就不返回）。
 
-### play_mv `{id, vocal?, version?, original_members?, special_cuts?, members?}` / exit_mv `{}`
+### play_mv `{id, kind?, vocal?, version?, original_members?, special_cuts?, members?}` / exit_mv `{}`
 从列表页播放或退出 MV，调用后立刻返回，用 status 查看进度。
+- `kind`：`3d`、`2d` 或 `original`。不给时播放 3D MV，没有 3D 的歌播放影像。影像不能指定 `members`。
 - `vocal`：演唱版本编号，不给就用列表页上选着的（换歌时为游戏的默认版本）。
 - `version`：`sekai` 或 `original`，只对有两套成员的 MV 有效（游戏的「楽曲の初期設定」）。换版本会把位置重置成那一版的原版成员。
 - `original_members`：true 时用 MV 自带的角色和服装，不用位置上的。给了 `members` 又没给它时，用 members 里的角色。
@@ -123,19 +125,20 @@ action 可选：
 
 返回 `{time, paused, speed, chapter}`（chapter 为歌名）。歌曲播完会停在结尾，play 从头开始。
 
-### camera `{original?, preset?, position?, look_at?, fov?, roll?, follow?, use_keyframes, track?, track_view?, track_distance?}`
+### camera `{original?, preset?, position?, look_at?, fov?, roll?, dof?, focus?, focus_distance?, follow?, use_keyframes, track?, track_view?, track_distance?}`
 - `{"original":true}`：切回 MV 原镜头。
 - 其余参数直接摆自由镜头机位（从 MV 原镜头当前的位置开始）。preset 可选 front、close、high、left、right。
 - 改机位会关掉关键帧机位，除非同时传 `use_keyframes:true`。
 - 只传 `{"use_keyframes":true}` 就是打开关键帧机位。
 - `follow`：镜头看向第 n 个角色，只转向、不移动。
+- `dof`：自由镜头的虚化（景深强度），0–100，0 为关闭。`focus`：0 自动（看向或跟拍的角色，没有就取最靠近画面中央的），n 第 n 个角色，-1 手动；`focus_distance`：手动对焦距离（米，0.5–50），只给它就转为手动。practice 的 `blur` 关掉时虚化也不显示。
 - `track`：跟拍第 n 个角色（0 停止，机位留在原处）。镜头随这个角色在舞台上移动，方向固定、不随角色转身：`track_view` 为 front（从观众席方向，面对面看脸）、back（在身后，和角色同一朝向）、left、right、top（俯视），`track_distance` 为距离（米，1.5–20，默认 5）。开始跟拍时视角设为 40°，同时给的 fov 优先。用手绕着转过之后，再给一次 track_view（同一个也行）会转回这个方向本来的角度。给 preset、position 或 look_at 会停止跟拍。
 
 返回当前机位，其中 mode 为 original 或 free。
 
 ### keyframes `{action, …}`
 编辑用户的镜头关键帧（运镜）。所有 action 都返回：
-- `keyframes:[{index,time,ease,position,forward,fov,roll,follow}]`
+- `keyframes:[{index,time,ease,position,forward,fov,roll,dof,focus,focus_distance,follow}]`
 - `use_keyframes`
 - `can_undo`、`can_redo`
 - `schemes`（已保存的方案名）
@@ -144,10 +147,10 @@ action 可选：
 - `list`：只读。
 - `set {keyframes:[…]}`：整套替换，作为一步可以撤销。
   - 每项需要 `time`、`position`，以及 `look_at` 或 `forward`。
-  - 可选字段：`fov`（默认 50）、`roll`（默认 0）、`follow`（默认 0）、`ease`（默认 smooth）。
+  - 可选字段：`fov`（默认 50）、`roll`（默认 0）、`dof`（默认 0）、`focus`（默认 0）、`focus_distance`、`follow`（默认 0）、`ease`（默认 smooth）。
   - list 输出的数组可以原样传回给 set。
   - 两个关键帧至少间隔 0.01 秒。
-- `add {time?, position?, look_at?/forward?, fov?, roll?, follow?, ease?}`：添加一个关键帧。没给的机位参数取当前机位。
+- `add {time?, position?, look_at?/forward?, fov?, roll?, dof?, focus?, focus_distance?, follow?, ease?}`：添加一个关键帧。没给的机位参数取当前机位。
 - `update {index, …}`：修改第 index 个（从 1 开始）。给 time 就把它移到这一秒。
 - `delete {index}`、`clear`、`undo`、`redo`。
 - 命名方案（用户可以在界面里切换）：
@@ -186,15 +189,16 @@ action 可选：
 - encoder_args（仅 record）：附加编码参数，ffmpeg 写法，例如 `"-maxrate 40M -bufsize 80M"` 或 `"-x265-params aq-mode=3:psy-rd=2.0"`。接在其他设置之后，同一项以它为准；空字符串清除。只接受调整编码器的选项，不能改输入、输出和滤镜。
 - 显卡内存不够时会自动降档，status 的 quality.active 显示实际用的设置。
 
-### practice `{mirror?, loop_start?, loop_end?, loop?, clear_loop?, gap?, bookmark?, index?, time?, label?, member?, solo?, stickers?, effects?, blur?, map?, map_size?, map_side?, map_camera?}`
-学舞蹈用的练习功能，和界面「练习」抽屉是同一份。不给参数只返回状态（字段同 status 的 practice，另加 time、paused）。
+### practice `{mirror?, loop_start?, loop_end?, loop?, clear_loop?, gap?, bookmark?, index?, time?, label?, member?, solo?, cast?, stickers?, effects?, blur?, map?, map_size?, map_side?, map_camera?}`
+学舞蹈用的练习功能，与界面的「练习」「画面」抽屉同步。不给参数只返回状态（字段同 status 的 practice，另加 time、paused）。
 - `mirror`：屏幕画面左右镜像。截图（ui=false）和录像不镜像；ui=true 截的是屏幕，是镜像的。
 - 区间循环：`loop_start`、`loop_end`（秒），两个都给就打开循环；`loop` 开关（打开时不在区间里会跳到起点）；`clear_loop:true` 清除。放到终点时回到起点。`gap`（0–3 秒）：回到起点后先暂停倒数这么久再接着放，倒数时 `counting_down` 为 true。录制时不循环。
 - 书签：`bookmark` 为 add（`time` 默认当前时间，可带 `label`）、rename（`index`、`label`）、delete（`index`）、go（`index`，跳过去）、loop（`index`：从这个书签到下一个设为循环并跳到开头）、clear。
 - `member`（从 1 开始）加 `solo:true`：只显示这个成员，其他人不画出来（截图、录像和舞台大屏里也是）。跟拍用 camera 的 track。
+- `cast`：显示哪些角色。`"all"` 全部，`"none"` 都不显示（只剩舞台），或成员序号的数组，例如 `[1,3]`。手里的道具和 cut-in 里的同一角色一起处理，截图、录像和舞台大屏里也是；只对这一次播放有效。`solo:true` 等于只有 `member` 一人的数组。
 - `stickers`：MV 原镜头叠在画面上的贴纸、文字和画框（`has_stickers` 表示这首 MV 有没有）。自由镜头下总是隐藏。
 - `effects`：粒子和光斑特效。
-- `blur`：景深、柔焦、动感/放射模糊和画面扭曲（内容自带的画面后期）。自由镜头下总是关掉（这些是给 MV 原镜头调的）。status 的 `blur_now` 列出内容此刻打开的种类（depth_of_field、soft_focus、motion_blur、distortion，不管开关），`blur_removed` 为 true 表示正被去掉。
+- `blur`：景深、柔焦、动感/放射模糊和画面扭曲（内容自带的画面后期）。自由镜头下内容自带的总是关掉（这些是给 MV 原镜头调的），只有自己用 camera 的 `dof` 设的虚化。status 的 `blur_now` 列出内容此刻打开的种类（depth_of_field、soft_focus、motion_blur、distortion，不管开关），`blur_removed` 为 true 表示正被去掉。
 - `map`：走位图（屏幕上的俯视小图，录像里没有）。`map_size` 为 small、medium、large；`map_side` 为 auto、top、bottom，表示观众在图的哪边（auto：镜像时在上，否则在下）；`map_camera` 画出相机和它拍到的范围（默认开）。打开时状态里的 `map` 有：
   - `centre`：地图中心。`[0,0]` 是主舞台；不是时画面在另一处布景，下面的位置都从那里算起。单位是米，x 向观众的右边，y 远离观众。
   - `members [{n,on_stage,x,y,in_picture,facing}]`：`on_stage` 为 false 表示此刻不在这处布景或没有显示；`in_picture` 表示在画面里；`facing` 为 0 时身体正对观众，90 朝观众的右边。插入镜头里是镜头中的人。
@@ -213,7 +217,7 @@ action 可选：
   - `ease`：smoothstep，两端速度为 0，也就是缓入缓出。
   - `cut`：镜头停在上一个关键帧的机位，到这个关键帧的时刻直接跳过来。用它来分镜头。
 - **插值方式**：
-  - 位置、朝向、fov、roll 都用同一个插值权重。
+  - 位置、朝向、fov、roll、dof 都用同一个插值权重。前后两帧 `focus` 不同时，焦点从前一个目标慢慢移到后一个。
   - 朝向按四元数插值，插值的是方向，不是 look_at 那个点。所以两个关键帧看向不同的目标时，中间不一定一直对着某个点。要一直对准一个在移动的人，就加密关键帧，或者用 follow。
   - look_at 只在写入时换算成朝向，关键帧里存的是 position 和朝向（list 里的 forward）。
 - **follow**：

@@ -219,16 +219,11 @@ namespace ReSekai
 			lock (failedPaths) return failedPaths.Contains(storagePath);
 		}
 
-		private static string patchedDirectory;
-
-		/// <summary>Main thread only; the worker threads of <see cref="PrepareAsync"/> read the cached value.</summary>
-		public static string PatchedDirectory => patchedDirectory ?? (patchedDirectory = ReSekaiPaths.Patched);
-
 		private static string GetPatchedPath(string storagePath, bool readable, bool fixShaders = false)
 		{
 			var info = new FileInfo(storagePath);
 			string suffix = (readable ? "_r" : string.Empty) + (fixShaders ? "_h" : string.Empty);
-			return Path.Combine(PatchedDirectory, $"{PatchedPrefix(storagePath)}_{(info.Exists ? info.Length : 0L):x}_{(info.Exists ? info.LastWriteTimeUtc.Ticks : 0L):x}_v{PatchVersion}{suffix}.ab");
+			return Path.Combine(ReSekaiPaths.PatchedFor(storagePath), $"{PatchedPrefix(storagePath)}_{(info.Exists ? info.Length : 0L):x}_{(info.Exists ? info.LastWriteTimeUtc.Ticks : 0L):x}_v{PatchVersion}{suffix}.ab");
 		}
 
 		/// <summary>Start of the converted copy's file name: a hash of the downloaded file's path.</summary>
@@ -291,7 +286,6 @@ namespace ReSekai
 		{
 #if UNITY_STANDALONE && !UNITY_EDITOR
 			int platform = GetRuntimeTargetPlatform();
-			_ = PatchedDirectory;
 			// Thousands of files for a character's costumes: not looked for on the main thread.
 			var todo = new List<string>();
 			await UniTask.RunOnThreadPool(() =>

@@ -530,9 +530,10 @@ namespace Sekai.MVPlayer
 			if (adjustable && now == pathAppliedMs && ReplayTimeline.Revision == pathAppliedRevision) return;
 			pathAppliedMs = now;
 			pathAppliedRevision = ReplayTimeline.Revision;
-			if (ReplayTimeline.Evaluate(Clock.CurrentTimeSec * 1000.0, out Vector3 pos, out Quaternion rot, out float fov, out float roll, out int lockOnIdx))
+			if (ReplayTimeline.Evaluate(Clock.CurrentTimeSec * 1000.0, out Vector3 pos, out Quaternion rot, out float fov, out float roll, out int lockOnIdx, out ReSekaiLensPull lens))
 			{
 				freeCamera.SetPoseImmediate(pos, rot, fov, roll, lockOnIdx);
+				freeCamera.SetLens(lens);
 				if (lockOnIdx >= 0)
 				{
 					freeCamera.UpdateLockOnAim();
@@ -547,7 +548,8 @@ namespace Sekai.MVPlayer
 			get
 			{
 				if (cameraMode != CameraMode.Free || !ReplayTimeline.PathPlaybackEnabled || !Clock.IsPaused || ReplayTimeline.Keyframes.Count == 0) return false;
-				if (!ReplayTimeline.Evaluate(Clock.CurrentTimeSec * 1000.0, out Vector3 pos, out Quaternion rot, out float fov, out float roll, out int lockOnIdx)) return false;
+				if (!ReplayTimeline.Evaluate(Clock.CurrentTimeSec * 1000.0, out Vector3 pos, out Quaternion rot, out float fov, out float roll, out int lockOnIdx, out _)) return false;
+				if (freeCamera.LensAdjusted) return true;
 				if (lockOnIdx != freeCamera.LockOnCharacterIndex) return true;
 				if ((pos - freeCamera.Position).sqrMagnitude > 1e-4f || Mathf.Abs(fov - freeCamera.FieldOfView) > 0.05f || Mathf.Abs(roll - freeCamera.Roll) > 0.05f) return true;
 				return lockOnIdx < 0 && Quaternion.Angle(Quaternion.Euler(rot.eulerAngles.x, rot.eulerAngles.y, roll), freeCamera.CurrentRotation) > 0.1f;
@@ -710,7 +712,7 @@ namespace Sekai.MVPlayer
 			if (cameraMode != CameraMode.Free) SetCameraMode(CameraMode.Free);
 			bool existed = ReplayTimeline.FindAt(timeMs) != null;
 			var kf = ReplayTimeline.AddOrUpdateKeyframe(timeMs, freeCamera.Position, freeCamera.CurrentRotation,
-				freeCamera.FieldOfView, freeCamera.Roll, freeCamera.LockOnCharacterIndex);
+				freeCamera.FieldOfView, freeCamera.Roll, freeCamera.LockOnCharacterIndex, freeCamera.Lens);
 			SaveKeyframes();
 			hud.Toast($"{(existed ? "已更新" : "已添加")}关键帧 {ReSekaiClock.FormatTimeMs(timeMs - Clock.StartMs)}（共 {ReplayTimeline.Keyframes.Count} 个）");
 			return kf;

@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.IO.Compression;
 using System.Linq;
 using MessagePack;
 using Newtonsoft.Json;
@@ -17,15 +16,16 @@ namespace Sekai.MVPlayer
 	}
 
 	/// <summary>
-	/// What another region has and Japan has not, worked out from both regions' tables: a costume counts as Japan's when
-	/// Japan has the same model in the same colour for the same character and unit. Model numbers are the same in all
+	/// What another region has, worked out from its tables and Japan's: what Japan has not, whole, and which of Japan's
+	/// costumes and songs it has too, with its names and dates. A costume counts as Japan's when Japan has the same model in
+	/// the same colour for the same character and unit. Model numbers are the same in all
 	/// regions, costume ids are not, so the ids are made anew from the model number (<see cref="NewId"/>): they stay the
 	/// same whatever either region adds later. Plain data and files, runs off the main thread.
 	/// </summary>
 	public sealed class MVServerCostumes
 	{
 		/// <summary>Counted up when the rules below change: saved results are made again.</summary>
-		public const string Rules = "5";
+		public const string Rules = "6";
 
 		public static readonly string[] Tables =
 		{
@@ -48,16 +48,30 @@ namespace Sekai.MVPlayer
 		public MasterCostume3dModelNotAvailablePattern[] NotAvailable;
 		public List<MVServerBundle> Bundles;
 
+		/// <summary>Japan's costumes this region has too, by Japan's id.</summary>
+		public Dictionary<int, SharedCostume> Shared;
+
+		public struct SharedCostume
+		{
+			public string Name;
+			public long Published;
+		}
+
 		public MasterMusicAll[] Songs;
 		public MasterMusicCategory[] SongCategories;
 		public MasterOutsideCharacter[] Singers;
 
+		/// <summary>Every song of the region, Japan's or not.</summary>
+		public Dictionary<int, MVServerSongs.Song> AllSongs;
+
+		/// <summary>Versions sung only here, of songs Japan has.</summary>
+		public MasterMusicVocal[] Vocals;
+
+		/// <summary>The sound files of all versions it has.</summary>
+		public HashSet<string> VocalNames;
+
 		/// <summary>The versions it was made from.</summary>
 		public string Key;
-
-		public static string TableFile(string folder, string table) => Path.Combine(folder, table + ".json.gz");
-
-		public static string BundleFile(string folder) => Path.Combine(folder, "bundles" + ReSekaiSourcePlatform.CacheTag + ".bin");
 
 		public static int NewId(int number, int characterId, int colorId, int part) => FirstId + number * 10_000 + characterId * 100 + colorId * 10 + part;
 
@@ -65,6 +79,20 @@ namespace Sekai.MVPlayer
 		public static int NewGroupId(int number, int characterId) => FirstId + number * 1000 + characterId;
 
 		// ---------------------------------------------------------------- the other region's bundle list
+
+		/// <summary>The same out of a mirror's index: everything is at one place there.</summary>
+		public static List<MVServerBundle> Choose(AssetBundleInfo index, string server, string root, bool hasHashes)
+		{
+			var all = new Dictionary<string, MVServerBundle>(StringComparer.Ordinal);
+			foreach (AssetBundleElement e in index.bundles.Values)
+			{
+				e.cacheDirectoryName = $"{ReSekaiPaths.ServerPrefix}{server}/{e.cacheDirectoryName}";
+				all[e.bundleName] = new MVServerBundle { Element = e, Url = root + e.bundleName + (string.IsNullOrEmpty(e.hash) ? string.Empty : "?h=" + e.hash) };
+				// The game's own list has none on the servers in China, Taiwan and Korea, and a file is named by its crc then: the same name from either source.
+				if (!hasHashes && e.crc != 0u) e.hash = string.Empty;
+			}
+			return Choose(all);
+		}
 
 		/// <summary>The character models and song bundles of the game's manifest, with what they depend on. Its elements carry a folder each (downloadPath).</summary>
 		public static List<MVServerBundle> ReadManifest(byte[] bytes, string server, string root)
@@ -91,6 +119,11 @@ namespace Sekai.MVPlayer
 					all[b.Element.bundleName] = b;
 				}
 			}
+			return Choose(all);
+		}
+
+		private static List<MVServerBundle> Choose(Dictionary<string, MVServerBundle> all)
+		{
 			var result = new List<MVServerBundle>();
 			var seen = new HashSet<string>(StringComparer.Ordinal);
 			var next = new Stack<string>(all.Keys.Where(n => n.StartsWith(ModelRoot, StringComparison.Ordinal) || MVServerSongs.IsSongBundle(n)));
@@ -145,8 +178,8 @@ namespace Sekai.MVPlayer
 				{
 				case "bundleName": e.bundleName = MessagePackBinary.ReadString(bytes, at, out size); break;
 				case "cacheFileName": e.cacheFileName = MessagePackBinary.ReadString(bytes, at, out size); break;
-				// A folder of its own in the cache all apps share: ReSekaiCache leaves it alone when it sweeps old versions.
-				case "cacheDirectoryName": e.cacheDirectoryName = $"{ReSekaiCache.ServerPrefix}{server}/{MessagePackBinary.ReadString(bytes, at, out size)}"; break;
+				// In the folder of this region (ReSekaiPaths.BundleFolder).
+				case "cacheDirectoryName": e.cacheDirectoryName = $"{ReSekaiPaths.ServerPrefix}{server}/{MessagePackBinary.ReadString(bytes, at, out size)}"; break;
 				case "hash": e.hash = MessagePackBinary.ReadString(bytes, at, out size); break;
 				case "category": e.category = MessagePackBinary.ReadString(bytes, at, out size); break;
 				case "downloadPath": path = MessagePackBinary.ReadString(bytes, at, out size); break;
@@ -235,6 +268,24 @@ namespace Sekai.MVPlayer
 				foreach (MasterMusicAll song in Songs) Block(CP.BinarySerializer.Serialize(song));   // no formatter for a list of them
 				Block(CP.BinarySerializer.Serialize(SongCategories));
 				Block(CP.BinarySerializer.Serialize(Singers));
+				Block(CP.BinarySerializer.Serialize(Vocals));
+				w.Write(Shared.Count);
+				foreach (KeyValuePair<int, SharedCostume> c in Shared)
+				{
+					w.Write(c.Key);
+					w.Write(c.Value.Name ?? string.Empty);
+					w.Write(c.Value.Published);
+				}
+				w.Write(AllSongs.Count);
+				foreach (KeyValuePair<int, MVServerSongs.Song> s in AllSongs)
+				{
+					w.Write(s.Key);
+					w.Write(s.Value.Title ?? string.Empty);
+					w.Write(s.Value.Published);
+					w.Write((byte)s.Value.Kinds);
+				}
+				w.Write(VocalNames.Count);
+				foreach (string name in VocalNames) w.Write(name);
 				w.Flush();
 				return stream.ToArray();
 			}
@@ -250,7 +301,7 @@ namespace Sekai.MVPlayer
 				{
 					if (r.ReadString() != key) return null;
 					byte[] Block() => r.ReadBytes(r.ReadInt32());
-					return new MVServerCostumes
+					var set = new MVServerCostumes
 					{
 						Costumes = CP.BinarySerializer.Deserialize<MasterCostume3D[]>(Block()),
 						Models = CP.BinarySerializer.Deserialize<MasterCostume3DModel[]>(Block()),
@@ -259,8 +310,14 @@ namespace Sekai.MVPlayer
 						Bundles = ReadBundles(new BinaryReader(new MemoryStream(Block()))),
 						Songs = Enumerable.Range(0, r.ReadInt32()).Select(_ => CP.BinarySerializer.Deserialize<MasterMusicAll>(Block())).ToArray(),
 						SongCategories = CP.BinarySerializer.Deserialize<MasterMusicCategory[]>(Block()),
-						Singers = CP.BinarySerializer.Deserialize<MasterOutsideCharacter[]>(Block())
+						Singers = CP.BinarySerializer.Deserialize<MasterOutsideCharacter[]>(Block()),
+						Vocals = CP.BinarySerializer.Deserialize<MasterMusicVocal[]>(Block()),
+						Shared = new Dictionary<int, SharedCostume>(), AllSongs = new Dictionary<int, MVServerSongs.Song>(), VocalNames = new HashSet<string>(StringComparer.Ordinal)
 					};
+					for (int n = r.ReadInt32(); n > 0; n--) set.Shared[r.ReadInt32()] = new SharedCostume { Name = r.ReadString(), Published = r.ReadInt64() };
+					for (int n = r.ReadInt32(); n > 0; n--) set.AllSongs[r.ReadInt32()] = new MVServerSongs.Song { Title = r.ReadString(), Published = r.ReadInt64(), Kinds = (MVKind)r.ReadByte() };
+					for (int n = r.ReadInt32(); n > 0; n--) set.VocalNames.Add(r.ReadString());
+					return set;
 				}
 			}
 			catch (Exception ex)
@@ -294,7 +351,7 @@ namespace Sekai.MVPlayer
 		}
 
 		internal static JsonTextReader Open(string folder, string table) =>
-			new JsonTextReader(new StreamReader(new GZipStream(File.OpenRead(TableFile(folder, table)), CompressionMode.Decompress))) { DateParseHandling = DateParseHandling.None };
+			new JsonTextReader(new StreamReader(ReSekaiTables.Open(folder, table))) { DateParseHandling = DateParseHandling.None };
 
 		private static int Int(Dictionary<string, object> row, string name) => row.TryGetValue(name, out object v) ? Convert.ToInt32(v) : 0;
 
@@ -394,10 +451,10 @@ namespace Sekai.MVPlayer
 			string.Join("|", part, character.ToString(), unit, model, string.IsNullOrEmpty(color) ? string.Empty : color, string.IsNullOrEmpty(head) ? string.Empty : head);
 
 		/// <param name="figures">Character id to the name of its body's build in bundle names (ladies_m).</param>
-		public static MVServerCostumes Build(MVServer server, string folder, HashSet<int> japanSongs, Dictionary<int, MasterCostume3D> japan, Dictionary<int, MasterCostume3DModel[]> japanModels, Dictionary<int, string> figures)
+		public static MVServerCostumes Build(MVServer server, string folder, string listFile, Dictionary<int, MVServerSongs.JapanSong> japanSongs, Dictionary<int, MasterCostume3D> japan, Dictionary<int, MasterCostume3DModel[]> japanModels, Dictionary<int, string> figures)
 		{
-			// Japan's models: which there are, and the hair costume each hair model has (the other region may number it differently).
-			var known = new HashSet<string>(StringComparer.Ordinal);
+			// Japan's models: whose they are, and the hair costume each hair model has (the other region may number it differently).
+			var known = new Dictionary<string, List<int>>(StringComparer.Ordinal);
 			var japanHairs = new Dictionary<string, int>(StringComparer.Ordinal);
 			foreach (KeyValuePair<int, MasterCostume3DModel[]> pair in japanModels)
 			{
@@ -405,7 +462,8 @@ namespace Sekai.MVPlayer
 				foreach (MasterCostume3DModel m in pair.Value)
 				{
 					string key = KeyOf(c.partType, c.characterId, m.unit, m.assetbundleName, m.colorAssetbundleName, m.headCostume3dAssetbundleType);
-					known.Add(key);
+					if (!known.TryGetValue(key, out List<int> same)) known[key] = same = new List<int>(1);
+					if (!same.Contains(c.id)) same.Add(c.id);
 					if (c.CostumePartType == CostumePartType.hair) japanHairs[key] = c.id;
 				}
 			}
@@ -424,7 +482,7 @@ namespace Sekai.MVPlayer
 			if (!server.IsGlobal) FillFromGroups(folder, rows);
 
 			Dictionary<string, MVServerBundle> bundles;
-			using (var r = new BinaryReader(new MemoryStream(File.ReadAllBytes(BundleFile(folder))))) bundles = ReadBundles(r).ToDictionary(b => b.Element.bundleName, StringComparer.Ordinal);
+			using (var r = new BinaryReader(new MemoryStream(File.ReadAllBytes(listFile)))) bundles = ReadBundles(r).ToDictionary(b => b.Element.bundleName, StringComparer.Ordinal);
 			Model[] allModels = server.IsGlobal ? ReadPlainModels(folder) : ReadModels(folder);
 			// A damaged file can still read as an empty one; that is not a region without costumes.
 			if (rows.Count == 0 || allModels.Length == 0 || bundles.Count == 0)
@@ -433,6 +491,7 @@ namespace Sekai.MVPlayer
 			}
 			List<string> faces = bundles.Keys.Where(n => n.Contains("/face/")).ToList();
 
+			var shared = new Dictionary<int, SharedCostume>();
 			var chosen = new Dictionary<int, List<Model>>();
 			var hairIds = new Dictionary<int, int>();   // the other region's hair costume to Japan's, or to the new one
 			var used = new HashSet<string>(StringComparer.Ordinal);
@@ -442,8 +501,13 @@ namespace Sekai.MVPlayer
 				if (!rows.TryGetValue(m.CostumeId, out Row row)) continue;
 				int character = row.Character;
 				string key = KeyOf(row.Part, character, m.Unit, m.Name, m.Color, m.Head);
-				if (known.Contains(key))
+				if (known.TryGetValue(key, out List<int> japans))
 				{
+					foreach (int id in japans)
+					{
+						// Several of the region's rows for one of Japan's: the first that is out.
+						if (!shared.TryGetValue(id, out SharedCostume have) || row.Published < have.Published) shared[id] = new SharedCostume { Name = row.Title?.Trim(), Published = row.Published };
+					}
 					if (japanHairs.TryGetValue(key, out int hair)) hairIds[m.CostumeId] = hair;
 					continue;
 				}
@@ -528,7 +592,8 @@ namespace Sekai.MVPlayer
 				notAvailable.Add(row);
 			}
 
-			MVServerSongs.Build(Array.IndexOf(MVServers.All, server), folder, japanSongs, bundles, used, out MasterMusicAll[] songs, out MasterMusicCategory[] songCategories, out MasterOutsideCharacter[] singers);
+			var result = new MVServerCostumes { Costumes = costumes.ToArray(), Models = models.ToArray(), DefaultHairs = defaults.ToArray(), NotAvailable = notAvailable.ToArray(), Shared = shared };
+			MVServerSongs.Build(Array.IndexOf(MVServers.Others, server), folder, japanSongs, bundles, used, result);
 
 			// The bundles with everything they depend on; what Japan has too is Japan's when they are added.
 			var list2 = new List<MVServerBundle>();
@@ -546,7 +611,8 @@ namespace Sekai.MVPlayer
 					b.Element.dependencies = b.Element.dependencies.Append(LiveShaders).ToArray();
 				}
 			}
-			return new MVServerCostumes { Costumes = costumes.ToArray(), Models = models.ToArray(), DefaultHairs = defaults.ToArray(), NotAvailable = notAvailable.ToArray(), Bundles = list2, Songs = songs, SongCategories = songCategories, Singers = singers };
+			result.Bundles = list2;
+			return result;
 		}
 
 		/// <summary>Names, characters, rarity and dates are the group's, colour names in a table of their own. Rows without a group go.</summary>

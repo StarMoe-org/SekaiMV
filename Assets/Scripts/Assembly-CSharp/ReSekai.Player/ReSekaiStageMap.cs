@@ -16,7 +16,7 @@ namespace ReSekai
 		public enum Side { Auto, Top, Bottom }
 
 		public static readonly string[] SizeNames = { "小", "中", "大" };
-		public static readonly string[] SideNames = { "自动", "观众在上", "观众在下" };
+		public static readonly string[] SideNames = { "自动", "上方", "下方" };
 
 		/// <summary>Farther out than this a member is parked off the stage, or on another set.</summary>
 		public const float MaxHalfX = 9f, MaxHalfY = 7f;

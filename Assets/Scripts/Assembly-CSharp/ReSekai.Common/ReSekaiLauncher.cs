@@ -31,10 +31,6 @@ namespace ReSekai
 		{
 			/// <summary>Name of the app's own page in the header, e.g. 演出.</summary>
 			public string Page;
-			public Func<string> MasterUrl;
-			public Action<string> SetMasterUrl;
-			public string[] SourceNames;
-			public string[] SourceUrls;
 			/// <summary>Sync again; true also fetches a new download signature.</summary>
 			public Action<bool> Sync;
 			/// <summary>The download cache was emptied: forget what was loaded from it.</summary>
@@ -46,6 +42,12 @@ namespace ReSekai
 			/// <summary>The app's own settings cards, after the shared ones of each column.</summary>
 			public Action<Sheet> LeftCards;
 			public Action<Sheet> RightCards;
+			/// <summary>In place of the card 数据来源: an app that uses more servers than Japan's.</summary>
+			public Action<Sheet> DataCard;
+			/// <summary>What else is synced behind the page: whether that goes on (0..1, or -1 when it cannot be told), and whether some of it failed (<see cref="FailedCard"/> says what).</summary>
+			public Func<(bool running, float progress, bool failed)> OtherSync;
+			/// <summary>The settings card that says what failed.</summary>
+			public string FailedCard;
 			/// <summary>下载 (<see cref="ReSekaiDownloads"/>): the page, its settings and the header's count. Null: an app without.</summary>
 			public ReSekaiDownloadsPage.App Downloads;
 		}
@@ -99,7 +101,7 @@ namespace ReSekai
 			showCardLeft = 3;   // the cards above get their heights in the first frames
 		}
 		private float settingsHeight;
-		private string urlInput;
+		private ReSekaiSourceEditor sources;
 		private Task<long> cacheSize;
 		private string cacheRootInput;
 		private string cacheMessage;
@@ -390,6 +392,7 @@ namespace ReSekai
 
 			compact = area.height < 520f || area.width < 760f;
 			GUI.enabled = !Asking && !appModal && !(Downloads != null && Downloads.Modal);
+			G.Covered = !GUI.enabled;
 			float headerHeight = compact ? 56f : 76f;
 			headerBottom = area.y + headerHeight;
 			DrawHeader(new Rect(area.x, area.y, area.width, headerHeight));
@@ -403,17 +406,20 @@ namespace ReSekai
 		{
 			G.Fill(G.Full, G.ModalScrim);
 			GUI.enabled = !Asking;
+			G.Covered = Asking;
 		}
 
 		/// <summary>End of OnGUI: the question, the message, the tooltip.</summary>
 		public void End()
 		{
 			GUI.enabled = true;
+			G.Covered = false;
 			if (Downloads != null && Downloads.Modal)
 			{
 				BeginModal();
 				Downloads.DrawModal();
 				GUI.enabled = true;
+				G.Covered = false;
 			}
 			if (Asking) DrawAsk();
 			// Messages at the top centre, just below the header (on the download page below its buttons): never over the page's bottom bar.
@@ -487,27 +493,34 @@ namespace ReSekai
 			var right = new G.Row(tabs.xMax + 12f, r.xMax - pad, r.y, r.height, 10f);
 			// On a phone there is room for one of the two; a sync that went well says the least.
 			G.Row before = right;
-			if (!compact || Net != NetState.Online || (busy && busyIsSync)) DrawSyncChip(ref right);
+			(bool running, float progress, bool failed) others = host.OtherSync != null ? host.OtherSync() : default;
+			if (!compact || Net != NetState.Online || (busy && busyIsSync) || others.running || others.failed) DrawSyncChip(ref right, others);
 			bool downloading = Downloads != null && Downloads.DrawChip(ref right, compact);
-			if (!downloading && right.Right == before.Right) DrawSyncChip(ref right);
+			if (!downloading && right.Right == before.Right) DrawSyncChip(ref right, others);
 			if (ReSekaiRemote.IsRunning) DrawRemoteChip(ref right);
 			if (ReSekaiUpdate.Newer || ReSekaiUpdate.Busy) DrawUpdateChip(ref right);
 		}
 
-		private void DrawSyncChip(ref G.Row row)
+		private static readonly string[] ChipTexts = { "同步中 100%", "同步失败", "离线", "已同步", "未同步" };
+
+		/// <summary>Always as wide as its longest text, so that what is beside it stays where it is.</summary>
+		private void DrawSyncChip(ref G.Row row, (bool running, float progress, bool failed) others)
 		{
 			float height = compact ? 36f : 44f;
-			bool syncing = busy && busyIsSync;
-			string text;
+			bool own = busy && busyIsSync, syncing = own || !busy && others.running && Net != NetState.Failed;
+			bool othersFailed = !syncing && others.failed && Net != NetState.Failed && Net != NetState.Offline;
+			string text, tip = null;
 			Color ink = G.TextColor, edge = G.Colors.Edge, fill = G.PanelColor, dot = G.AccentColor;
 			if (syncing)
 			{
-				text = Progress > 0.01f ? $"同步中 {Mathf.RoundToInt(Progress * 100f)}%" : "同步中";
+				float done = own ? Progress : others.progress;
+				text = done > 0.01f ? $"同步中 {Mathf.RoundToInt(done * 100f)}%" : "同步中";
 				edge = G.AccentLight;
 			}
-			else if (Net == NetState.Failed)
+			else if (Net == NetState.Failed || othersFailed)
 			{
-				text = compact ? "同步失败" : "同步失败 · 点击重试";
+				text = "同步失败";
+				tip = othersFailed ? "点击查看原因" : "点击重试";
 				ink = G.DangerText;
 				edge = G.Alpha(G.CutColor, 0.55f);
 				fill = G.Colors.DangerFill;
@@ -515,7 +528,8 @@ namespace ReSekai
 			}
 			else if (Net == NetState.Offline)
 			{
-				text = compact ? "离线" : "离线 · 仅可使用已下载内容";
+				text = "离线";
+				tip = "仅可使用已下载内容，点击重新同步";
 				ink = G.WarnColor;
 				edge = G.Alpha(G.WarnColor, 0.5f);
 				fill = G.Colors.WarnFill;
@@ -531,15 +545,18 @@ namespace ReSekai
 				ink = G.TextDim;
 				dot = G.TextFaint;
 			}
-			float textWidth = G.Measure(text, 13, true);
-			float width = Mathf.Ceil(16f + 8f + 8f + textWidth + (syncing ? 0f : 10f + 16f) + 16f);
+			float textWidth = 0f;
+			foreach (string t in ChipTexts) textWidth = Mathf.Max(textWidth, G.Measure(t, 13, true));
+			float width = Mathf.Ceil(16f + 8f + 8f + textWidth + (compact ? 4f : 10f + 16f) + 16f);
 			Rect r = row.FromRight(Mathf.Min(width, Mathf.Max(60f, row.Free)), height);
 			bool was = GUI.enabled;
-			GUI.enabled = was && !busy;
+			GUI.enabled = was && !busy && !syncing;
 			bool clicked = G.Click(r, 0x51C0, out bool hover, out bool down);
 			GUI.enabled = was;
-			if (clicked) host.Sync?.Invoke(false);
+			if (clicked && othersFailed && host.FailedCard != null) ShowCard(host.FailedCard);
+			else if (clicked) host.Sync?.Invoke(false);
 			if (Event.current.type != EventType.Repaint) return;
+			if (hover && tip != null) G.SetTip(tip);
 			if (down) r.y += 2f;
 			else G.Drop(r, height / 2f, 3f);
 			G.Round(r, height / 2f, hover && !down ? Color.Lerp(fill, G.Raised, 0.6f) : fill);
@@ -549,7 +566,7 @@ namespace ReSekai
 			else G.Dot(x + 4f, r.center.y, 3.5f, dot);
 			x += 8f + 8f;
 			G.Text(new Rect(x, r.y, r.xMax - x - 8f, r.height), text, 13, ink, true, TextAnchor.MiddleLeft, true);
-			if (!syncing) ReSekaiIcons.Draw(new Rect(r.xMax - 16f - 16f, r.y, 16f, r.height), ReSekaiIcon.Refresh, hover ? G.TextColor : G.TextFaint, 15f);
+			if (!syncing && !compact) ReSekaiIcons.Draw(new Rect(r.xMax - 16f - 16f, r.y, 16f, r.height), ReSekaiIcon.Refresh, hover ? G.TextColor : G.TextFaint, 15f);
 		}
 
 		private void DrawRemoteChip(ref G.Row row)
@@ -912,7 +929,6 @@ namespace ReSekai
 		/// </summary>
 		public void DrawSettings(Rect body)
 		{
-			if (urlInput == null) urlInput = host.MasterUrl != null ? host.MasterUrl() : string.Empty;
 			// The token shows masked again whenever the page is opened anew.
 			if (Time.frameCount - settingsFrame > 2) tokenShown = false;
 			settingsFrame = Time.frameCount;
@@ -926,12 +942,9 @@ namespace ReSekai
 			DrawDisplayCard(left);
 			host.LeftCards?.Invoke(left);
 
-			bool data = host.MasterUrl != null || !ReSekaiWeb.Active;
-			if (data)
-			{
-				right.Section("数据与下载");
-				DrawDataCard(right);
-			}
+			right.Section("数据与下载");
+			if (host.DataCard != null) host.DataCard(right);
+			else DrawDataCard(right);
 			// The page has no cache folder, no update to fetch and cannot listen for a remote control.
 			if (!ReSekaiWeb.Active)
 			{
@@ -977,49 +990,18 @@ namespace ReSekai
 			bool was = GUI.enabled;
 			GUI.enabled = was && !busy;
 			s.Begin("source", "数据来源");
-			if (host.MasterUrl != null)
-			{
-				s.Label("主数据");
-				string current = host.MasterUrl();
-				int selected = Array.IndexOf(host.SourceUrls, current);
-				int picked = G.Segmented(s.Take(G.LargeControlHeight + 4f, 10f), host.SourceNames, selected, 14);
-				if (picked >= 0 && picked != selected)
-				{
-					host.SetMasterUrl(host.SourceUrls[picked]);
-					ReSekaiShared.Follow(ReSekaiShared.MasterUrl, host.SourceUrls[picked]);
-					urlInput = host.SourceUrls[picked];
-					GUIUtility.keyboardControl = 0;
-				}
-				string typed = G.TextField(s.Take(G.LargeControlHeight, 8f), "rs-master-url", urlInput, 300, "主数据地址", ReSekaiIcon.None, ReSekaiFont.Mono, false, TextAnchor.MiddleLeft, 12);
-				if (typed != urlInput)
-				{
-					urlInput = typed;
-					if (typed.Trim().Length > 0)
-					{
-						host.SetMasterUrl(typed);
-						ReSekaiShared.Follow(ReSekaiShared.MasterUrl, typed.Trim().EndsWith("/") ? typed.Trim() : typed.Trim() + "/");
-					}
-				}
-				s.Explain("下次同步时生效，无法连接时自动换用其他来源。", "无法连接或速度过慢时自动换用其他来源；自行填写的地址不会被替换。", ReSekaiWeb.Active ? 12f : 18f);
-			}
+			sources = sources ?? new ReSekaiSourceEditor(ReSekaiServer.Japan);
+			var col = new G.Column(s.X, s.Y, s.Width);
+			sources.DrawTables(ref col, compact, true);
 			if (!ReSekaiWeb.Active)
 			{
-				s.Label("游戏资源");
-				if (!ReSekaiSource.Offered)
-				{
-					// A Mac takes the iOS files, which only the official servers have. The choice was shown there all the same:
-					// 镜像 could be picked and stayed lit while every download went to the official servers (2026-12-16).
-					s.Explain("从官方服务器下载。", "Mac 版使用的游戏资源，MoeSekai 镜像尚未提供，因此固定从官方服务器下载。");
-				}
-				else
-				{
-					int picked = G.Segmented(s.Take(G.LargeControlHeight + 4f, 8f), ReSekaiSource.Names, ReSekaiSource.Index, 14);
-					if (picked >= 0 && picked != ReSekaiSource.Index) ReSekaiSource.Index = picked;
-					if (ReSekaiSource.FellBack) s.Note("镜像暂不可用或尚未更新，本次已改用官方服务器；下次同步时会优先尝试镜像。", G.WarnColor);
-					else if (ReSekaiSource.Mirror) s.Explain("从 MoeSekai 镜像下载，不连接官方服务器。", "速度可能不稳定；无法连接或尚未更新时自动改用官方服务器。两处下载的文件通用，下次同步时生效。");
-					else s.Explain("从官方服务器下载。", "两边下载的文件通用，下次同步时生效。");
-				}
+				col.Space(16f);
+				sources.DrawFiles(ref col, compact, true);
 			}
+			col.Space(6f);
+			G.Line(col.Take(18f, 0f), "更改后在下次同步时生效。", 12, G.TextFaint);
+			s.Y = col.Y;
+			s.Take(0f, 0f);
 			s.End();
 			GUI.enabled = was;
 		}

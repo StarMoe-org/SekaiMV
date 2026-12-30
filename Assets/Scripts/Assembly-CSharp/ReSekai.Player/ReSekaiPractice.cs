@@ -10,7 +10,8 @@ namespace ReSekai
 {
 	/// <summary>
 	/// Aids for learning the dance: a mirrored picture, an A-B loop with a pause and count-down before each repeat,
-	/// section bookmarks, one member alone on the stage, and the MV's camera stickers, the effects and the screen blur left out.
+	/// section bookmarks, only some of the members or nobody on the stage, and the MV's camera stickers, the effects and the
+	/// screen blur left out.
 	/// Leaving something out only stops its renderers from drawing (Renderer.forceRenderingOff): the content's own
 	/// show/hide state (mesh-off tracks, activations) is never touched, so nothing is out of step when it is shown again.
 	/// The loop points and bookmarks are kept per content beside the camera keyframes.
@@ -66,11 +67,17 @@ namespace ReSekai
 		private bool countdownResume;
 		private ReSekaiCountdown countdownView;
 
+		/// <summary>Whose models are drawn: everybody's, those of the members picked, or nobody's (the empty stage).</summary>
+		public enum CastView { All, Picked, None }
+
 		private readonly HashSet<Renderer> hidden = new HashSet<Renderer>();
+		/// <summary>Those of them that were switched off here: one that something else keeps off (SekaiMV's MMD stand-ins) stays off when it is shown again.</summary>
+		private readonly HashSet<Renderer> turnedOff = new HashSet<Renderer>();
 		/// <summary>The shadow casting of what is hidden, given back when it is shown again.</summary>
 		private readonly Dictionary<Renderer, ShadowCastingMode> castModes = new Dictionary<Renderer, ShadowCastingMode>();
 		private readonly HashSet<Renderer> wanted = new HashSet<Renderer>();
 		private readonly List<Renderer> scratch = new List<Renderer>();
+		private readonly HashSet<int> picked = new HashSet<int>();
 		private float nextScan;
 		private bool rescan = true;
 		private bool hasStickers;
@@ -90,7 +97,10 @@ namespace ReSekai
 
 		/// <summary>The member practised (0-based), -1 for nobody; <see cref="Solo"/> leaves the others out.</summary>
 		public int Member { get; private set; } = -1;
-		public bool Solo { get; private set; }
+		public bool Solo => Cast == CastView.Picked && picked.Count == 1 && picked.Contains(Member);
+
+		/// <summary>Whose models are drawn. For this show only: the next one starts with everybody.</summary>
+		public CastView Cast { get; private set; }
 
 		/// <summary>Whether the content has camera stickers (SekaiMV's CameraDecoration) to leave out.</summary>
 		public bool HasStickers => hasStickers;
@@ -211,10 +221,38 @@ namespace ReSekai
 		public void SetMember(int index, bool solo)
 		{
 			if (index < -1 || index >= Math.Max(0, player.CharacterCount)) index = -1;
+			bool wasSolo = Solo;
 			Member = index;
-			Solo = solo && index >= 0;
+			if (solo && index >= 0) SetCast(CastView.Picked, new[] { index });
+			else if (wasSolo) SetCast(CastView.All);
+		}
+
+		/// <summary>Whose models are drawn; <paramref name="members"/> (0-based) are the ones for <see cref="CastView.Picked"/>.</summary>
+		public void SetCast(CastView view, IEnumerable<int> members = null)
+		{
+			if (members != null)
+			{
+				picked.Clear();
+				picked.UnionWith(members);
+			}
+			Cast = view;
 			rescan = true;
 		}
+
+		/// <summary>One of those <see cref="CastView.Picked"/> shows; the choice is kept while another view is on.</summary>
+		public bool IsPicked(int index) => picked.Contains(index);
+
+		public void TogglePicked(int index)
+		{
+			if (!picked.Remove(index)) picked.Add(index);
+			rescan = true;
+		}
+
+		/// <summary>Something of the content is being left out of the picture (the 画面 drawer's choices).</summary>
+		public bool LeavesOut => Cast != CastView.All || !EffectsShown || !BlurShown || (HasStickers && !StickersShown);
+
+		/// <summary>Whether this member (0-based) is drawn.</summary>
+		public bool IsMemberShown(int index) => Cast == CastView.All || (Cast == CastView.Picked && picked.Contains(index));
 
 		// ------------------------------------------------------------------ loop
 
@@ -539,7 +577,22 @@ namespace ReSekai
 			{
 				if (r != null && !r.forceRenderingOff) Hide(r);
 			}
+			ApplyLens();
 			ApplyBlur();
+		}
+
+		private ReSekaiDepthOfField depthOfField;
+
+		/// <summary>The free camera's own depth of field; the camera has its pose for this frame. Before the content's blur is taken out.</summary>
+		private void ApplyLens()
+		{
+			ReSekaiFreeCamera free = player.FreeCamera;
+			Camera main = player.MainCamera;
+			if (free == null || main == null) return;
+			if (depthOfField == null) depthOfField = new ReSekaiDepthOfField();
+			bool inUse = !(ReSekaiPlayerApp.HasOriginalCamera && player.UseOriginalCamera);
+			free.FocusDistance = depthOfField.FocusOf(player, free, main, free.LensPull, i => !IsMemberShown(i));
+			depthOfField.Apply(main, inUse && BlurShown ? free.LensPull.From.Blur : 0f, free.FocusDistance);
 		}
 
 		/// <summary>
@@ -589,17 +642,7 @@ namespace ReSekai
 				}
 			}
 			wanted.Clear();
-			if (Solo && Member >= 0)
-			{
-				for (int i = 0; i < player.CharacterCount; i++)
-				{
-					if (i == Member) continue;
-					foreach (Sekai.Core.CharacterModel ch in player.ModelsOf(i))
-					{
-						if (ch != null) Collect(ch.gameObject);
-					}
-				}
-			}
+			if (Cast != CastView.All) CollectCast();
 			Camera main = player.MainCamera;
 			var decorations = main != null ? main.GetComponentsInChildren<Sekai.CameraDecoration>(true) : new Sekai.CameraDecoration[0];
 			hasStickers = decorations.Length > 0;
@@ -626,10 +669,51 @@ namespace ReSekai
 			{
 				foreach (Renderer gone in castModes.Keys.Where(r => r == null).ToList()) castModes.Remove(gone);
 			}
+			turnedOff.RemoveWhere(r => r == null);
 			foreach (Renderer r in wanted)
 			{
 				if (r != null) hidden.Add(r);
 			}
+		}
+
+		/// <summary>
+		/// The performers left out, with what they hold. By every model there is, not only the members' own: a cut-in has
+		/// models of its own, which go by their character.
+		/// </summary>
+		private void CollectCast()
+		{
+			Sekai.Core.CharacterModel[] models = FindObjectsOfType<Sekai.Core.CharacterModel>(true);
+			var memberOf = new Dictionary<Sekai.Core.CharacterModel, int>();
+			var shownCharacters = new HashSet<int>();
+			for (int i = 0; i < player.CharacterCount; i++)
+			{
+				foreach (Sekai.Core.CharacterModel model in player.ModelsOf(i))
+				{
+					if (model == null) continue;
+					memberOf[model] = i;
+					if (IsMemberShown(i)) shownCharacters.Add(model.CharacterDataId);
+				}
+			}
+			var left = new List<Sekai.Core.CharacterModel>();
+			foreach (Sekai.Core.CharacterModel model in models)
+			{
+				if (memberOf.TryGetValue(model, out int member) ? IsMemberShown(member) : shownCharacters.Contains(model.CharacterDataId)) continue;
+				left.Add(model);
+				Collect(model.gameObject);
+			}
+			foreach (Sekai.Core.MusicItemModel item in FindObjectsOfType<Sekai.Core.MusicItemModel>(true))
+			{
+				if (Cast == CastView.None || left.Exists(owner => IsHeldBy(item, owner))) Collect(item.gameObject);
+			}
+		}
+
+		/// <summary>
+		/// An instrument or microphone is an object of its own beside its owner's model, with the owner's place in the
+		/// formation. (One waiting in a show's pool has a place from an earlier song, but lies elsewhere.)
+		/// </summary>
+		private static bool IsHeldBy(Sekai.Core.MusicItemModel item, Sekai.Core.CharacterModel owner)
+		{
+			return item.FormationId == owner.FormationId && item.transform.parent == owner.transform.parent;
 		}
 
 		private void Collect(GameObject root)
@@ -643,6 +727,7 @@ namespace ReSekai
 		private void Hide(Renderer r)
 		{
 			r.forceRenderingOff = true;
+			turnedOff.Add(r);
 			if (r.shadowCastingMode != ShadowCastingMode.Off && !castModes.ContainsKey(r))
 			{
 				castModes[r] = r.shadowCastingMode;
@@ -652,7 +737,7 @@ namespace ReSekai
 
 		private void Show(Renderer r)
 		{
-			r.forceRenderingOff = false;
+			if (turnedOff.Remove(r)) r.forceRenderingOff = false;
 			if (castModes.TryGetValue(r, out ShadowCastingMode mode))
 			{
 				r.shadowCastingMode = mode;
@@ -667,12 +752,15 @@ namespace ReSekai
 				if (r != null) Show(r);
 			}
 			hidden.Clear();
+			turnedOff.Clear();
 			castModes.Clear();
 		}
 
 		private void OnDisable()
 		{
 			RestoreAll();
+			depthOfField?.Dispose();
+			depthOfField = null;
 			if (player?.FrontView != null) player.FrontView.Mirrored = false;
 			rescan = true;
 		}

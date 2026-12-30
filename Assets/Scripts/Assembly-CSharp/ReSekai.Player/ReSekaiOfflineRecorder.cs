@@ -293,9 +293,9 @@ namespace ReSekai
 			{
 				bool? gpu = ReSekaiRenderQuality.CanUseGpuEncoder;
 				bool apple = ReSekaiRenderQuality.AppleEncoder;
-				if (gpu == null) return apple ? "正在检测硬件编码器，稍等一两秒" : "正在检测显卡编码器，稍等一两秒";
-				if (gpu == false) return apple ? "这台 Mac 不能用硬件编码（需要带 hevc_videotoolbox 的 ffmpeg）" : "这台电脑不能用显卡编码（需要 NVIDIA 显卡和带 hevc_nvenc 的 ffmpeg）";
-				if (apple && q.chroma444) return "Mac 的硬件编码不支持 4:4:4，请关掉「4:4:4 全色度」或改用 H.265";
+				if (gpu == null) return apple ? "正在检测硬件编码器…" : "正在检测显卡编码器…";
+				if (gpu == false) return apple ? "无法使用硬件编码：需要支持 hevc_videotoolbox 的 ffmpeg" : "无法使用显卡编码：需要 NVIDIA 显卡和支持 hevc_nvenc 的 ffmpeg";
+				if (apple && q.chroma444) return "Mac 的硬件编码不支持 4:4:4，请关闭「高级编码选项」中的「4:4:4 色度采样」，或改用 H.265";
 			}
 #endif
 			return null;

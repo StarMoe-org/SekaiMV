@@ -10,8 +10,8 @@ namespace ReSekai
 	/// <summary>
 	/// The player's settings, drawn by one piece of code in two places: as cards on the start frame's settings page (no
 	/// player needed: the saved watching quality, frame rate, HDR, volume, spatial audio, gamepad mapping, keyboard
-	/// shortcuts) and in the player's 设置 drawer (the same, plus what needs the running player: the picture size in use,
-	/// 观看分辨率, the audience and the stage fade). The 录制 drawer draws the recording quality with the same code.
+	/// shortcuts) and in the player's 设置 drawer (the same on three tabs, plus what needs the running player: the picture
+	/// size in use and 观看分辨率). The 录制 drawer draws the recording quality with the same code.
 	/// Everything is laid out in fixed-height strips (<see cref="Form.Take"/>): the page takes them from its card
 	/// (ReSekaiLauncher.Sheet), the drawer from GUILayout, so both look and behave the same. The pref keys and the remote
 	/// control's quality schema are those of ReSekaiRenderQuality, ReSekaiAudio, ReSekaiSpatialAudio and ReSekaiGamepad.
@@ -30,7 +30,6 @@ namespace ReSekai
 		{
 			private ReSekaiLauncher.Sheet sheet;
 			private float width;
-			private int cards;
 
 			/// <summary>The running player in the drawer; null on the settings page.</summary>
 			public IReSekaiPlayer Player { get; private set; }
@@ -51,7 +50,6 @@ namespace ReSekai
 				Player = player;
 				RateWarning = false;
 				MeasuredRate = 0f;
-				cards = 0;
 				ReSekaiPlayerSettings.say = say;
 				ApplyPendingToggles();
 			}
@@ -65,21 +63,12 @@ namespace ReSekai
 				return r;
 			}
 
-			/// <summary>A card on the page (after a section heading, when given); a heading with a hairline above it in the drawer.</summary>
+			/// <summary>A card on the page, after a section heading when given; nothing in the drawer, whose tabs do that.</summary>
 			public void BeginCard(string key, string title, string section = null)
 			{
-				if (sheet != null)
-				{
-					if (section != null) sheet.Section(section);
-					sheet.Begin(key, title);
-					return;
-				}
-				if (cards++ > 0)
-				{
-					GUILayout.Space(8f);
-					G.Fill(Take(1f, 16f), G.Hairline);
-				}
-				G.Title(Take(24f, 12f), title, 15);
+				if (sheet == null) return;
+				if (section != null) sheet.Section(section);
+				sheet.Begin(key, title);
 			}
 
 			public void EndCard()
@@ -88,13 +77,21 @@ namespace ReSekai
 				else GUILayout.Space(4f);
 			}
 
+			/// <summary>A heading within a card or a tab; <paramref name="ruled"/> puts a hairline above it.</summary>
+			public void Heading(string title, bool ruled = false)
+			{
+				if (ruled) G.Fill(Take(1f, 12f), G.Hairline);
+				G.Title(Take(24f, 10f), title, 14);
+			}
+
 			/// <summary>A small dim label over a control, with an optional value at its right end.</summary>
 			public void Label(string text, string value = null)
 			{
 				Rect r = Take(20f, 6f);
-				float valueWidth = value != null ? G.Measure(value, 12, false, ReSekaiFont.Mono) + 4f : 0f;
+				ReSekaiFont face = value != null ? G.FaceFor(value) : ReSekaiFont.Mono;
+				float valueWidth = value != null ? G.Measure(value, 12, false, face) + 4f : 0f;
 				G.Line(new Rect(r.x, r.y, r.width - valueWidth - (value != null ? 8f : 0f), r.height), text, 12, G.TextDim);
-				if (value != null) G.Text(new Rect(r.xMax - valueWidth, r.y, valueWidth, r.height), value, 12, G.TextColor, false, TextAnchor.MiddleRight, false, ReSekaiFont.Mono);
+				if (value != null) G.Text(new Rect(r.xMax - valueWidth, r.y, valueWidth, r.height), value, 12, G.TextColor, false, TextAnchor.MiddleRight, false, face);
 			}
 
 			/// <summary>Wrapped small text. Callers keep it non-empty whenever they draw it, so the strip count stays the same.</summary>
@@ -188,7 +185,7 @@ namespace ReSekai
 		}
 
 		// Open explanations and groups, shared by the page and the drawer; changes wait for the next layout pass.
-		private static readonly HashSet<string> opened = new HashSet<string> { "record-advanced" };
+		private static readonly HashSet<string> opened = new HashSet<string>();
 		private static readonly List<string> pendingToggles = new List<string>();
 
 		/// <summary>Every group and explanation open (for pictures: a test probe sets it; never saved).</summary>
@@ -239,22 +236,28 @@ namespace ReSekai
 			Tick();
 		}
 
+		/// <summary>The tabs of the player's 设置 drawer.</summary>
+		public static readonly string[] TabLabels = { "画质", "声音", "操作" };
+
 		/// <summary>
-		/// The player's 设置 drawer, inside its GUILayout scroll area <paramref name="width"/> wide: the same cards as the
-		/// settings page, with what needs the running player added.
+		/// One tab of the player's 设置 drawer, inside its GUILayout scroll area <paramref name="width"/> wide: the settings
+		/// page's card, with what needs the running player added.
 		/// </summary>
-		public static void DrawSettingsDrawer(float width, IReSekaiPlayer player, bool rateWarning, float measuredRate, Action<string, ReSekaiToastKind> toast)
+		public static void DrawSettingsDrawer(float width, IReSekaiPlayer player, int tab, bool rateWarning, float measuredRate, Action<string, ReSekaiToastKind> toast)
 		{
 			Form f = drawerForm;
 			f.Reset(null, width, player, toast);
 			f.RateWarning = rateWarning;
 			f.MeasuredRate = measuredRate;
-			DrawQualityCard(f);
-			DrawSoundCard(f, null);
-			DrawControlsCard(f, null);
+			if (tab == 0) DrawQualityCard(f);
+			else if (tab == 1) DrawSoundCard(f, null);
+			else DrawControlsCard(f, null);
 		}
 
-		/// <summary>The 录制 drawer's 画质 tab: the recording profile, with the same controls as the watching one plus the encoder.</summary>
+		/// <summary>
+		/// The 录制 drawer's 画质 tab: the recording profile, with the same controls as the watching one, and for an MP4 the
+		/// encoder.
+		/// </summary>
 		public static void DrawRecordQuality(float width, IReSekaiPlayer player, Action<string, ReSekaiToastKind> toast)
 		{
 			Form f = drawerForm;
@@ -262,11 +265,21 @@ namespace ReSekai
 			if (player == null) return;
 			ReSekaiQualityProfile q = ReSekaiRenderQuality.Record;
 			string before = JsonUtility.ToJson(q);
-			f.BeginCard("rs-record-quality", "录制画质");
 			DrawProfile(f, true);
-			f.EndCard();
-			DrawEncoder(f, q);
+			DrawAdvanced(f, true);
+			if (player.Recorder.Mode == ReSekaiOfflineRecorder.OutputMode.Video) DrawEncoder(f, q);
 			if (JsonUtility.ToJson(q) != before) QualityChanged(f, true);
+		}
+
+		/// <summary>Whether a PNG sequence is recorded with 16 bits a channel: of the recording's profile, chosen beside the format.</summary>
+		public static bool RecordPng16
+		{
+			get => ReSekaiRenderQuality.Record.png16;
+			set
+			{
+				ReSekaiRenderQuality.Record.png16 = value;
+				SaveSoon();
+			}
 		}
 
 		// ------------------------------------------------------------------ saving, gamepad capture (once a frame)
@@ -297,14 +310,17 @@ namespace ReSekai
 
 		private static void QualityChanged(Form f, bool forRecording)
 		{
-			saveAt = Time.unscaledTime + 1f;
-			if (!quitHooked)
-			{
-				quitHooked = true;
-				Application.quitting += Flush;
-			}
+			SaveSoon();
 			IReSekaiPlayer p = f.Player;
 			if (!forRecording && p != null && !p.IsRecorderBusy) p.ApplyQuality(ReSekaiRenderQuality.Preview);
+		}
+
+		private static void SaveSoon()
+		{
+			saveAt = Time.unscaledTime + 1f;
+			if (quitHooked) return;
+			quitHooked = true;
+			Application.quitting += Flush;
 		}
 
 		private static int captureRole = -1;
@@ -392,173 +408,181 @@ namespace ReSekai
 			DrawProfile(f, false);
 			DrawFrameRate(f);
 			if (f.Player != null) DrawView(f);
+			DrawAdvanced(f, false);
 			DrawHdrDisplay(f);
 			f.EndCard();
 		}
 
-		/// <summary>
-		/// A quality profile: what it comes to now (with a player), the preset, a summary, and every option behind 全部画质
-		/// 选项. Recording adds the encoder. A change is saved a second after the drag ends; watching applies it at once.
-		/// </summary>
+		/// <summary>The preset of a quality profile and what it comes to. A change is saved a second after the drag ends; watching applies it at once.</summary>
 		private static void DrawProfile(Form f, bool forRecording)
 		{
 			IReSekaiPlayer p = f.Player;
-			if (forRecording && p == null) return;
 			ReSekaiQualityProfile q = forRecording ? ReSekaiRenderQuality.Record : ReSekaiRenderQuality.Preview;
 			string before = JsonUtility.ToJson(q);
+			bool film = p != null && p.ShowsFilm();
+			// Decided before the controls, so a change does not add or drop a line within this event.
+			string cut = !forRecording && p != null ? WatchingCut(q, p.CurrentOutputSize) : null;
 
-			if (p != null) f.Note(InUse(p, q, forRecording), G.TextDim);
-			else f.Note(ReSekaiPlayer.Words("观看", ReSekaiPlayerApp.Noun, "时使用，下次播放时生效；录制画质在播放界面的「录制」中设置。"), G.TextFaint);
-
-			if (p != null && p.ShowsFilm()) f.Note("现在播放的是影像，画质预设和选项只对 3D 画面有作用。", G.TextFaint);
-			f.Label("预设");
-			int pick = f.Choice(ReSekaiRenderQuality.PresetLabels, MatchingPreset(q, forRecording, before));
-			if (pick >= 0) ApplyPreset(q, pick, forRecording);
-			f.Note(q.Summary(), G.TextDim);
-
-			// Open as of the last layout pass (a click opens it from the next one).
-			if (f.Expander(forRecording ? "record-advanced" : "watch-advanced", "全部画质选项")) DrawAdvanced(f, q, forRecording);
-
+			bool encoderHidden = forRecording && p != null && p.Recorder.Mode != ReSekaiOfflineRecorder.OutputMode.Video;
+			int match = MatchingPreset(q, forRecording, encoderHidden, before);
+			f.Label("画质预设", match < 0 ? "自定义" : null);
+			int pick = f.Choice(ReSekaiRenderQuality.PresetLabels, match);
+			if (pick >= 0) ApplyPreset(q, pick, forRecording, encoderHidden);
+			f.Note(p != null ? InUse(p, q, forRecording) : "仅用于观看，下次播放时生效", G.TextDim);
+			if (cut != null) f.Note(cut, G.WarnColor);
+			if (film) f.Note("当前播放的是影像，画质选项不生效");
 			if (JsonUtility.ToJson(q) != before) QualityChanged(f, forRecording);
 		}
 
-		/// <summary>Supersampling, anisotropic filtering, SMAA, dithering, model detail, bloom, the stage screens.</summary>
-		private static void DrawAdvanced(Form f, ReSekaiQualityProfile q, bool forRecording)
+		/// <summary>Why watching does not get the chosen supersampling, or null.</summary>
+		private static string WatchingCut(ReSekaiQualityProfile q, Vector2Int size)
 		{
-			IReSekaiPlayer p = f.Player;
-			Vector2Int target = p == null ? Vector2Int.zero : forRecording ? new Vector2Int(p.Recorder.Width, p.Recorder.Height) : p.CurrentOutputSize;
-			bool sized = target.x >= 16 && target.y >= 16;
-			// Decided before the controls, so a change does not add or drop a line within this event.
-			bool fitWarn = sized && ReSekaiRenderQuality.EffectiveScale(q, target.x, target.y) + 0.01f < q.superSample;
+			if (size.x < 16 || size.y < 16) return null;
+			float fits = ReSekaiRenderQuality.EffectiveScale(q, size.x, size.y);
+			return fits + 0.01f < q.superSample ? $"显存不足，观看时已降至 {fits:0.##}×，录制不受影响" : null;
+		}
 
-			f.Label("超采样（按几倍分辨率渲染再缩小）");
+		/// <summary>Behind 高级画质选项: supersampling, anisotropic filtering, SMAA, dithering, model detail, bloom, the stage screens.</summary>
+		private static void DrawAdvanced(Form f, bool forRecording)
+		{
+			// Open as of the last layout pass (a click opens it from the next one).
+			if (!f.Expander(forRecording ? "record-advanced" : "watch-advanced", "高级画质选项")) return;
+			IReSekaiPlayer p = f.Player;
+			ReSekaiQualityProfile q = forRecording ? ReSekaiRenderQuality.Record : ReSekaiRenderQuality.Preview;
+			string before = JsonUtility.ToJson(q);
+			// How a recording that the memory cannot hold in one go is made. Before the controls, as above.
+			int grid = forRecording ? ReSekaiRenderQuality.JitterGrid(q, p.Recorder.Width, p.Recorder.Height, out _) : 1;
+
+			f.Label("超采样");
 			int pick = f.Choice(SuperSampleLabels, Array.FindIndex(ReSekaiRenderQuality.SuperSampleSteps, v => Mathf.Abs(v - q.superSample) < 0.01f));
 			if (pick >= 0) q.superSample = ReSekaiRenderQuality.SuperSampleSteps[pick];
-			if (fitWarn)
-			{
-				float fits = sized ? ReSekaiRenderQuality.EffectiveScale(q, target.x, target.y) : 1f;
-				string text;
-				if (forRecording)
-				{
-					int grid = ReSekaiRenderQuality.JitterGrid(q, target.x, target.y, out float renderScale);
-					text = $"{target.x}×{target.y} 下显卡内存放不下一次 {q.superSample:0.##}×：每帧分 {grid * grid} 次按 {renderScale:0.##}× 渲染再合成，画质不变，稍慢。";
-				}
-				else
-				{
-					text = $"{target.x}×{target.y} 下显卡内存只够 {fits:0.##}×，观看已降到 {fits:0.##}×（录制不受影响）。";
-				}
-				f.Note(text, G.WarnColor);
-			}
+			if (grid > 1) f.Note($"显存不足以单次渲染，将分 {grid * grid} 次合成，画质不变", G.WarnColor);
 
 			f.Label("各向异性过滤");
 			pick = f.Choice(AnisoLabels, Array.IndexOf(AnisoValues, q.aniso));
 			if (pick >= 0) q.aniso = AnisoValues[pick];
 
-			q.smaa = f.Switch("SMAA 边缘抗锯齿", q.smaa, "游戏自带，几乎不费性能");
+			q.smaa = f.Switch("SMAA 抗锯齿", q.smaa);
 			if (ReSekaiPlayerApp.OffersTaa)
 			{
-				q.taa = f.Switch("TAA 时间抗锯齿（实验）", q.taa, "代替 SMAA；快速运动处可能有拖影");
+				q.taa = f.Switch("TAA 抗锯齿（实验性）", q.taa, "替代 SMAA，快速运动处可能出现拖影");
 			}
-			q.dither = f.Switch("去色带抖动", q.dither, "渐变处加少量噪点，避免色带");
-			q.lodBias = Mathf.Round(f.Slider("模型细节（原版 0.3）", q.lodBias.ToString("0.0"), q.lodBias, 0.3f, 8f) * 10f) / 10f;
+			q.dither = f.Switch("抑制色带", q.dither);
+			q.lodBias = Mathf.Round(f.Slider("模型细节", q.lodBias.ToString("0.0") + (q.lodBias < 0.35f ? "（原版）" : string.Empty), q.lodBias, 0.3f, 8f) * 10f) / 10f;
 			q.bloom = Mathf.Round(f.Slider("泛光强度", q.bloom.ToString("0.00") + "×", q.bloom, 0f, 3f) * 20f) / 20f;
-			if (ReSekaiRenderQuality.MonitorLabels.Length < 2) return;
-			f.Label("舞台大屏清晰度");
-			pick = f.Choice(ReSekaiRenderQuality.MonitorLabels, q.monitor);
-			if (pick >= 0) q.monitor = pick;
+			if (ReSekaiRenderQuality.MonitorLabels.Length >= 2)
+			{
+				f.Label("舞台大屏清晰度");
+				pick = f.Choice(ReSekaiRenderQuality.MonitorLabels, q.monitor);
+				if (pick >= 0) q.monitor = pick;
+			}
+			if (JsonUtility.ToJson(q) != before) QualityChanged(f, forRecording);
 		}
 
-		/// <summary>Recording only: the MP4 encoder, its speed and quality, colour depth, and HDR video.</summary>
+		/// <summary>
+		/// Recording an MP4: the dynamic range, the encoder and its quality; the rest behind 高级编码选项. What the chosen
+		/// range or encoder does not use is left out. Everything is decided from the state before the controls are drawn.
+		/// </summary>
 		private static void DrawEncoder(Form f, ReSekaiQualityProfile q)
 		{
 			IReSekaiPlayer p = f.Player;
-			Vector2Int target = new Vector2Int(p.Recorder.Width, p.Recorder.Height);
 			string argsProblem = ReSekaiEncoderArgs.Problem(q.encoderArgs);
 			string encoderProblem = ReSekaiOfflineRecorder.EncoderUnavailableReason(q);
-			if (encoderProblem == argsProblem) encoderProblem = null; // said under its own field
+			// Said under its own field, or with no ffmpeg at all under the start button.
+			if (encoderProblem == argsProblem || !p.Recorder.CanEncodeVideo) encoderProblem = null;
 			string[] hdrLabels = ReSekaiRenderQuality.HdrLabels;
 			bool hdrVideo = q.hdr > 0 && hdrLabels.Length > 1;
-			string encoderNote = encoderProblem
-				?? (q.codec == 2 ? ReSekaiRenderQuality.AppleEncoder ? "使用 Mac 的编码芯片，比 x265 快得多；编码速度不起作用，CRF 按近似画质换算。"
-					: "使用显卡的编码芯片：8K 每帧零点几秒（x265 要十几秒）；CRF 相同时文件稍大。"
-				: q.codec == 1 && target.y >= 2160 && q.encoderPreset >= 2 ? "x265 慢档编码 4K / 8K 耗时很长，每帧可能需要几秒到二十秒。" : null);
+			// 杜比视界 is made by the system's own encoder, HDR10 and HLG by x265 with its fixed format.
+			bool systemEncoder = hdrVideo && q.hdr >= 3;
+			// Apple's chip knows no speeds.
+			bool speeds = hdrVideo || q.codec != 2 || !ReSekaiRenderQuality.AppleEncoder;
+			bool slow = !systemEncoder && (hdrVideo || q.codec == 1) && p.Recorder.Height >= 2160 && q.encoderPreset >= 2;
 
-			f.BeginCard("rs-player-encoder", "视频编码（MP4）");
-			int pick = f.Choice(CodecLabels, q.codec);
-			if (pick >= 0) q.codec = pick;
-			if (encoderNote != null) f.Note(encoderNote, encoderProblem != null || q.codec == 1 ? G.WarnColor : G.TextFaint);
-			f.Label("编码速度（越慢，同样大小越清晰）");
-			pick = f.Choice(EncoderPresetLabels, q.encoderPreset);
-			if (pick >= 0) q.encoderPreset = pick;
-			q.crf = Mathf.RoundToInt(f.Slider("压缩 CRF（越小越清晰，文件越大）", q.crf.ToString(), q.crf, 0f, 30f));
-			q.tenBit = f.Switch("10 位色深", q.tenBit, "渐变更细腻，旧版剪辑软件可能无法打开");
-			q.chroma444 = f.Switch("4:4:4 全色度", q.chroma444, "彩色细节更锐，兼容性最差");
-			q.png16 = f.Switch("PNG 序列存 16 位", q.png16, "文件大一倍，供后期调色");
-			f.Take(4f, 0f);
-			f.Label("附加编码参数（ffmpeg 写法，可不填）");
-			q.encoderArgs = G.TextField(f.Take(40f, 6f), EncoderArgsField, q.encoderArgs ?? string.Empty, ReSekaiEncoderArgs.MaxLength, "例如 -maxrate 40M -bufsize 80M", ReSekaiIcon.None, ReSekaiFont.Mono, true, TextAnchor.MiddleLeft, 12);
-			f.Note(argsProblem ?? "接在上面的设置之后，同一项以这里为准。只接受调整编码器的选项，不能改输入、输出和滤镜。", argsProblem != null ? G.WarnColor : G.TextFaint);
-
+			f.Heading("视频编码", true);
+			int pick;
 			if (hdrLabels.Length > 1)
 			{
-				f.Label("动态范围（MP4）");
+				f.Label("动态范围");
 				pick = f.Choice(hdrLabels, Mathf.Clamp(q.hdr, 0, hdrLabels.Length - 1));
 				if (pick >= 0) q.hdr = pick;
 			}
 			if (hdrVideo)
 			{
-				f.Note(q.hdr >= 3
-					? "由系统编码器输出 H.265 10 位（HLG 加杜比视界 8.4 元数据），不支持杜比视界的设备按 HLG 播放；上面的编码器、速度、色度选项和附加参数不起作用，CRF 按近似画质换算。"
-					: "固定用 x265 输出 H.265 10 位 4:2:0，上面的编码器与色度选项不起作用。");
+				if (systemEncoder) f.Note("不支持杜比视界的设备将按 HLG 播放");
 				f.Label("高光峰值（尼特）");
 				pick = f.Choice(HdrPeakLabels, Array.IndexOf(ReSekaiRenderQuality.HdrPeakValues, ReSekaiRenderQuality.HdrPeakOf(q)));
 				if (pick >= 0) q.hdrPeak = ReSekaiRenderQuality.HdrPeakValues[pick];
 				DrawHdrBloom(f, q);
-				f.Explain("游戏画面本身是 SDR，HDR 视频由它扩展高光得到。", "暗部与大部分中间调亮度基本不变，越亮的颜色（包括饱和的亮色）提得越多，纯白达到所选峰值。图片序列仍是 SDR。");
 			}
-			f.EndCard();
+			else
+			{
+				f.Label("编码器");
+				pick = f.Choice(CodecLabels, q.codec);
+				if (pick >= 0) q.codec = pick;
+			}
+			if (encoderProblem != null) f.Note(encoderProblem, G.WarnColor);
+			q.crf = Mathf.RoundToInt(f.Slider("CRF（越小画质越高）", q.crf.ToString(), q.crf, 0f, 30f));
+			if (slow) f.Note("4K 及以上使用慢速编码时，单帧可能耗时数秒至二十秒", G.WarnColor);
+			if (systemEncoder) return;
+			if (!f.Expander("record-encoder", "高级编码选项"))
+			{
+				if (argsProblem != null) f.Note("附加编码参数：" + argsProblem, G.WarnColor);
+				return;
+			}
+			if (speeds)
+			{
+				f.Label("编码速度");
+				pick = f.Choice(EncoderPresetLabels, q.encoderPreset);
+				if (pick >= 0) q.encoderPreset = pick;
+			}
+			if (!hdrVideo)
+			{
+				q.tenBit = f.Switch("10 位色深", q.tenBit, "部分旧版剪辑软件无法打开");
+				q.chroma444 = f.Switch("4:4:4 色度采样", q.chroma444, "兼容性较低");
+			}
+			f.Label("附加编码参数（ffmpeg，可选）");
+			q.encoderArgs = G.TextField(f.Take(40f, 6f), EncoderArgsField, q.encoderArgs ?? string.Empty, ReSekaiEncoderArgs.MaxLength, "-maxrate 40M -bufsize 80M", ReSekaiIcon.None, ReSekaiFont.Mono, true, TextAnchor.MiddleLeft, 12);
+			f.Note(argsProblem ?? "同名参数以此处为准，仅支持编码器选项", argsProblem != null ? G.WarnColor : G.TextFaint);
 		}
 
-		/// <summary>The glow under HDR, as a share of 泛光强度.</summary>
+		/// <summary>The glow under HDR, as a share of 泛光强度: the game's glow lies on the parts HDR lifts most and would spread into a haze.</summary>
 		private static void DrawHdrBloom(Form f, ReSekaiQualityProfile q)
 		{
 			float value = Mathf.Clamp(q.hdrBloom, 0f, 2f);
-			q.hdrBloom = Mathf.Round(f.Slider("HDR 下泛光强度（乘在泛光强度上）", value.ToString("0.00") + "×", value, 0f, 2f) * 20f) / 20f;
-			f.Explain("调低更接近真正 HDR 的观感。", "游戏的泛光正落在被提亮的亮部，HDR 下容易变成一片光雾。");
+			q.hdrBloom = Mathf.Round(f.Slider("HDR 泛光强度", value.ToString("0.00") + "×", value, 0f, 2f) * 20f) / 20f;
 		}
 
-		/// <summary>The size rendered and shown now, and when a change takes effect.</summary>
+		/// <summary>The size rendered and shown now, or of a recording.</summary>
 		private static string InUse(IReSekaiPlayer p, ReSekaiQualityProfile q, bool forRecording)
 		{
 			if (forRecording)
 			{
 				ReSekaiOfflineRecorder rec = p.Recorder;
 				int grid = ReSekaiRenderQuality.JitterGrid(q, rec.Width, rec.Height, out float scale);
-				string how = grid > 1 ? $"每帧分 {grid * grid} 次按 {Mathf.RoundToInt(rec.Width * scale)}×{Mathf.RoundToInt(rec.Height * scale)} 渲染合成"
-					: $"按 {Mathf.RoundToInt(rec.Width * scale)}×{Mathf.RoundToInt(rec.Height * scale)} 渲染";
-				return $"录制 {rec.Width}×{rec.Height} 时{how}。{MsaaCut(q, rec.Width, rec.Height)}改动从下次开始录制时生效" + (rec.IsBusy ? "（本次录制沿用开始时的设置）" : string.Empty) + "。";
+				string passes = grid > 1 ? $"（分 {grid * grid} 次合成）" : string.Empty;
+				return $"渲染 {Mathf.RoundToInt(rec.Width * scale * grid)}×{Mathf.RoundToInt(rec.Height * scale * grid)}{passes} · 输出 {rec.Width}×{rec.Height}";
 			}
 			Vector2Int size = p.CurrentOutputSize;
 			Vector2Int render = p.RenderSize;
-			string state = p.IsRecorderBusy ? "录制中，改动在录制结束后生效" : "改动立即生效";
-			return $"当前按 {render.x}×{render.y} 渲染（超采样 {render.x / (float)Mathf.Max(1, size.x):0.##}×），输出 {size.x}×{size.y}。{state}。";
+			return $"渲染 {render.x}×{render.y} · 输出 {size.x}×{size.y}";
 		}
 
 		private static string presetJson;
-		private static bool presetForRecording;
+		private static bool presetForRecording, presetEncoderHidden;
 		private static int presetMatch = -1;
 
 		/// <summary>The preset the profile equals (apart from what a preset leaves alone), or -1: the preset row shows which one is in use.</summary>
-		private static int MatchingPreset(ReSekaiQualityProfile q, bool forRecording, string json)
+		private static int MatchingPreset(ReSekaiQualityProfile q, bool forRecording, bool encoderHidden, string json)
 		{
-			if (json == presetJson && forRecording == presetForRecording) return presetMatch;
+			if (json == presetJson && forRecording == presetForRecording && encoderHidden == presetEncoderHidden) return presetMatch;
 			presetJson = json;
 			presetForRecording = forRecording;
+			presetEncoderHidden = encoderHidden;
 			presetMatch = -1;
 			for (int i = 0; i < ReSekaiRenderQuality.PresetLabels.Length; i++)
 			{
 				ReSekaiQualityProfile preset = ReSekaiRenderQuality.Preset(i, forRecording);
-				KeepOwn(preset, q);
+				KeepOwn(preset, q, encoderHidden);
 				if (JsonUtility.ToJson(preset) == json)
 				{
 					presetMatch = i;
@@ -568,15 +592,15 @@ namespace ReSekai
 			return presetMatch;
 		}
 
-		/// <summary>A preset is about the picture: the frame rate and the HDR choices stay.</summary>
-		private static void ApplyPreset(ReSekaiQualityProfile q, int index, bool forRecording)
+		/// <summary>A preset is about the picture: the frame rate, the HDR choices and the kind of PNG stay.</summary>
+		private static void ApplyPreset(ReSekaiQualityProfile q, int index, bool forRecording, bool encoderHidden)
 		{
 			ReSekaiQualityProfile own = q.Clone();
 			JsonUtility.FromJsonOverwrite(JsonUtility.ToJson(ReSekaiRenderQuality.Preset(index, forRecording)), q);
-			KeepOwn(q, own);
+			KeepOwn(q, own, encoderHidden);
 		}
 
-		private static void KeepOwn(ReSekaiQualityProfile into, ReSekaiQualityProfile from)
+		private static void KeepOwn(ReSekaiQualityProfile into, ReSekaiQualityProfile from, bool encoderHidden)
 		{
 			into.frameRate = from.frameRate;
 			into.hdrDisplay = from.hdrDisplay;
@@ -584,6 +608,14 @@ namespace ReSekai
 			into.hdrPeak = from.hdrPeak;
 			into.hdrBloom = from.hdrBloom;
 			into.encoderArgs = from.encoderArgs;
+			into.png16 = from.png16;
+			// With a picture sequence the encoder's rows are not shown: a preset neither changes them unseen nor differs by them.
+			if (!encoderHidden) return;
+			into.codec = from.codec;
+			into.crf = from.crf;
+			into.encoderPreset = from.encoderPreset;
+			into.tenBit = from.tenBit;
+			into.chroma444 = from.chroma444;
 		}
 
 		private static double ratesHz = -1.0;
@@ -598,49 +630,25 @@ namespace ReSekai
 			ratesHz = hz;
 			rates = ReSekaiClock.FrameRateChoices();
 			rateLabels = new string[rates.Count];
-			for (int i = 0; i < rates.Count; i++) rateLabels[i] = rates[i] == 0 ? "60 原版" : rates[i].ToString();
+			for (int i = 0; i < rates.Count; i++) rateLabels[i] = rates[i] == 0 ? "60 原版" : rates[i] == ReSekaiClock.MatchDisplay ? "跟随显示器" : rates[i].ToString();
 			return rates;
 		}
 
-		/// <summary>"；改选 160 或 80 可与显示器同步" for the rates this display shows evenly, or nothing when it has none above 30.</summary>
-		private static string EvenRatesText()
-		{
-			List<int> even = ReSekaiClock.EvenRates();
-			even.RemoveAll(r => r <= 30);
-			if (even.Count == 0) return string.Empty;
-			return "；改选 " + string.Join(" 或 ", even) + " 可与显示器同步";
-		}
-
-		/// <summary>Frame rate while watching: 30, the game's 60, then 120, 144, 165 up to the display's rate.</summary>
+		/// <summary>Frame rate while watching: 30, the game's 60, 120 where the display can show it, the display's own.</summary>
 		private static void DrawFrameRate(Form f)
 		{
 			ReSekaiQualityProfile q = ReSekaiRenderQuality.Preview;
 			List<int> choices = FrameRates();
-			if (choices.Count <= 1) return;
 			string before = JsonUtility.ToJson(q);
-			// A saved rate above the display's (165 saved, the display at 160 Hz) shows and runs as the display's own.
-			int effective = ReSekaiClock.EffectiveRate(q.frameRate);
-			int selected = choices.IndexOf(effective);
-			int shown = selected >= 0 ? effective : 0;
+			int choice = ReSekaiClock.FrameRateChoice(q.frameRate);
+			int shown = ReSekaiClock.EffectiveRate(q.frameRate);
 			bool warn = f.RateWarning;
-			f.Label("帧率");
-			int pick = f.Choice(rateLabels, selected >= 0 ? selected : choices.IndexOf(0));
+			f.Label("帧率", $"{(Application.isMobilePlatform ? "屏幕" : "显示器")} {ReSekaiClock.DisplayHz:0.#} Hz");
+			int pick = f.Choice(rateLabels, choices.IndexOf(choice));
 			if (pick >= 0) q.frameRate = choices[pick];
-			string display = $"{ReSekaiClock.DisplayHz:0.#} Hz";
-			string even = EvenRatesText();
-			if (shown == 0)
-			{
-				if (ReSekaiClock.SyncDivisor(ReSekaiClock.SimulationFps) > 0) f.Explain("游戏原本的帧率，与显示器刷新同步出帧。", $"显示器刷新率为 {display}。");
-				else f.Explain($"游戏原本的帧率。显示器刷新率为 {display}，不是 60 的整数倍，画面间隔不均匀{even}。", "头发和衣摆仍按每帧 1/60 秒模拟。");
-			}
-			else if (ReSekaiClock.SyncDivisor(shown) > 0) f.Explain("与显示器刷新同步出帧，画面间隔均匀。", $"显示器刷新率为 {display}。头发和衣摆按实际帧间隔模拟。");
-			else f.Explain($"显示器刷新率为 {display}，不是 {shown} 的整数倍，画面间隔不均匀{even}。", "头发和衣摆按实际帧间隔模拟。");
-			if (warn)
-			{
-				f.Note(shown > 0
-					? $"当前画质下只有约 {f.MeasuredRate:0} 帧，达不到 {ReSekaiClock.LiveRate:0.#}，画面会时快时慢；建议改选低一档，或降低画质。"
-					: $"当前画质下只有约 {f.MeasuredRate:0} 帧，达不到 60，画面会卡顿，声音与画面会错开；建议降低画质（超采样影响最大），或把窗口缩小一些。", G.WarnColor);
-			}
+			int rate = shown == 0 ? ReSekaiClock.SimulationFps : shown;
+			if (warn) f.Note($"当前约 {f.MeasuredRate:0} 帧/秒，低于所选帧率，建议降低帧率或超采样", G.WarnColor);
+			else if (ReSekaiClock.SyncDivisor(rate) <= 0 && !ReSekaiClock.DividesDisplay(rate)) f.Note("刷新率不是该帧率的整数倍，画面间隔不均匀");
 			if (JsonUtility.ToJson(q) != before) QualityChanged(f, false);
 		}
 
@@ -651,14 +659,13 @@ namespace ReSekai
 			ReSekaiQualityProfile q = ReSekaiRenderQuality.Preview;
 			string before = JsonUtility.ToJson(q);
 			bool on = q.hdrDisplay;
-			q.hdrDisplay = f.Switch("HDR 显示（实验）", q.hdrDisplay, "显示器切到 HDR 输出，画面晚一帧");
+			q.hdrDisplay = f.Switch("HDR 显示（实验性）", q.hdrDisplay, "画面延迟增加 1 帧");
 			if (on)
 			{
-				f.Label("高光峰值（相当于 HDR 视频的尼特值）");
+				f.Label("高光峰值（尼特）");
 				int pick = f.Choice(HdrPeakLabels, Array.IndexOf(ReSekaiRenderQuality.HdrPeakValues, ReSekaiRenderQuality.HdrPeakOf(q)));
 				if (pick >= 0) q.hdrPeak = ReSekaiRenderQuality.HdrPeakValues[pick];
 				DrawHdrBloom(f, q);
-				f.Note("实际能亮到多少取决于显示器与系统亮度设置。");
 			}
 			if (JsonUtility.ToJson(q) != before) QualityChanged(f, false);
 		}
@@ -666,7 +673,7 @@ namespace ReSekai
 		private static string[] displayLabels;
 		private static int[] displayHeights;
 
-		/// <summary>The drawer only: the size the picture is rendered at while watching, the audience, the stage fade.</summary>
+		/// <summary>The drawer only: the size of the picture while watching.</summary>
 		private static void DrawView(Form f)
 		{
 			IReSekaiPlayer p = f.Player;
@@ -681,31 +688,9 @@ namespace ReSekai
 				displayLabels = labels.ToArray();
 				displayHeights = heights.ToArray();
 			}
-			Vector2Int size = p.CurrentOutputSize;
-			Vector2Int render = p.RenderSize;
-			bool scaled = render != size;
-			bool? audience = p.AudienceVisible;
-			f.Label("观看分辨率", $"{size.x}×{size.y}");
+			f.Label("观看分辨率");
 			int pick = f.Choice(displayLabels, Array.IndexOf(displayHeights, p.DisplayHeight));
 			if (pick >= 0) p.DisplayHeight = displayHeights[pick];
-			if (scaled) f.Note($"按 {render.x}×{render.y} 渲染（超采样）。");
-			if (audience.HasValue)
-			{
-				bool wanted = f.Switch("显示观众席", audience.Value);
-				if (wanted != audience.Value) p.AudienceVisible = wanted;
-			}
-			bool stageFade = ReSekaiPlayerApp.HasStageFade;
-			if (stageFade)
-			{
-				p.FrontView.FadeEnabled = f.Switch("转场淡入淡出", p.FrontView.FadeEnabled);
-			}
-		}
-
-		/// <summary>Said wherever a recording's settings are shown when its MSAA has to come down (MSAA cannot be split into passes).</summary>
-		internal static string MsaaCut(ReSekaiQualityProfile q, int width, int height)
-		{
-			string why = MsaaLowered(q, width, height, "录制降到");
-			return why != null ? why + "。" : string.Empty;
 		}
 
 		/// <summary>
@@ -757,14 +742,10 @@ namespace ReSekai
 			int pick = f.Choice(ReSekaiSpatialAudio.Labels, (int)mode);
 			if (pick >= 0 && pick != (int)mode) ReSekaiSpatialAudio.Set((ReSekaiSpatialAudio.Mode)pick, ReSekaiSpatialAudio.HeadTracking);
 			if (mode == ReSekaiSpatialAudio.Mode.Off) return;
-			f.Explain(mode == ReSekaiSpatialAudio.Mode.Camera ? "虚拟音箱随自由镜头移动；只影响收听，不影响录制。" : "两只虚拟音箱固定在前方；只影响收听，不影响录制。",
-				(mode == ReSekaiSpatialAudio.Mode.Camera
-					? "歌曲的左右声道作为舞台上的两只虚拟音箱，随自由镜头的位置与朝向变化；使用原镜头时固定在前方。"
-					: "歌曲的左右声道作为前方左右两侧的两只虚拟音箱。")
-				+ "录制与导出仍为原立体声。请使用耳机收听；若已在控制中心为耳机开启「空间化立体声」，请将其关闭，以免重复处理。");
-			bool head = f.Switch("头部追踪（AirPods，实验）", ReSekaiSpatialAudio.HeadTracking, "转头时声音留在原处；每次启动后需重新打开");
+			bool head = f.Switch("头部追踪（AirPods，实验性）", ReSekaiSpatialAudio.HeadTracking, "每次启动需重新开启");
 			if (head != ReSekaiSpatialAudio.HeadTracking) ReSekaiSpatialAudio.Set(mode, head);
 			if (status != null) f.Note(status, headRefused ? G.WarnColor : (Color?)null);
+			f.Note("仅影响收听，不影响录制");
 		}
 
 		// ------------------------------------------------------------------ 手柄与键盘
@@ -772,8 +753,8 @@ namespace ReSekai
 		/// <summary>What each role does: its base action, and with the function role held.</summary>
 		internal static readonly string[] RoleBase =
 		{
-			"播放 / 暂停", "返回", "添加关键帧", "原镜头 / 自由镜头",
-			"看向下一个角色", "看向上一个角色", "上一个机位", "下一个机位",
+			"播放 / 暂停", "返回", "记录关键帧", ReSekaiPlayerApp.HasOriginalCamera ? "原镜头 / 自由镜头" : ReSekaiPlayerApp.HasChapters ? "下一章" : "（无）",
+			"跟随下一个角色", "跟随上一个角色", "上一个机位", "下一个机位",
 			"用手柄操作界面", "镜头路径开关", "快速移动开关", "倾斜归零",
 			"按住：第二层（关键帧与时间）", "按住：右摇杆改为缩放与倾斜", "下降", "上升",
 		};
@@ -788,9 +769,19 @@ namespace ReSekai
 		private static void DrawControlsCard(Form f, string section)
 		{
 			f.BeginCard("rs-player-controls", "手柄与键盘", section);
+			if (!f.OnPage) f.Heading("手柄");
 			if (ReSekaiGamepad.Connected) DrawGamepad(f);
-			else f.Note("未连接手柄。连接后可在此更改按键。", G.TextDim);
-			if (f.Expander("keys", "键盘快捷键一览")) DrawKeyList(f);
+			else f.Note(f.OnPage ? "手柄未连接" : "未连接", G.TextDim);
+			// The tab has room for the keys; on the page they stay folded, and on a phone, which rarely has a keyboard.
+			if (f.OnPage || Application.isMobilePlatform)
+			{
+				if (f.Expander("keys", "键盘快捷键")) DrawKeyList(f);
+			}
+			else
+			{
+				f.Heading("键盘快捷键", true);
+				DrawKeyList(f);
+			}
 			f.EndCard();
 		}
 
@@ -804,9 +795,8 @@ namespace ReSekai
 			int capturing = captureRole;
 			bool defaultMap = ReSekaiGamepad.IsDefaultMap;
 			string fn = ReSekaiGamepad.Name(ReSekaiGamepad.Button.Function);
-			f.Label("手柄按键：点选一项，再按下要用的按键");
-			f.Explain($"界面操作固定：十字键移动，{ReSekaiGamepad.ControlName(PadControl.South)} 确认，{ReSekaiGamepad.ControlName(PadControl.East)} 返回。",
-				$"左摇杆移动镜头，右摇杆转视角。界面操作不随下面的设置改变：十字键或左摇杆移动选中框，{ReSekaiGamepad.ControlName(PadControl.South)} 确认，{ReSekaiGamepad.ControlName(PadControl.East)} 返回，{ReSekaiGamepad.ControlName(PadControl.Start)} 退出界面操作。选中一项后按下要用的按键，已被占用的按键会与之互换；按 Esc 或 6 秒内不按则取消。");
+			f.Explain("点选一项后按下新按键即可更改",
+				$"已占用的按键会互换；按 Esc 或 6 秒内无操作则取消。\n界面操作的按键固定：十字键或左摇杆移动，{ReSekaiGamepad.ControlName(PadControl.South)} 确认，{ReSekaiGamepad.ControlName(PadControl.East)} 返回，{ReSekaiGamepad.ControlName(PadControl.Start)} 退出。");
 			for (int i = 0; i < ReSekaiGamepad.Count; i++)
 			{
 				bool layered = RoleLayer[i] != null;
@@ -830,9 +820,9 @@ namespace ReSekai
 				G.Tag(tag, key, picked ? G.OnAccent : G.TextColor, picked ? G.AccentFill : G.Alpha(G.TextColor, 0.08f), 13);
 			}
 			f.Take(0f, 6f);
-			bool invert = f.Switch("视角上下反转", ReSekaiGamepad.InvertLookY, "右摇杆向上推时镜头朝下看");
+			bool invert = f.Switch("反转垂直视角", ReSekaiGamepad.InvertLookY);
 			if (invert != ReSekaiGamepad.InvertLookY) ReSekaiGamepad.InvertLookY = invert;
-			float speed = f.Slider("右摇杆转动速度", $"{ReSekaiGamepad.LookSpeed:0.00}×", ReSekaiGamepad.LookSpeed, 0.5f, 2f);
+			float speed = f.Slider("视角转动速度", $"{ReSekaiGamepad.LookSpeed:0.00}×", ReSekaiGamepad.LookSpeed, 0.5f, 2f);
 			if (!Mathf.Approximately(speed, ReSekaiGamepad.LookSpeed)) ReSekaiGamepad.LookSpeed = speed;
 			if (!defaultMap && f.Button("恢复默认按键", ReSekaiIcon.Refresh, Look.Line))
 			{
@@ -842,81 +832,66 @@ namespace ReSekai
 			}
 		}
 
-		private struct KeyLine
-		{
-			public string Keys, Action;
-			public KeyLine(string keys, string action) { Keys = keys; Action = action; }
-		}
-
-		private static KeyLine[] keyLines;
+		// Pairs: the key, what it does.
+		private static string[] keyLines;
 		private static bool keyLinesOfFilm;
 
+		private static void Key(List<string> lines, string keys, string action)
+		{
+			lines.Add(keys);
+			lines.Add(action);
+		}
+
 		/// <summary>The player's keyboard shortcuts (they work while an MV plays and no text field has the keyboard).</summary>
-		private static KeyLine[] KeyLines(bool film)
+		private static string[] KeyLines(bool film)
 		{
 			if (keyLines != null && film == keyLinesOfFilm) return keyLines;
 			keyLinesOfFilm = film;
-			keyWidth = 0f;
-			var lines = new List<KeyLine>
-			{
-				new KeyLine("空格", "播放 / 暂停"),
-				new KeyLine("← →", "上一帧 / 下一帧"),
-				new KeyLine("Shift + ← →", "后退 / 前进 5 秒"),
-			};
+			var lines = new List<string>();
+			Key(lines, "空格", "播放 / 暂停");
+			Key(lines, "← →", "上一帧 / 下一帧");
+			Key(lines, "Shift + ← →", "后退 / 前进 5 秒");
 			bool chapters = ReSekaiPlayerApp.HasChapters;
-			if (chapters) lines.Add(new KeyLine("PageUp PageDown", "上一章 / 下一章"));
-			lines.Add(new KeyLine("↑ ↓", "音量"));
-			if (!film) lines.Add(new KeyLine("K", "在当前时间记录关键帧"));
-			if (!film && ReSekaiPlayerApp.HasOriginalCamera) lines.Add(new KeyLine("C", ReSekaiPlayer.Words(ReSekaiPlayerApp.Noun, "原镜头 / 自由镜头")));
+			if (chapters) Key(lines, "PageUp PageDown", "上一章 / 下一章");
+			Key(lines, "↑ ↓", "音量");
+			if (!film) Key(lines, "K", "记录关键帧");
+			if (!film && ReSekaiPlayerApp.HasOriginalCamera) Key(lines, "C", "原镜头 / 自由镜头");
 			if (!film)
 			{
-				lines.Add(new KeyLine("W A S D", "移动镜头"));
-				lines.Add(new KeyLine("Q E", "下降 / 上升"));
-				lines.Add(new KeyLine("按住 Shift / Ctrl", "移动加快 / 放慢"));
+				Key(lines, "W A S D", "移动镜头");
+				Key(lines, "Q E", "下降 / 上升");
+				Key(lines, "按住 Shift / Ctrl", "加速 / 减速移动");
+				Key(lines, "A D · W S · Q E", "跟拍时：环绕 · 远近 · 升降");
 			}
-			lines.Add(new KeyLine("F12", "截屏（不含界面）"));
-			lines.Add(new KeyLine("H", "隐藏 / 显示界面"));
-			lines.Add(new KeyLine("M", "镜像画面"));
-			lines.Add(new KeyLine("[ ]", film ? "循环起点 / 终点" : "循环起点 / 终点（镜头编辑中：上 / 下一个关键帧）"));
-			lines.Add(new KeyLine("L", "循环开关"));
-			lines.Add(new KeyLine("B", "在当前时间加书签"));
+			Key(lines, "F12", "截屏（不含界面）");
+			Key(lines, "H", "隐藏 / 显示界面");
+			Key(lines, "M", "镜像画面");
+			Key(lines, "[ ]", "循环起点 / 终点");
+			Key(lines, "L", "循环开关");
+			Key(lines, "B", "添加书签");
 			if (!film) AddStageKeys(lines);
-			lines.Add(new KeyLine("Return", "对话框：确定"));
-			lines.Add(new KeyLine("Esc", "关闭面板，再按一次返回列表"));
+			Key(lines, "Return", "对话框：确定");
+			Key(lines, "Esc", "关闭面板，再按一次返回列表");
 			keyLines = lines.ToArray();
 			return keyLines;
 		}
 
-		private static void AddStageKeys(List<KeyLine> lines)
+		private static void AddStageKeys(List<string> lines)
 		{
-			lines.Add(new KeyLine("P", "走位图"));
+			Key(lines, "P", "走位图");
 			// A Mac's keyboard: Command (Ctrl works there too, ReSekaiInput.Control takes both).
 			string mod = Application.platform == RuntimePlatform.OSXPlayer || Application.platform == RuntimePlatform.OSXEditor ? "Command" : "Ctrl";
-			lines.Add(new KeyLine(mod + " + Z / Y", "撤销 / 重做"));
+			Key(lines, mod + " + Z / Y", "撤销 / 重做");
+			Key(lines, "[ ]", "上 / 下一个关键帧（编辑时间轴）");
 			// Both keys delete (ReSekaiPlayerHud.HandleEditKeys): a Mac's delete key is Backspace.
-			lines.Add(new KeyLine("Delete / Backspace", "删除选中关键帧（镜头编辑）"));
-			lines.Add(new KeyLine(mod + " + C / V", "复制 / 粘贴机位（镜头编辑）"));
-			lines.Add(new KeyLine("1 2 3 4", "关键帧进入方式（镜头编辑）"));
+			Key(lines, "Delete / Backspace", "删除选中关键帧（编辑时间轴）");
+			Key(lines, mod + " + C / V", "复制 / 粘贴机位（编辑时间轴）");
+			Key(lines, "1 2 3 4", "过渡方式（编辑时间轴）");
 		}
-
-		private static float keyWidth;
 
 		private static void DrawKeyList(Form f)
 		{
-			KeyLine[] lines = KeyLines(f.Player != null && f.Player.ShowsFilm());
-			if (keyWidth <= 0f)
-			{
-				foreach (KeyLine line in lines) keyWidth = Mathf.Max(keyWidth, G.TagWidth(line.Keys, 12, ReSekaiFont.Mono));
-			}
-			float column = Mathf.Min(keyWidth, f.Width * 0.45f);
-			foreach (KeyLine line in lines)
-			{
-				Rect r = f.Take(28f, 2f);
-				if (Event.current.type != EventType.Repaint) continue;
-				float tw = Mathf.Min(column, G.TagWidth(line.Keys, 12, ReSekaiFont.Mono));
-				G.Tag(new Rect(r.x, r.y + 2f, tw, 24f), G.Fit(line.Keys, tw - 18f, 12, false, ReSekaiFont.Mono), G.TextColor, G.Alpha(G.TextColor, 0.08f), 12, ReSekaiFont.Mono);
-				G.Line(new Rect(r.x + column + 10f, r.y, r.width - column - 10f, r.height), line.Action, 13, G.TextDim);
-			}
+			G.KeyTable(height => f.Take(height, 2f), KeyLines(f.Player != null && f.Player.ShowsFilm()));
 			f.Take(0f, 6f);
 		}
 	}

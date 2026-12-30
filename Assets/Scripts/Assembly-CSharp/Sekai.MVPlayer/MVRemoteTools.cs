@@ -36,15 +36,17 @@ namespace ReSekai
 					Description = "当前状态：在列表页还是 MV 里、播放时间、歌曲长度、镜头模式和机位、角色名单（cast）、录制进度。" },
 				new Tool { Name = "list_mvs", Run = (r, c) => r.ListMvs(c),
 					Schema = Schema("{\"query\":{\"type\":\"string\",\"description\":\"歌名、读音或编号的一部分\"},\"limit\":{\"type\":\"integer\",\"default\":30},"
+						+ "\"kind\":" + KindSchema("只列出有这种 MV 的歌") + ","
 						+ "\"details\":{\"type\":\"boolean\",\"default\":false,\"description\":\"同时列出演唱版本（含 cover）和位置数\"}}"),
-					Description = "在列表页查找有 3D MV 的歌，返回编号和歌名；details 时附演唱版本（编号、名称、歌手）和位置数（26 人都上场的 MV 是 26）。" },
+					Description = "在列表页查找歌曲，返回编号、歌名、有哪几种 MV 和各自收录的区服（kinds）；details 时附演唱版本（编号、名称、歌手）和位置数（26 人都上场的 MV 是 26）。" },
 				new Tool { Name = "play_mv", Run = (r, c) => r.PlayMv(c),
 					Schema = Schema("{\"id\":{\"type\":\"integer\",\"description\":\"歌曲编号\"},\"vocal\":{\"type\":\"integer\",\"description\":\"演唱版本编号（list_mvs details），不给用上次播放的版本，没播放过的用设置里的默认演唱版本\"},"
+						+ "\"kind\":" + KindSchema("MV 类型，不给用 3D，没有 3D 时用影像") + ","
 						+ "\"version\":{\"type\":\"string\",\"enum\":[\"sekai\",\"original\"],\"description\":\"成员版本（有两种时）：セカイver. 或 オリジナルver.\"},"
 						+ "\"original_members\":{\"type\":\"boolean\",\"description\":\"用 MV 自带的角色和服装（不用位置上的）\"},"
 						+ "\"special_cuts\":{\"type\":\"boolean\",\"description\":\"有特殊镜头的歌是否播放特殊镜头，不给就沿用列表页上的开关\"},"
 						+ "\"members\":{\"type\":\"array\",\"items\":{\"type\":\"object\"},\"description\":\"每个位置的角色，按位置顺序 [{character: 角色编号, unit: 团体（piapro、light_sound、idol、street、theme_park、school_refusal，虚拟歌手可选）}]，个数要等于位置数（26 人都上场的 MV 给 26 个不重复的角色，或只给前 6 个）。想换上其他角色的发型时再加：hair_character 来源角色编号，hair_costume_id 发型的 costume3d 编号（不给用默认发型），hair_unit 来源是虚拟歌手时的团体，hair_head_id 该发型专用头饰的 costume3d 编号，match_color 染成本人的发色（默认 true），strip_acc 去掉自带发饰（默认 true），auto_fit 贴合头型（默认 true），forehead_mode 额头上的刘海阴影：rebake 新刘海（默认）、clean 不要阴影、raw 保持原样\"}}", "id"),
-					Description = "从列表页播放 3D MV（缺资源会先下载）。立刻返回，用 status 看进度，screen 变成 mv 且 phase 为 Ready 即可操作。" },
+					Description = "从列表页播放 MV（缺资源会先下载）。立刻返回，用 status 看进度，screen 变成 mv 且 phase 为 Ready 即可操作。" },
 				new Tool { Name = "exit_mv", Run = (r, c) => r.ExitMv(c), Schema = Schema("{}"), Description = "退出 MV，回到列表页。" },
 				new Tool { Name = "mmd", Run = (r, c) => r.Mmd(c),
 					Schema = Schema("{\"action\":{\"type\":\"string\",\"enum\":[\"status\",\"set\",\"clear\",\"credits\",\"tune\",\"measure\",\"dump\"]},\"slot\":{\"type\":\"integer\",\"description\":\"位置，从 1 开始\"},"
@@ -254,6 +256,17 @@ namespace ReSekai
 			c.Json(o);
 		}
 
+		private static readonly string[] KindKeys = { "3d", "2d", "original" };
+
+		private static string KindSchema(string says) => "{\"type\":\"string\",\"enum\":[\"3d\",\"2d\",\"original\"],\"description\":\"" + says + "（3d、2d、original 原版）\"}";
+
+		private static MVKind KindOf(string name)
+		{
+			if (string.IsNullOrEmpty(name)) return MVKind.None;
+			int i = Array.IndexOf(KindKeys, name);
+			return i >= 0 ? MVCatalog.Kinds[i] : throw new ArgumentException("kind 只能是 3d、2d 或 original");
+		}
+
 		private static MVBootDashboard ListScreen()
 		{
 			MVBootDashboard d = FindObjectOfType<MVBootDashboard>();
@@ -267,15 +280,23 @@ namespace ReSekai
 			int limit = Mathf.Clamp((int?)c.Args["limit"] ?? 30, 1, 300);
 			bool details = (bool?)c.Args["details"] ?? false;
 			MVBootDashboard d = ListScreen();
-			List<MasterMusicAll> found = d.FindMusics(query);
+			MVKind only = KindOf((string)c.Args["kind"]);
+			List<MasterMusicAll> found = only == MVKind.None ? d.FindMusics(query) : d.FindMusics(query, only);
 			var list = new JArray();
 			foreach (MasterMusicAll m in found.Take(limit))
 			{
 				var o = new JObject { ["id"] = m.id, ["title"] = m.music.title };
+				var kinds = new JObject();
+				for (int i = 0; i < KindKeys.Length; i++)
+				{
+					ReSekaiServer[] owners = MVCatalog.OwnersOf(m.id, MVCatalog.Kinds[i]);
+					if (owners.Length > 0) kinds[KindKeys[i]] = new JArray(owners.Select(s => (object)s.Key).ToArray());
+				}
+				o["kinds"] = kinds;
 				if (details)
 				{
-					yield return ReadStage(d, m.id);
-					o["vocals"] = new JArray((m.musicVocals ?? new MasterMusicVocal[0]).OrderBy(v => v.seq)
+					if (MVCatalog.Has(m.id, MVKind.Stage)) yield return ReadStage(d, m.id);
+					o["vocals"] = new JArray(MVCatalog.VocalsOf(m).OrderBy(v => v.seq)
 						.Select(v => (object)new JObject { ["id"] = v.id, ["name"] = MVBootDashboard.DescribeVocal(v) }).ToArray());
 					o["slots"] = MVDeck.SlotCount(m.id);
 					List<MasterCard> cuts = MVSpecialCuts.Cards(m.id);
@@ -333,7 +354,7 @@ namespace ReSekai
 			}
 			if (members != null) yield return ReadStage(d, (int)c.Args["id"]);
 			if ((bool?)c.Args["special_cuts"] is bool cuts) MVSpecialCuts.Enabled = cuts;
-			string error = d.RemotePlay((int)c.Args["id"], (int?)c.Args["vocal"], type, (bool?)c.Args["original_members"], members, hairSwaps);
+			string error = d.RemotePlay((int)c.Args["id"], (int?)c.Args["vocal"], type, (bool?)c.Args["original_members"], members, hairSwaps, KindOf((string)c.Args["kind"]));
 			if (error != null) throw new InvalidOperationException(error);
 			c.Text("已开始（缺资源会先下载），用 status 查看进度。");
 			yield break;

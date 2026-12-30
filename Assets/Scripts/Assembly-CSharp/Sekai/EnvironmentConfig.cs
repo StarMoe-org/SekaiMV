@@ -13,9 +13,7 @@ namespace Sekai
 		public const string MIRROR_GHPROXY_MASTER_DATA_BASE_URL = "https://gh-proxy.com/https://raw.githubusercontent.com/StarMoe-org/moesekai-masterdata-jp/main/";
 		public const string PREF_MASTER_DATA_BASE_URL = "MASTER_DATA_BASE_URL";
 
-		/// <summary>The sources offered on the settings page, also the order they are tried in.</summary>
-		public static readonly string[] MasterDataSourceNames = { "MoeSekai 源", "GitHub", "ghfast", "gh-proxy" };
-
+		/// <summary>The sources offered on the settings page (ReSekaiServer.TableNames), also the order they are tried in.</summary>
 		public static readonly string[] MasterDataSourceUrls =
 		{
 			DEFAULT_MASTER_DATA_BASE_URL, GITHUB_MASTER_DATA_BASE_URL, MIRROR_GHFAST_MASTER_DATA_BASE_URL, MIRROR_GHPROXY_MASTER_DATA_BASE_URL

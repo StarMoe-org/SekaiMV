@@ -43,10 +43,16 @@ namespace Sekai.MVPlayer
 		/// <summary>Those of them the master data names.</summary>
 		public static int LineupCount(int musicId)
 		{
-			if (MVServers.IsSong(musicId)) return 0;   // a film
+			if (!MVCatalog.Has(musicId, MVKind.Stage)) return 0;   // only films
 			int members = OriginalMembers(musicId).Count;
 			return members == 0 ? 5 : System.Math.Min(members, GameSlots);
 		}
+
+		/// <summary>Nobody is in the deck: before the first 3D MV was chosen.</summary>
+		public static bool IsEmpty => Slots.All(s => s == null || s.cardId == 0);
+
+		/// <summary>人数 of a 3D MV; one with six in the line-up counts as six until its data is read (MVStage).</summary>
+		public static int Headcount(int musicId) => MVStage.Of(musicId).Others.Length > 0 ? MVStage.Everybody : LineupCount(musicId);
 
 		/// <summary>The deck as loaded: slots for everybody (MVOnlyDeckCacheData.SetDefaultValueIfNeeded).</summary>
 		public static void Widen(MVOnlyDeckCacheData deck)

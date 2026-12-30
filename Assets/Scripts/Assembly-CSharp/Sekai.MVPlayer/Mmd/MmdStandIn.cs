@@ -554,6 +554,11 @@ namespace Sekai.MVPlayer.Mmd
 			// The MV hides a character (all of it, or body, face or hair alone) by switching renderers off.
 			bool visible = Shown(visibilitySource) || Shown(gameFace);
 			Model.renderer.enabled = visible;
+			// The practice mode shows a member again whose meshes it had hidden before this stand-in came.
+			foreach (Renderer r in hidden)
+			{
+				if (r != null && !r.forceRenderingOff) r.forceRenderingOff = true;
+			}
 			Follow();
 			StepPhysics();
 			SyncFace();

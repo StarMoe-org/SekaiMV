@@ -187,12 +187,14 @@ namespace Sekai.MVPlayer
 
 		// ------------------------------------------------------------------ names
 
-		/// <summary>The song's Chinese title, or null when there is none or it reads the same as the Japanese one.</summary>
+		/// <summary>The song's Chinese title, or null when there is none or it is the title shown; under another region's title without a Chinese one, the Japanese.</summary>
 		public static string Chinese(MasterMusicAll m)
 		{
-			string title = m?.music?.title;
-			if (string.IsNullOrEmpty(title) || !chinese.TryGetValue(title, out string name)) return null;
-			return string.Equals(name, title, StringComparison.OrdinalIgnoreCase) ? null : name;
+			string title = m?.music == null ? null : MVCatalog.JapanTitle(m);
+			if (string.IsNullOrEmpty(title)) return null;
+			// The title shown can be another region's: then the Japanese one is under it.
+			if (!chinese.TryGetValue(title, out string name)) name = title;
+			return string.Equals(name, m.music.title, StringComparison.OrdinalIgnoreCase) ? title == m.music.title ? null : title : name;
 		}
 
 		/// <summary>The English server's title, or null when there is none or it is the Japanese one.</summary>
@@ -307,6 +309,7 @@ namespace Sekai.MVPlayer
 			entries[m.id] = e;
 			string zh = Chinese(m);
 			AddName(e, m.music.title, null);
+			AddName(e, MVCatalog.JapanTitle(m), "日文");
 			AddName(e, zh, null);
 			AddName(e, m.music.pronunciation, null);
 			AddName(e, English(m), "英文");
@@ -335,7 +338,7 @@ namespace Sekai.MVPlayer
 		private static void AddName(Entry e, string text, string what)
 		{
 			string folded = Fold(text);
-			if (folded.Length > 0) e.Names.Add((text, folded, what));
+			if (folded.Length > 0 && e.Names.All(n => n.folded != folded)) e.Names.Add((text, folded, what));
 		}
 
 		private static void AddCredit(Entry e, string text, string what)

@@ -39,9 +39,10 @@ namespace ReSekai
 		/// <summary>Stage screens, as ReSekaiPlayerApp.MonitorLabels (SekaiVL: fixed sizes, SekaiMV: the MV's own size and 2×, 4×, 8×).</summary>
 		public int monitor = ReSekaiPlayerApp.DefaultMonitor;
 		/// <summary>
-		/// Watching only: frames per second, one of ReSekaiClock.FrameRateChoices (30, 120, 144, 165 and the display's
-		/// own rate, up to the display's rate). 0 = the game's 60. In step with the display where the rate divides its
-		/// refresh rate, else paced by the engine's timer like the game's 60.
+		/// Watching only: frames per second, one of ReSekaiClock.FrameRateChoices: 30, 120, ReSekaiClock.MatchDisplay (-1,
+		/// the display's own rate), 0 = the game's 60. In step with the display where the rate divides its refresh rate,
+		/// else paced by the engine's timer like the game's 60. Files saved up to 2.6.0 can hold other numbers
+		/// (ReSekaiClock.FrameRateChoice).
 		/// </summary>
 		public int frameRate;
 		/// <summary>Watching only, experiment: the display in HDR mode, the picture's highlights expanded up to <see cref="hdrPeak"/> (ReSekaiHdrDisplay).</summary>
@@ -103,8 +104,7 @@ namespace ReSekai
 			if (dither) parts.Add("抖动");
 			if (hdr > 0) parts.Add($"{ReSekaiRenderQuality.HdrNames[Mathf.Clamp(hdr, 0, 3)]} {ReSekaiRenderQuality.HdrPeakOf(this)} 尼特");
 			if ((hdr > 0 || hdrDisplay) && Mathf.Abs(hdrBloom - 1f) > 0.01f) parts.Add($"HDR 泛光 {hdrBloom:0.##}×");
-			// The rate this display really gets of the saved one (165 saved, a 160 Hz display: 160; a 60 Hz one: the game's
-			// 60, not named here), as the row of rates below shows it: the saved number alone said 165 on both.
+			// The rate this display really gets of the saved one; the game's 60 is not named.
 			int shownRate = ReSekaiClock.EffectiveRate(frameRate);
 			if (shownRate > 0) parts.Add($"{shownRate} 帧");
 			if (!string.IsNullOrEmpty(encoderArgs)) parts.Add("附加编码参数");

@@ -617,6 +617,7 @@ namespace ReSekai
 		/// </summary>
 		public static Vector2 DragScroll(int id, Rect viewport, Vector2 scroll)
 		{
+			if (Covered) return scroll;
 			if (Event.current.type == EventType.Repaint)
 			{
 				if (Input.touchCount != 1)
@@ -697,6 +698,9 @@ namespace ReSekai
 			return width;
 		}
 
+		/// <summary>What is drawn now is behind a dialog: neither the wheel nor a finger moves it (ReSekaiLauncher says so).</summary>
+		public static bool Covered;
+
 		/// <summary>Screen pixels one line of the mouse wheel scrolls, off macOS.</summary>
 		public const float WheelPixelsPerLine = 40f;
 
@@ -719,7 +723,7 @@ namespace ReSekai
 				if (over) e.Use();
 				return false;
 			}
-			if (e.type != EventType.Layout) return false;
+			if (e.type != EventType.Layout || Covered) return false;
 			Vector2 lines = Input.mouseScrollDelta;
 			if (lines == Vector2.zero) return false;
 			if (wheelFrames.TryGetValue(id, out int frame) && frame == Time.frameCount) return false;

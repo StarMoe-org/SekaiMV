@@ -34,6 +34,8 @@ namespace ReSekai
 		private const float MapShrinkSeconds = 4f;
 		private float mapWideTime;
 		private float mapScale;
+		/// <summary>The member drawn over the others, or -1.</summary>
+		private int mapChosen = -1;
 		private readonly List<MapMember> mapMembers = new List<MapMember>();
 		private static Texture2D mapBeak;
 		/// <summary>With more on stage the names would cover the dots: then those in the picture are named, if they are no more than this.</summary>
@@ -60,26 +62,23 @@ namespace ReSekai
 		private void ToggleMap()
 		{
 			ReSekaiStageMap.Shown = !ReSekaiStageMap.Shown;
-			Toast(!ReSekaiStageMap.Shown ? "走位图已关闭" : ReSekaiStageMap.CameraShown ? "走位图：圆点是站位，尖角是面向，黄色是相机和它拍到的范围（P 切换）" : "走位图：圆点是站位，尖角是面向（P 切换）", 2f);
+			Toast(!ReSekaiStageMap.Shown ? "走位图已关闭" : ReSekaiStageMap.CameraShown ? "走位图：圆点为站位，尖角为朝向，黄色为拍摄范围" : "走位图：圆点为站位，尖角为朝向", 2f);
 		}
 
-		/// <summary>In the 练习 drawer.</summary>
+		/// <summary>The 走位图 rows of the 练习 drawer's 辅助显示, joined to the row above.</summary>
 		private void DrawMapSection()
 		{
 			// The switch as this pass was laid out, so what hangs under it stays the same until the next one.
 			bool shown = ReSekaiStageMap.Shown;
-			bool on = G.LSwitchRow("走位图", shown, "俯视每人的站位与朝向（P）");
+			bool on = G.LSwitch("走位图", shown, "俯视站位与朝向", "P", true, shown);
 			if (on != shown) ReSekaiStageMap.Shown = on;
 			if (!shown) return;
-			GUILayout.Space(4f);
-			int pick = G.LSegmented(ReSekaiStageMap.SizeNames, ReSekaiStageMap.Size);
+			int pick = G.LJoinedChoice("大小", ReSekaiStageMap.SizeNames, ReSekaiStageMap.Size, true, true);
 			if (pick >= 0 && pick != ReSekaiStageMap.Size) ReSekaiStageMap.Size = pick;
-			GUILayout.Space(4f);
 			int side = (int)ReSekaiStageMap.AudienceSide;
-			pick = G.LSegmented(ReSekaiStageMap.SideNames, side);
+			pick = G.LJoinedChoice("观众席", ReSekaiStageMap.SideNames, side, true, true);
 			if (pick >= 0 && pick != side) ReSekaiStageMap.AudienceSide = (ReSekaiStageMap.Side)pick;
-			G.LCaption((side == 0 ? "自动：镜像时观众在上，否则在下" : side == 1 ? "从台上看台下：圆点向上即向前" : "从台下看台上：圆点向下即向前") + "；走位图可拖动");
-			bool camera = G.LSwitchRow("显示相机", ReSekaiStageMap.CameraShown, "黄色是相机和画面拍到的范围");
+			bool camera = G.LSwitch("显示拍摄范围", ReSekaiStageMap.CameraShown, null, null, true);
 			if (camera != ReSekaiStageMap.CameraShown) ReSekaiStageMap.CameraShown = camera;
 		}
 
@@ -115,15 +114,16 @@ namespace ReSekai
 			if (seen) DrawMapPicture(camera, view, top);
 			DrawMapFloor(view, top);
 			if (seen) DrawMapCamera(camera, view, top);
-			// The names under all the dots, and the practised member last, over the others.
-			bool chosen = practice.Member >= 0 && practice.Member < mapMembers.Count;
+			// The names under all the dots, and the one followed (or set as practised by the remote control) last, over the others.
+			mapChosen = Followed >= 0 ? Followed : practice.Member;
+			bool chosen = mapChosen >= 0 && mapChosen < mapMembers.Count;
 			for (int pass = 0; pass < 2; pass++)
 			{
 				for (int i = 0; i < mapMembers.Count; i++)
 				{
-					if (i != practice.Member) DrawMapMember(i, view.center, top, pass == 0);
+					if (i != mapChosen) DrawMapMember(i, view.center, top, pass == 0);
 				}
-				if (chosen) DrawMapMember(practice.Member, view.center, top, pass == 0);
+				if (chosen) DrawMapMember(mapChosen, view.center, top, pass == 0);
 			}
 		}
 
@@ -298,9 +298,9 @@ namespace ReSekai
 			float flip = top ? -1f : 1f;
 			Vector2 at = center + new Vector2(m.At.x, -m.At.y) * (flip * mapScale);
 			float dot = Mathf.Clamp(mapScale * 0.3f, 7f, 14f);
-			bool chosen = index == practice.Member;
+			bool chosen = index == mapChosen;
 			Color color = ReSekaiStageMap.MemberColor(ch, index);
-			bool dimmed = practice.Member >= 0 && !chosen;
+			bool dimmed = mapChosen >= 0 && !chosen;
 			if (dimmed) color = Color.Lerp(color, G.SlatePalette.Ground, 0.4f);
 			// The name on the side away from the audience, where the beak points least, unless it does now; and inside the map.
 			string name = !nameOnly || mapScale < 30f || !(m.Named || chosen) ? null : ReSekaiStageMap.MemberName(ch);

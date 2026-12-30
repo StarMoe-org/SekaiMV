@@ -20,7 +20,7 @@ namespace ReSekai
 	{
 		public enum Mode { Off = 0, Front = 1, Camera = 2 }
 
-		public static readonly string[] Labels = { "关", "固定在前方", "跟随镜头" };
+		public static readonly string[] Labels = { "关闭", "固定在前方", "跟随镜头" };
 		public static readonly string[] Keys = { "off", "front", "camera" };
 
 		private const string PrefMode = "SPATIAL_AUDIO";

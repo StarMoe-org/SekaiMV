@@ -32,6 +32,45 @@ namespace ReSekai
 		/// <summary>-1 = free look, 0..N = aim at that performer.</summary>
 		public int LockOnCharacterIndex = -1;
 
+		private ReSekaiLensPull lens;
+
+		/// <summary>
+		/// Depth of field, as a keyframe would record it now: halfway through a pull that is the distance the focus is at.
+		/// </summary>
+		public ReSekaiLens Lens
+		{
+			get
+			{
+				ReSekaiLens now = lens.From;
+				if (lens.Weight > 0f && !lens.From.SameFocus(lens.To))
+				{
+					now.Focus = ReSekaiLens.Manual;
+					now.Distance = FocusDistance;
+				}
+				return now;
+			}
+			set
+			{
+				lens = new ReSekaiLensPull(value);
+				LensAdjusted = true;
+			}
+		}
+
+		public ReSekaiLensPull LensPull => lens;
+		/// <summary>The lens was changed by hand since a keyframe or the camera path set it.</summary>
+		public bool LensAdjusted { get; private set; }
+		/// <summary>What the picture is focused at, in metres (ReSekaiPractice works it out every frame).</summary>
+		public float FocusDistance { get; set; } = ReSekaiLens.DefaultDistance;
+
+		/// <summary>From a keyframe or the camera path.</summary>
+		public void SetLens(ReSekaiLensPull pull)
+		{
+			lens = pull;
+			LensAdjusted = false;
+		}
+
+		public void SetLens(ReSekaiLens held) => SetLens(new ReSekaiLensPull(held));
+
 		/// <summary>Where a tracking camera stands, seen from the audience (the stage faces -z).</summary>
 		public enum TrackView { Front, Back, Left, Right, Top }
 

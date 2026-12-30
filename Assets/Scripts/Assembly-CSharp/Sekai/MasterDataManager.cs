@@ -2006,6 +2006,30 @@ namespace Sekai
 			cachedMaster.musicCategories = cachedMaster.musicCategories.Concat(categories).ToArray();
 		}
 
+		/// <summary>SekaiMV: versions of Japan's songs only another region has (MVCatalog).</summary>
+		public void AddServerVocals(global::System.Collections.Generic.IEnumerable<MasterMusicVocal> vocals)
+		{
+			foreach (MasterMusicVocal vocal in vocals)
+			{
+				MasterMusicAll song = cachedMaster.musicAlls[vocal.musicId];
+				song.musicVocals = (song.musicVocals ?? new MasterMusicVocal[0]).Concat(new MasterMusicVocal[] { vocal }).ToArray();
+				cachedMaster.musicVocals[vocal.id] = vocal;
+			}
+		}
+
+		public void RemoveServerVocals(global::System.Collections.Generic.IEnumerable<MasterMusicVocal> vocals)
+		{
+			foreach (MasterMusicVocal vocal in vocals)
+			{
+				cachedMaster.musicVocals.Remove(vocal.id);
+				if (cachedMaster.musicAlls.TryGetValue(vocal.musicId, out MasterMusicAll song))
+				{
+					song.musicVocals = song.musicVocals.Where((MasterMusicVocal v) => v != vocal).ToArray();
+				}
+			}
+		}
+
+		/// <summary>Takes out those songs, and what other regions added to Japan's.</summary>
 		public void RemoveServerSongs(global::System.Collections.Generic.ICollection<int> ids)
 		{
 			foreach (int id in ids)
@@ -2017,7 +2041,7 @@ namespace Sekai
 				}
 				cachedMaster.musicAlls.Remove(id);
 			}
-			cachedMaster.musicCategories = cachedMaster.musicCategories.Where((global::Sekai.ApiData.MasterMusicCategory c) => !ids.Contains(c.musicId)).ToArray();
+			cachedMaster.musicCategories = cachedMaster.musicCategories.Where((global::Sekai.ApiData.MasterMusicCategory c) => c.id < global::Sekai.MVPlayer.MVServerCostumes.FirstId).ToArray();
 		}
 
 		/// <summary>SekaiMV: takes them out again (the settings' switch).</summary>

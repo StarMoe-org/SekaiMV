@@ -46,20 +46,76 @@ namespace ReSekai
 		/// <summary>Root of the shared download cache: Shared, or the folder chosen in the settings.</summary>
 		public static string Cache => ReSekaiCache.Root;
 
-		/// <summary>Encrypted asset manifests, one file per asset version.</summary>
-		public static string Manifest => Path.Combine(Cache, "manifest");
+		// ---------------------------------------------------------------- one folder per game server, all built alike
+		//
+		//   servers/<jp|cn|tw|en|kr>/
+		//     master/<data version>/        the tables (<table>.json.gz); _done.txt: the apps that have all of theirs
+		//     manifest/                     the lists of bundles, by asset version
+		//     bundles/<folder>/<file>.<hash>
+		//     patched/                      bundles converted for desktop GPUs
+		//     thumbnail/, cache/            pictures; what an app worked out of the rest and can make again
+		//   master and manifest keep what comes from an address of the user's own in custom-<hash of the address>/.
+		//
+		// The number of this structure is in layout.txt (ReSekaiCache.Layout): another number, and everything goes at the
+		// next start. Nothing is ever moved from one structure to another.
 
-		/// <summary>Master data JSON (plain, as downloaded), one folder per data version.</summary>
-		public static string Master => Path.Combine(Cache, "master");
+		/// <summary>Japan's server; the only one the apps but SekaiMV use.</summary>
+		public const string Japan = "jp";
+
+		public static string Servers => Path.Combine(Cache, "servers");
+
+		/// <summary>A folder of a game server. In the browser bundles only live for the session: the HTTP cache keeps them between visits (<see cref="ReSekaiWeb"/>).</summary>
+		public static string Folder(string server, string kind)
+		{
+			if (ReSekaiWeb.Active && (kind == "bundles" || kind == "patched")) return ReSekaiWeb.SessionFolder + "/" + kind;
+			return Path.Combine(Servers, server, kind);
+		}
+
+		/// <summary>The same for a source: one the user typed has a folder of its own, two sources can give the same version other contents.</summary>
+		public static string Folder(string server, string kind, string customUrl)
+		{
+			string folder = Folder(server, kind);
+			return string.IsNullOrEmpty(customUrl) ? folder : Path.Combine(folder, CustomPrefix + Hash(customUrl));
+		}
+
+		public const string CustomPrefix = "custom-";
+
+		private static string Hash(string text)
+		{
+			uint hash = 2166136261u;
+			foreach (char c in text.Trim().TrimEnd('/').ToLowerInvariant()) hash = (hash ^ c) * 16777619u;
+			return hash.ToString("x8");
+		}
+
+		public static string Manifest => Folder(Japan, "manifest");
+
+		public static string Master => Folder(Japan, "master");
+
+		public static string Bundles => Folder(Japan, "bundles");
+
+		public static string Patched => Folder(Japan, "patched");
 
 		/// <summary>
-		/// Downloaded bundles, one file per bundle version (see <see cref="BundleFile"/>). In the browser they only live
-		/// for the session: the HTTP cache keeps them between visits (<see cref="ReSekaiWeb"/>).
+		/// Begins the cacheDirectoryName of a bundle that is not Japan's: "server-kr/…" is in the folder of kr. Bundles of all
+		/// servers are in one list (AssetBundleManager), and this is how the list tells them apart.
 		/// </summary>
-		public static string Bundles => ReSekaiWeb.Active ? ReSekaiWeb.SessionFolder + "/bundles" : Path.Combine(Cache, "bundles");
+		public const string ServerPrefix = "server-";
 
-		/// <summary>Bundles converted for desktop GPUs.</summary>
-		public static string Patched => ReSekaiWeb.Active ? ReSekaiWeb.SessionFolder + "/patched" : Path.Combine(Cache, "patched");
+		public static bool IsOther(string cacheDirectoryName) => cacheDirectoryName != null && cacheDirectoryName.StartsWith(ServerPrefix, StringComparison.Ordinal);
+
+		/// <summary>The folder of a bundle.</summary>
+		public static string BundleFolder(string cacheDirectoryName)
+		{
+			string server = Japan;
+			if (IsOther(cacheDirectoryName))
+			{
+				int end = cacheDirectoryName.IndexOf('/');
+				server = cacheDirectoryName.Substring(ServerPrefix.Length, (end < 0 ? cacheDirectoryName.Length : end) - ServerPrefix.Length);
+				cacheDirectoryName = end < 0 ? string.Empty : cacheDirectoryName.Substring(end + 1);
+			}
+			string bundles = Folder(server, "bundles");
+			return string.IsNullOrEmpty(cacheDirectoryName) ? bundles : bundles + "/" + cacheDirectoryName;
+		}
 
 		/// <summary>
 		/// File of one bundle version: the game's cache folder and file name plus the version hash, so apps and versions
@@ -67,9 +123,43 @@ namespace ReSekai
 		/// </summary>
 		public static string BundleFile(string cacheDirectoryName, string cacheFileName, string hash, uint crc)
 		{
-			string version = string.IsNullOrEmpty(hash) ? crc.ToString("x8") : hash;
-			string name = cacheFileName + "." + version;
-			return string.IsNullOrEmpty(cacheDirectoryName) ? Bundles + "/" + name : Bundles + "/" + cacheDirectoryName + "/" + name;
+			return BundleFolder(cacheDirectoryName) + "/" + cacheFileName + "." + (string.IsNullOrEmpty(hash) ? crc.ToString("x8") : hash);
+		}
+
+		/// <summary>Where the converted copy of a downloaded bundle goes: beside the bundles of its server.</summary>
+		public static string PatchedFor(string bundleFile)
+		{
+			string servers = Servers;
+			if (ReSekaiWeb.Active || !bundleFile.StartsWith(servers, StringComparison.Ordinal)) return Patched;
+			int start = servers.Length + 1, end = bundleFile.IndexOfAny(Slashes, start);
+			return end < 0 ? Patched : Folder(bundleFile.Substring(start, end - start), "patched");
+		}
+
+		private static readonly char[] Slashes = { '/', '\\' };
+
+		/// <summary>All there are: only folders with these names are ever looked into or deleted.</summary>
+		public static readonly string[] AllServers = { Japan, "cn", "tw", "en", "kr" };
+
+		/// <summary>The servers that have a folder here.</summary>
+		public static string[] KnownServers() => Array.FindAll(AllServers, s => Directory.Exists(Path.Combine(Servers, s)));
+
+		/// <summary>
+		/// Whether a name that came from a server may be part of a path: nothing that leads out of the folder it is put into.
+		/// </summary>
+		public static bool IsSafe(string name)
+		{
+			return name != null && name.IndexOf("..", StringComparison.Ordinal) < 0 && name.IndexOf(':') < 0 && name.IndexOf('\\') < 0 && !name.StartsWith("/", StringComparison.Ordinal);
+		}
+
+		/// <summary>A version as the servers give it, which names folders and files here.</summary>
+		public static bool IsVersion(string text)
+		{
+			if (string.IsNullOrEmpty(text) || text.Length > 64 || text[0] == '.' || !IsSafe(text)) return false;
+			foreach (char c in text)
+			{
+				if (!(c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '.' || c == '-' || c == '_')) return false;
+			}
+			return true;
 		}
 
 		/// <summary>This app's list of the bundles it has (the game's client bundle info); per session in the browser.</summary>

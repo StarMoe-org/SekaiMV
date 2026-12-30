@@ -87,57 +87,51 @@ namespace ReSekai
 		/// <summary>Frames per second asked for while watching (60, or the chosen rate).</summary>
 		public static float LiveRate { get; private set; } = SimulationFps;
 
-		private static readonly int[] OfferedRates = { 30, 120, 144, 165 };
+		/// <summary>A saved <see cref="ReSekaiQualityProfile.frameRate"/>: the display's own refresh rate, whatever it is (跟随显示器).</summary>
+		public const int MatchDisplay = -1;
 
 		/// <summary>The display's real refresh rate (ReSekaiMac.RefreshRate: Unity's own number can be another mode's).</summary>
 		public static double DisplayHz => ReSekaiMac.RefreshRate();
 
 		/// <summary>
-		/// The rates a viewer can pick (<see cref="ReSekaiQualityProfile.frameRate"/>), in order: 30, the game's 60 (0),
-		/// half the display's refresh rate where that is above 60 (80 on a 160 Hz display: in step with it), then 120, 144,
-		/// 165 up to the display's refresh rate, and the display's own rate when it is none of these.
+		/// The rates a viewer can pick (<see cref="ReSekaiQualityProfile.frameRate"/>), in order: 30, the game's 60 (0), 120
+		/// where the display can show it, and the display's own rate (<see cref="MatchDisplay"/>).
 		/// </summary>
 		public static List<int> FrameRateChoices()
 		{
-			double hz = DisplayHz;
-			var choices = new List<int>();
-			foreach (int rate in OfferedRates)
-			{
-				if (rate > hz + 0.5) continue;
-				choices.Add(rate);
-			}
-			int own = (int)Math.Round(hz);
-			if (own > 60 && !choices.Contains(own)) choices.Add(own);
-			int half = (int)Math.Round(hz / 2.0);
-			if (half > 61 && !choices.Contains(half)) choices.Add(half);
-			choices.Sort();
-			choices.Insert(choices.FindIndex(r => r > 60) is int at && at >= 0 ? at : choices.Count, 0);
+			var choices = new List<int> { 30, 0 };
+			if (DisplayHz >= 119.5) choices.Add(120);
+			choices.Add(MatchDisplay);
 			return choices;
 		}
 
-		/// <summary>The rates of <see cref="FrameRateChoices"/> the display shows evenly (a whole fraction of its refresh rate), highest first.</summary>
-		public static List<int> EvenRates()
+		/// <summary>
+		/// The one of <see cref="FrameRateChoices"/> a saved rate stands for. Up to 2.6.0 the display's own rate, 144, 165 and
+		/// half the display's rate were saved as numbers: the display's rate or more, and all above 120, are 跟随显示器 now;
+		/// what is left between 60 and 120 (82 on a 165 Hz display) is the game's 60.
+		/// </summary>
+		public static int FrameRateChoice(int saved)
 		{
-			var even = new List<int>();
-			foreach (int rate in FrameRateChoices())
-			{
-				if (rate > 0 && SyncDivisor(rate) > 0) even.Add(rate);
-			}
-			even.Reverse();
-			return even;
+			if (saved == 0 || saved == SimulationFps) return 0;
+			if (saved == 30) return 30;
+			if (saved == 120 && DisplayHz >= 119.5) return 120;
+			return saved < 0 || saved > 120 || saved >= DisplayHz - 0.5 ? MatchDisplay : 0;
 		}
 
-		/// <summary>
-		/// A saved rate as it applies on this display: one above the display's refresh rate (165 saved, the display now at
-		/// 160 Hz) becomes the display's own rate instead of falling back to the game's 60.
-		/// </summary>
+		/// <summary>The frames per second a saved rate gives on this display; 0 = the game's 60 (also 跟随显示器 on a 60 Hz display).</summary>
 		public static int EffectiveRate(int saved)
 		{
-			if (saved <= 0) return 0;
-			List<int> choices = FrameRateChoices();
-			if (choices.Contains(saved)) return saved;
+			int choice = FrameRateChoice(saved);
+			if (choice != MatchDisplay) return choice;
 			int own = (int)Math.Round(DisplayHz);
-			return saved > own && choices.Contains(own) ? own : 0;
+			return own == SimulationFps ? 0 : own;
+		}
+
+		/// <summary>Whether the display's refresh rate is a whole multiple of this rate, so its frames can be evenly spaced.</summary>
+		public static bool DividesDisplay(int rate)
+		{
+			double n = Math.Round(DisplayHz / rate);
+			return n >= 1.0 && Math.Abs(DisplayHz / n - rate) < 0.6;
 		}
 
 		/// <summary>
@@ -159,10 +153,10 @@ namespace ReSekai
 		/// <summary>
 		/// How live frames are paced: the game's way (no vsync, 60 a second), or the viewer's rate from the picture
 		/// options: in step with the display where a whole fraction of its refresh gives that rate (165 on a 165 Hz
-		/// display), else by the engine's timer like the game's 60 (120 or 144 there: frames not quite evenly spaced). The
+		/// display), else by the engine's timer like the game's 60 (120 there: frames not quite evenly spaced). The
 		/// engine's time is the real time between frames as before, and the spring bones (hair, cloth), which the game
 		/// steps by 1/60 s a frame, step by the real time between frames instead (UTJ.SpringManager.FollowFrameTime). A
-		/// saved rate the display cannot show (165 on a 60 Hz display) falls back to the game's. Not while rendering a
+		/// saved rate the display cannot show (120 on a 100 Hz display) becomes the display's own. Not while rendering a
 		/// video (fixed steps).
 		/// </summary>
 		public void ApplyLivePace()

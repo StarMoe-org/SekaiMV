@@ -641,13 +641,13 @@ namespace Sekai
 			SetServerBadge();
 		}
 
-		/// <summary>The region's name on a costume Japan has not (own feature, see <see cref="global::Sekai.MVPlayer.MVServerFilter"/>).</summary>
+		/// <summary>The codes of the regions on a costume not all of the open ones have (own feature, see <see cref="global::Sekai.MVPlayer.MVServerFilter"/>).</summary>
 		private void SetServerBadge()
 		{
-			global::Sekai.MVPlayer.MVServer[] owners = viewData.DefautCostume != null ? global::Sekai.MVPlayer.MVServers.OwnersOf(viewData.DefautCostume.Id) : new global::Sekai.MVPlayer.MVServer[0];
+			string codes = viewData.DefautCostume != null ? global::Sekai.MVPlayer.MVServers.BadgeOf(global::Sekai.MVPlayer.MVServers.OwnersOf(viewData.DefautCostume.Id)) : null;
 			if (serverBadge == null)
 			{
-				if (owners.Length == 0)
+				if (codes == null)
 				{
 					return;
 				}
@@ -655,7 +655,7 @@ namespace Sekai
 				serverBadge = global::Sekai.MVPlayer.MVServerFilter.CreateBadge(thumbnailRoot.parent, capsule != null ? capsule.sprite : null, infoView.GetComponentInChildren<global::TMPro.TMP_Text>(true));
 			}
 			serverBadge.transform.parent.SetAsLastSibling();
-			global::Sekai.MVPlayer.MVServerFilter.SetBadge(serverBadge, owners);
+			global::Sekai.MVPlayer.MVServerFilter.SetBadge(serverBadge, codes);
 		}
 
 		/// <summary>Star on a starred cell (own feature, see <see cref="global::Sekai.MVPlayer.CostumeFavorites"/>).</summary>

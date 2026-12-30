@@ -28,6 +28,10 @@ namespace Sekai.MVPlayer
 		private static readonly Cast None = new Cast();
 		private static readonly Dictionary<int, Cast> known = new Dictionary<int, Cast>();
 		private static float nextTry;
+
+		/// <summary>Counted up when one more is known.</summary>
+		public static int Version { get; private set; }
+
 		private static bool loading;
 
 		/// <summary>Who else is on stage; nobody in most MVs, or while it is not known yet.</summary>
@@ -57,6 +61,7 @@ namespace Sekai.MVPlayer
 					await MVCdn.DownloadBundlesAsync(missing, null, CancellationToken.None);
 				}
 				known[musicId] = Read(AssetBundleUtility.LoadAsset<MusicVideoData>(bundle, "data", disposeAssetBundle: true).CharacterInfos);
+				Version++;
 				nextTry = 0f;
 			}
 			catch (OperationCanceledException)

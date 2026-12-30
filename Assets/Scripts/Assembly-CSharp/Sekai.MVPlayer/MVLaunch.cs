@@ -28,6 +28,9 @@ namespace Sekai.MVPlayer
 
 		public static int VocalId { get; private set; }
 
+		/// <summary>The kind of MV to play.</summary>
+		public static MVKind MVKind { get; private set; } = MVKind.Stage;
+
 		public static bool OriginalMember { get; private set; }
 
 		public static int CostumeSlot { get; private set; }
@@ -38,12 +41,13 @@ namespace Sekai.MVPlayer
 
 		private static UserDataManager Users => CP.SingletonMonoBehaviour<UserDataManager>.Instance;
 
-		public static void RequestPlay(int musicId, int vocalId, bool originalMember)
+		public static void RequestPlay(int musicId, int vocalId, bool originalMember, MVKind kind)
 		{
 			ReturnToNative = false;
 			Pending = Kind.Play;
 			MusicId = musicId;
 			VocalId = vocalId;
+			MVKind = kind;
 			OriginalMember = originalMember;
 			CP.SingletonMonoBehaviour<SceneManager>.Instance.RequestScene(SceneManager.Scene.OutGame);
 		}
@@ -238,7 +242,7 @@ namespace Sekai.MVPlayer
 			MVOnlyDeckCacheData.SaveToStorage(MVOnlyDeckCacheData.LoadFromStorage());
 			bool is6MemberMv = MVDeck.Is6MemberMv(MusicId);
 			Users.MusicVideoLiveBootData = new MusicVideoLiveBootData(MusicId, MusicDifficulty.easy.ToString().ToLower(), VocalId, OriginalMember, is6MemberMv);
-			Users.MusicVideoLiveBootData.SetLiveMode(ModeOf(MusicId));
+			Users.MusicVideoLiveBootData.SetLiveMode(MVCatalog.ModeOf(MVKind));
 			Users.MusicVideoLiveBootData.LiveEventData = new LiveEventData();
 			Users.MusicVideoLiveBootData.LivePlayMode = LivePlayMode.MusicVideo;
 			ApplicationLocalSettings.LoadFromStorage().SaveToStorage();
@@ -250,14 +254,6 @@ namespace Sekai.MVPlayer
 				Debug.LogError("[SekaiMV] live loading failed, back to the panel");
 				BackToPanel();
 			};
-		}
-
-		/// <summary>3D, or for another region's song the kind of film it has.</summary>
-		public static LiveSettingData.LiveModeType ModeOf(int musicId)
-		{
-			if (!MVServers.IsSong(musicId)) return LiveSettingData.LiveModeType.High3D;
-			MusicCategory[] kinds = M.GetMasterMusicAll(musicId)?.music?.Categories ?? new MusicCategory[0];
-			return kinds.Contains(MusicCategory.mv_2d) ? LiveSettingData.LiveModeType.Mode2D : LiveSettingData.LiveModeType.OriginalMV;
 		}
 
 		/// <summary>The slot's costume when the costume screen opened (MVPresets keeps a change).</summary>
@@ -426,8 +422,8 @@ namespace Sekai.MVPlayer
 				var config = new LastSelectedMusicConfig();
 				if (config.SettingDataConfig == null) config.SettingDataConfig = new MusicSelectLastSettingData();
 				MusicSelectLastSettingData data = config.SettingDataConfig;
-				// The game's list has no films: it stays on its own song, and the panel on the film unless another is picked there.
-				bool film = MVServers.IsSong(music);
+				// The game's list has only 3D MVs: for a song without one it stays on its own, and the panel on that unless another is picked there.
+				bool film = !MVCatalog.Has(music, MVKind.Stage);
 				keepFilmFor = film ? data.MusicId : 0;
 				if (music > 0 && !film && data.MusicId != music)
 				{

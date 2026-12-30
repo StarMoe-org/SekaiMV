@@ -26,9 +26,16 @@ namespace Sekai
 		{
 			_places.Clear();
 			global::System.Collections.Generic.List<MasterCostume3D> all = cells.Select((CostumeSelectCell.ViewData x) => _masterCostume3DMap.TryGetValue(IdOf(x), out MasterCostume3D m) ? m : null).Where((MasterCostume3D m) => m != null).ToList();
-			global::System.Collections.Generic.List<MasterCostume3D> others = all.Where((MasterCostume3D m) => global::Sekai.MVPlayer.MVServers.Of(m.id) != null).OrderBy((MasterCostume3D m) => m.publishedAt).ToList();
+			if (global::Sekai.MVPlayer.MVServers.Main != global::Sekai.MVPlayer.MVServers.Japan)
+			{
+				// 主区服 is another one: everything in the order it came out there.
+				all = all.OrderBy((MasterCostume3D m) => m.publishedAt).ThenBy((MasterCostume3D m) => m.id).ToList();
+				for (int i = 0; i < all.Count; i++) _places[all[i].id] = i;
+				return;
+			}
+			global::System.Collections.Generic.List<MasterCostume3D> others = all.Where((MasterCostume3D m) => m.id >= global::Sekai.MVPlayer.MVServerCostumes.FirstId).OrderBy((MasterCostume3D m) => m.publishedAt).ToList();
 			if (others.Count == 0) return;
-			global::System.Collections.Generic.List<MasterCostume3D> japan = all.Where((MasterCostume3D m) => global::Sekai.MVPlayer.MVServers.Of(m.id) == null).OrderBy((MasterCostume3D m) => m.publishedAt).ToList();
+			global::System.Collections.Generic.List<MasterCostume3D> japan = all.Where((MasterCostume3D m) => m.id < global::Sekai.MVPlayer.MVServerCostumes.FirstId).OrderBy((MasterCostume3D m) => m.publishedAt).ToList();
 			int place = 0, next = 0;
 			foreach (MasterCostume3D other in others)
 			{

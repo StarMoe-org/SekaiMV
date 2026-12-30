@@ -18,6 +18,8 @@ namespace ReSekai
 	{
 		public const string UiSize = "uiSize";
 		public const string AssetSource = "assetSource";
+		/// <summary>The address behind assetSource 2 (自定义).</summary>
+		public const string AssetUrl = "assetUrl";
 		public const string MasterUrl = "masterUrl";
 		public const string UpdateAuto = "updateAuto";
 		/// <summary>界面颜色 (0 浅色, 1 深色, 2 跟随系统): always shared, every app writes it (ReSekaiGui.ThemeIndex).</summary>

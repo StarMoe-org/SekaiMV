@@ -1607,13 +1607,11 @@ namespace ReSekai
 			}
 			HashSet<string> known = await StemsAsync();
 			var listed = new HashSet<string>(uses.Keys.Concat(coming).Concat(theirs).Select(Stem), StringComparer.OrdinalIgnoreCase);
-			string bundles = ReSekaiPaths.Bundles, patched = ReSekaiPaths.Patched, manifest = ReSekaiPaths.Manifest, master = ReSekaiPaths.Master,
-				servers = Path.Combine(ReSekaiPaths.Cache, "servers"), root = ReSekaiPaths.Cache;
-			long free = FreeSpace(root);
+			long free = FreeSpace(ReSekaiPaths.Cache);
 			return await UniTask.RunOnThreadPool(() =>
 			{
 				var u = new Usage { Free = free, Count = number, OtherApps = apps.Where(a => a.Value.Count > 0).Select(a => a.Key).ToArray() };
-				foreach ((string path, long size) in FilesOf(bundles))
+				foreach ((string path, long size) in ServerFiles("bundles"))
 				{
 					if (uses.TryGetValue(path, out int count))
 					{
@@ -1631,7 +1629,7 @@ namespace ReSekai
 					else if (theirs.Contains(path) || !known.Contains(Stem(path)) || listed.Contains(Stem(path))) u.Other += size;
 					else u.Loose += size;
 				}
-				foreach ((string path, long size) in FilesOf(patched))
+				foreach ((string path, long size) in ServerFiles("patched"))
 				{
 					string file = path.Substring(path.LastIndexOf('/') + 1);
 					u.Converted += size;
@@ -1641,7 +1639,7 @@ namespace ReSekai
 						u.Copies[prefix] = (u.Copies.TryGetValue(prefix, out long have) ? have : 0L) + size;
 					}
 				}
-				u.Data += FilesOf(manifest).Concat(FilesOf(master)).Concat(FilesOf(servers)).Sum(f => f.size);
+				u.Data += ServerFiles("master", "manifest", "thumbnail", "cache").Sum(f => f.size);
 				return u;
 			});
 
@@ -1650,6 +1648,12 @@ namespace ReSekai
 				string path = PathOf(name);
 				if (path != null) counts[path] = (counts.TryGetValue(path, out int n) ? n : 0) + 1;
 			}
+		}
+
+		/// <summary>The files in these folders of every server.</summary>
+		private static IEnumerable<(string path, long size)> ServerFiles(params string[] kinds)
+		{
+			return ReSekaiPaths.KnownServers().SelectMany(server => kinds.SelectMany(kind => FilesOf(ReSekaiPaths.Folder(server, kind))));
 		}
 
 		/// <summary>The files of a folder as ReSekaiPaths names them ("/" inside), with their sizes.</summary>
@@ -1751,14 +1755,13 @@ namespace ReSekai
 			string[] files = names.Select(Bundles.GetServerBundlePath).Where(p => p != null).ToArray();
 			Index();
 			Save();
-			string patched = ReSekaiPaths.Patched;
 			return await Deleting(async () =>
 			{
 				here.ExceptWith(names);
 				(long, int) result = await UniTask.RunOnThreadPool(() =>
 				{
 					var prefixes = new HashSet<string>(files.Select(ReSekaiBundlePatcher.PatchedPrefix));
-					return Remove(files.Concat(FilesOf(patched).Select(f => f.path).Where(p => IsCopyOf(p, prefixes))));
+					return Remove(files.Concat(ServerFiles("patched").Select(f => f.path).Where(p => IsCopyOf(p, prefixes))));
 				});
 				here.ExceptWith(names);
 				return result;
@@ -1798,8 +1801,7 @@ namespace ReSekai
 		/// <summary>The converted copies: made again when they are needed.</summary>
 		public static async UniTask<(long freed, int kept)> DeleteCopiesAsync()
 		{
-			string patched = ReSekaiPaths.Patched;
-			(long, int) result = await UniTask.RunOnThreadPool(() => Remove(FilesOf(patched).Select(f => f.path)));
+			(long, int) result = await UniTask.RunOnThreadPool(() => Remove(ServerFiles("patched").Select(f => f.path)));
 			Version++;
 			return result;
 		}
@@ -1819,16 +1821,15 @@ namespace ReSekai
 				if (path != null) listed.Add(Stem(path));
 			}
 			listed.UnionWith(Kept().Select(Stem));
-			string bundles = ReSekaiPaths.Bundles, patched = ReSekaiPaths.Patched;
 			return await Deleting(async () =>
 			{
 				var gone = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 				(long, int) result = await UniTask.RunOnThreadPool(() =>
 				{
-					string[] loose = FilesOf(bundles).Select(f => f.path).Where(p => !p.EndsWith(".part", StringComparison.Ordinal) && known.Contains(Stem(p)) && !listed.Contains(Stem(p))).ToArray();
+					string[] loose = ServerFiles("bundles").Select(f => f.path).Where(p => !p.EndsWith(".part", StringComparison.Ordinal) && known.Contains(Stem(p)) && !listed.Contains(Stem(p))).ToArray();
 					gone.UnionWith(loose);
 					var prefixes = new HashSet<string>(loose.Select(ReSekaiBundlePatcher.PatchedPrefix));
-					(long, int) removed = Remove(loose.Concat(FilesOf(patched).Select(f => f.path).Where(p => IsCopyOf(p, prefixes))));
+					(long, int) removed = Remove(loose.Concat(ServerFiles("patched").Select(f => f.path).Where(p => IsCopyOf(p, prefixes))));
 					gone.RemoveWhere(File.Exists);
 					return removed;
 				});

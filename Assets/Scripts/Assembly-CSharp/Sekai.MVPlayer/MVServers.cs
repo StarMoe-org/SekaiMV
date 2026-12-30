@@ -16,12 +16,12 @@ using Debug = UnityEngine.Debug;
 namespace Sekai.MVPlayer
 {
 	/// <summary>
-	/// Another region's game: its short name in the addresses of its tables, and where its bundles and thumbnails are. {0} is
-	/// its asset version (6.4.0), {1} android or ios.
+	/// Another region's game: what its own bundle server needs to be asked. {0} is its asset version (6.4.0), {1} android or
+	/// ios. Where its tables come from, and the mirrors of its bundles, are as for every server (<see cref="ReSekaiServer"/>).
 	/// </summary>
-	public sealed class MVServer
+	public sealed class MVServer : ReSekaiServer
 	{
-		public string Key, Name, BuildUrl, BundleUrl;
+		public string BuildUrl, BundleUrl;
 
 		/// <summary>
 		/// The global version is built like Japan's: tables with Japan's columns, a list at <see cref="ListUrl"/>, and hosts
@@ -38,39 +38,35 @@ namespace Sekai.MVPlayer
 
 		/// <summary>One picture a costume, at the same places for every region.</summary>
 		public string[] ThumbnailUrls => new[] { $"https://storage.exmeaning.com/sekai-{Key}-assets/thumbnail/costume/", $"https://storage.pjsk.moe/sekai-{Key}-assets/thumbnail/costume/" };
-
-		/// <summary>The name in a badge with several regions.</summary>
-		public string Short => Key.ToUpperInvariant();
-
-		/// <summary>Its tables are published next to Japan's, at the same places.</summary>
-		public IEnumerable<string> TableSources => EnvironmentConfig.MasterDataSourceUrls.Select(u => u.Replace("/jp/", "/" + Key + "/").Replace("-masterdata-jp/", "-masterdata-" + Key + "/"));
 	}
 
 	/// <summary>
-	/// The costumes other regions have and Japan has not, next to Japan's. Nothing about which ones these are is in the
-	/// app: they are worked out from both regions' current tables whenever one of them changes
-	/// (<see cref="MVServerCostumes"/>), so an update of the other region comes in as one of Japan's does. Whatever goes
-	/// wrong here leaves Japan's data as it is.
+	/// The five servers, all alike: the songs, MVs and costumes of those that are switched on are shown together, and what
+	/// not all of them have says which do. Japan's tables are always loaded, the game's code runs on them; the others' are
+	/// compared with them whenever one side changes (<see cref="MVServerCostumes"/>, <see cref="MVServerSongs"/>), what only
+	/// they have is added, and Japan switched off hides what only Japan has. Which costumes and songs these are is nowhere
+	/// in the app. Whatever goes wrong with another server leaves the rest as it is.
 	/// </summary>
 	public static class MVServers
 	{
-		public static readonly MVServer[] All =
+		/// <summary>The servers besides Japan.</summary>
+		public static readonly MVServer[] Others =
 		{
 			new MVServer
 			{
-				Key = "cn", Name = "国服",
+				Key = "cn", Name = "国服", Official = "https://lf3-mkcncdn-tos.dailygn.com/",
 				BuildUrl = "https://lf3-mkcncdn-tos.dailygn.com/obj/rt-game-lf/gdl_app_5236/Mainland/{0}/Release/cn_online/{1}/version",
 				BundleUrl = "https://lf3-mkcncdn-tos.dailygn.com/obj/sf-game-lf/gdl_app_5236/AssetBundle/{0}/Release/cn_online/"
 			},
 			new MVServer
 			{
-				Key = "tw", Name = "台服",
+				Key = "tw", Name = "台服", Repository = "Team-Haruki/haruki-sekai-tc-master", Official = "https://lf16-mkovscdn-sg.bytedgame.com/",
 				BuildUrl = "https://lf16-mkovscdn-sg.bytedgame.com/obj/rt-game-alisg/gdl_app_5245/Oversea/{0}/Release/online/{1}/version",
 				BundleUrl = "https://lf16-mkovscdn-sg.bytedgame.com/obj/sf-game-alisg/gdl_app_5245/AssetBundle/{0}/Release/online/"
 			},
 			new MVServer
 			{
-				Key = "en", Name = "国际服", IsGlobal = true,
+				Key = "en", Name = "国际服", IsGlobal = true, Official = "https://assetbundle.sekai-en.com/",
 				BuildUrl = "https://game-version.sekai-en.com/{0}/{1}",
 				ListUrl = "https://n-production-{0}-assetbundle-info.sekai-en.com/api/version/{1}/{2}/os/{3}",
 				BundleUrl = "https://n-production-{0}-assetbundle.sekai-en.com/{1}/{2}/{3}/",
@@ -78,69 +74,107 @@ namespace Sekai.MVPlayer
 			},
 			new MVServer
 			{
-				Key = "kr", Name = "韩服",
+				Key = "kr", Name = "韩服", Repository = "Team-Haruki/haruki-sekai-kr-master", Official = "https://lf19-mkkr.bytedgame.com/",
 				BuildUrl = "https://lf19-mkkr.bytedgame.com/obj/rt-game-alisg/gdl_app_292248/Oversea/{0}/Release/kr_online/{1}/version",
 				BundleUrl = "https://lf19-mkkr.bytedgame.com/obj/sf-game-alisg/gdl_app_292248/AssetBundle/{0}/Release/kr_online/"
 			}
 		};
 
-		private const string PrefOn = "SekaiMV.OtherServers";
-		private const int VersionTimeout = 10, TableTimeout = 180, ManifestTimeout = 180, PictureTimeout = 30;
-		private const float SlowTable = 6f, SlowPicture = 3f;
+		/// <summary>All of them, in the order they are shown.</summary>
+		public static readonly ReSekaiServer[] All = new[] { ReSekaiServer.Japan }.Concat(Others).ToArray();
 
-		private static readonly MVServer[] None = new MVServer[0];
+		public static ReSekaiServer Japan => ReSekaiServer.Japan;
+
+		private const string PrefOn = "SekaiMV.Server.", PrefClosed = "SekaiMV.ServerClosed.", PrefMain = "SekaiMV.MainServer";
+		private const int VersionTimeout = 10, ListTimeout = 180, PictureTimeout = 30;
+		private const float SlowPicture = 3f;
+
+		static MVServers()
+		{
+			foreach (ReSekaiServer server in All) server.IsOn = () => IsOn(server);
+			foreach (MVServer server in Others)
+			{
+				server.NeededTables = () => server.Tables;
+				server.AskOfficial = async ct => (await AskOfficialAsync(server, ct)).version;
+			}
+		}
 
 		/// <summary>What each region's last sync left, for the regions that are on.</summary>
 		private static readonly Dictionary<MVServer, MVServerCostumes> sets = new Dictionary<MVServer, MVServerCostumes>();
 
-		/// <summary>The regions a costume is out in, in the order of <see cref="All"/>: many are in several.</summary>
-		private static readonly Dictionary<int, MVServer[]> costumes = new Dictionary<int, MVServer[]>();
-
-		/// <summary>The same for songs.</summary>
-		private static readonly Dictionary<int, MVServer[]> songs = new Dictionary<int, MVServer[]>();
 		private static readonly Dictionary<string, string> urls = new Dictionary<string, string>(StringComparer.Ordinal);
 		private static bool fontsAdded;
 
-		/// <summary>The settings' switch of a region. China's is on unless switched off, the others are off until switched on.</summary>
-		public static bool IsOn(MVServer server) => PlayerPrefs.GetInt(PrefOf(server), server.Key == "cn" ? 1 : 0) != 0;
+		/// <summary>The settings' switch of a server. Japan's is on unless switched off, the others are off until switched on.</summary>
+		public static bool IsOn(ReSekaiServer server) => PlayerPrefs.GetInt(PrefOn + server.Key, server == Japan ? 1 : 0) != 0;
 
-		private static string PrefOf(MVServer server) => server.Key == "cn" ? PrefOn : PrefOn + "." + server.Key;
+		/// <summary>At least one stays on.</summary>
+		public static bool CanSwitchOff(ReSekaiServer server) => All.Any(s => s != server && IsOn(s));
 
 		/// <summary>
-		/// Off: the region's costumes go at once and nothing is asked of its servers; who wears one is in the default until it
-		/// is on again, what is saved stays. On: they come back from the disk and are updated.
+		/// Off: what only this server has goes at once and nothing is asked of it; who wears one of its costumes is in the
+		/// default until it is on again, what is saved stays. On: it comes back from the disk and is updated.
 		/// </summary>
-		public static void Switch(MVServer server, bool on, bool online)
+		public static void Switch(ReSekaiServer server, bool on, bool online)
 		{
-			PlayerPrefs.SetInt(PrefOf(server), on ? 1 : 0);
+			if (!on && !CanSwitchOff(server)) return;
+			PlayerPrefs.SetInt(PrefOn + server.Key, on ? 1 : 0);
+			PlayerPrefs.SetString(PrefClosed + server.Key, on ? string.Empty : DateTime.UtcNow.Ticks.ToString());
 			PlayerPrefs.Save();
-			if (on)
+			if (server is MVServer other)
 			{
-				updated = true;
-				if (online) Update();
-				return;
+				if (on)
+				{
+					updated = true;
+					if (online) Update(other);
+				}
+				else
+				{
+					sets.Remove(other);
+					if (running != null && queue.Count > 0 && queue[0] == other) running.Cancel();
+				}
 			}
-			sets.Remove(server);
 			AddAll();
 			MVWardrobe.Apply();
 		}
 
-		/// <summary>The regions that have costumes on the page now.</summary>
-		public static IEnumerable<MVServer> Loaded => All.Where(s => sets.ContainsKey(s));
+		/// <summary>The servers whose content is on the page now: switched on, and their data is here.</summary>
+		public static ReSekaiServer[] Open { get; private set; } = { ReSekaiServer.Japan };
 
-		/// <summary>The first region a costume was taken from, null for Japan's.</summary>
-		public static MVServer Of(int costume3dId) => costumes.TryGetValue(costume3dId, out MVServer[] owners) ? owners[0] : null;
+		/// <summary>Counted up whenever <see cref="Open"/> or what they have changes.</summary>
+		public static int Version { get; private set; }
 
-		/// <summary>All regions a costume is out in; none for Japan's.</summary>
-		public static MVServer[] OwnersOf(int costume3dId) => costumes.TryGetValue(costume3dId, out MVServer[] owners) ? owners : None;
+		/// <summary>主区服: names and dates are this one's where it has a thing. The first open one while the chosen one is not open.</summary>
+		public static ReSekaiServer Main
+		{
+			get
+			{
+				string key = PlayerPrefs.GetString(PrefMain, Japan.Key);
+				return Open.FirstOrDefault(s => s.Key == key) ?? Open.FirstOrDefault() ?? Japan;
+			}
+			set
+			{
+				PlayerPrefs.SetString(PrefMain, value.Key);
+				PlayerPrefs.Save();
+				AddAll();
+			}
+		}
 
-		/// <summary>The regions a song is out in; none for Japan's.</summary>
-		public static MVServer[] OwnersOfSong(int musicId) => songs.TryGetValue(musicId, out MVServer[] owners) ? owners : None;
+		/// <summary>显示未上线内容 was switched: which songs are there depends on it.</summary>
+		public static void Refresh() => AddAll();
 
-		/// <summary>A song Japan has not: a film with its song, no stage and no members.</summary>
-		public static bool IsSong(int musicId) => songs.ContainsKey(musicId);
+		/// <summary>The set of an open server besides Japan, null for Japan.</summary>
+		internal static MVServerCostumes SetOf(ReSekaiServer server) => server is MVServer other && sets.TryGetValue(other, out MVServerCostumes set) ? set : null;
 
-		public static bool HasSongs => songs.Count > 0;
+		private static readonly ReSekaiServer[] None = new ReSekaiServer[0];
+
+		private static readonly Dictionary<int, ReSekaiServer[]> costumes = new Dictionary<int, ReSekaiServer[]>();
+
+		/// <summary>The open servers a costume is out in.</summary>
+		public static ReSekaiServer[] OwnersOf(int costume3dId) => costumes.TryGetValue(costume3dId, out ReSekaiServer[] owners) ? owners : None;
+
+		/// <summary>What a badge says: the servers that have it, when not all open ones do; null when there is nothing to say.</summary>
+		public static string BadgeOf(ReSekaiServer[] owners) => owners.Length == 0 || owners.Length >= Open.Length ? null : string.Join(" ", owners.Select(o => o.Code));
 
 		/// <summary>The full address of another region's bundle (no signature needed), null for Japan's.</summary>
 		public static string UrlOf(string bundleName) => bundleName != null && urls.TryGetValue(bundleName, out string url) ? url : null;
@@ -149,7 +183,7 @@ namespace Sekai.MVPlayer
 		public static MVServer ThumbnailOf(string name)
 		{
 			int end = name == null ? -1 : name.IndexOf(MVServerCostumes.PictureMark);
-			return end <= 0 ? null : Array.Find(All, s => s.Key.Length == end && name.StartsWith(s.Key, StringComparison.Ordinal));
+			return end <= 0 ? null : Array.Find(Others, s => s.Key.Length == end && name.StartsWith(s.Key, StringComparison.Ordinal));
 		}
 
 		/// <summary>
@@ -185,7 +219,43 @@ namespace Sekai.MVPlayer
 			}
 		}
 
-		private static string Folder(MVServer server) => Path.Combine(ReSekaiPaths.Cache, "servers", server.Key);
+		/// <summary>What the last sync of a server left: the folder of its tables and the file of its list, under the server's folder.</summary>
+		private static string CurrentFile(MVServer server) => Path.Combine(ReSekaiPaths.Folder(server.Key, "cache"), "current.txt");
+
+		private static bool Current(MVServer server, out string tables, out string list)
+		{
+			tables = list = null;
+			string file = CurrentFile(server);
+			if (!File.Exists(file)) return false;
+			string[] lines = File.ReadAllLines(file);
+			string root = Path.Combine(ReSekaiPaths.Servers, server.Key);
+			if (lines.Length > 0 && lines[0].Length > 0) tables = Path.Combine(root, lines[0]);
+			if (lines.Length > 1 && lines[1].Length > 0) list = Path.Combine(root, lines[1]);
+			if (tables != null && !ReSekaiCache.IsDone(tables, ReSekaiApp.Product)) tables = null;
+			if (list != null && !File.Exists(list)) list = null;
+			return tables != null && list != null;
+		}
+
+		private static void SetCurrent(MVServer server, string tables, string list)
+		{
+			string root = Path.Combine(ReSekaiPaths.Servers, server.Key);
+			string Short(string path) => path == null ? string.Empty : path.Substring(root.Length + 1).Replace('\\', '/');
+			Put(CurrentFile(server), System.Text.Encoding.UTF8.GetBytes(Short(tables) + "\n" + Short(list)));
+			here.Clear();
+		}
+
+		private static readonly Dictionary<MVServer, bool> here = new Dictionary<MVServer, bool>();
+
+		/// <summary>Its data is on the disk, whether it is on or not.</summary>
+		public static bool IsHere(ReSekaiServer server)
+		{
+			if (!(server is MVServer other)) return true;
+			if (!here.TryGetValue(other, out bool is_)) here[other] = is_ = Current(other, out _, out _);
+			return is_;
+		}
+
+		/// <summary>The cache was cleaned.</summary>
+		public static void LookAgain() => here.Clear();
 
 		// ---------------------------------------------------------------- pictures
 
@@ -201,7 +271,9 @@ namespace Sekai.MVPlayer
 			MVServer server = ThumbnailOf(name);
 			if (server == null) return null;
 			if (pictures.TryGetValue(name, out WeakReference<Texture2D> kept) && kept.TryGetTarget(out Texture2D have) && have != null) return have;
-			string own = name.Substring(server.Key.Length + 1), file = Path.Combine(Folder(server), "thumbnail", own + ".png");
+			string own = name.Substring(server.Key.Length + 1);
+			if (!ReSekaiPaths.IsSafe(own)) return null;
+			string file = Path.Combine(ReSekaiPaths.Folder(server.Key, "thumbnail"), own + ".png");
 			try
 			{
 				byte[] data = File.Exists(file) ? File.ReadAllBytes(file) : null;
@@ -240,50 +312,79 @@ namespace Sekai.MVPlayer
 		private static bool updating;
 		private static bool updated;
 
-		/// <summary>
-		/// After Japan's sync, before the mock user is made: adds the other regions' costumes to the loaded master data and
-		/// bundle list as their last sync left them. The start never waits for another region's servers: what is new there
-		/// is downloaded behind the page and added when it is complete (<see cref="Tick"/>).
-		/// </summary>
-		public static async UniTask ApplyAsync(bool online, Action<string> onStatus, CancellationToken ct)
+		/// <summary>The master data was read anew (not by every sync): nothing of the others is in it, and Japan's names and dates are its own.</summary>
+		internal static void Forget()
 		{
 			sets.Clear();
 			costumes.Clear();
-			songs.Clear();
 			urls.Clear();
-			if (ReSekaiWeb.Active) return;
-			foreach (MVServer server in All)
+			added.Clear();
+			japanCostumes.Clear();
+			MVCatalog.Forget();
+		}
+
+		/// <summary>
+		/// After Japan's sync, before the mock user is made: adds the other regions' songs and costumes to the loaded master
+		/// data and bundle list as their last sync left them. The start never waits for another region's servers: what is new
+		/// there is downloaded behind the page and added when it is complete (<see cref="Tick"/>).
+		/// </summary>
+		public static async UniTask ApplyAsync(bool online, Action<string> onStatus, CancellationToken ct)
+		{
+			if (!ReSekaiWeb.Active)
 			{
-				if (IsOn(server)) await LoadSetAsync(server, onStatus, ct);
-				else SweepOldBundles(server, new List<MVServerBundle>());
+				foreach (MVServer server in Others)
+				{
+					if (IsOn(server)) await LoadSetAsync(server, onStatus, ct);
+					else DropClosed(server);
+				}
 			}
-			if (sets.Count > 0) AddAll();
-			if (online) Update();
+			AddAll();
+			if (online && !ReSekaiWeb.Active) Update();
+		}
+
+		/// <summary>A region that has been off for some days: its files go.</summary>
+		private static void DropClosed(MVServer server)
+		{
+			if (!long.TryParse(PlayerPrefs.GetString(PrefClosed + server.Key, string.Empty), out long ticks) || new DateTime(ticks, DateTimeKind.Utc) > DateTime.UtcNow.AddDays(-ReSekaiCache.KeepDays)) return;
+			string folder = Path.Combine(ReSekaiPaths.Servers, server.Key);
+			PlayerPrefs.DeleteKey(PrefClosed + server.Key);
+			ReSekaiWeb.Run(() => ReSekaiCache.DeleteTree(folder)).ContinueWith(LookAgain).Forget();
 		}
 
 		/// <summary>Every frame of the start page while it is idle: adds what the update behind it brought.</summary>
 		public static void Tick(Func<bool> stillIdle, Action<string> onAdded)
 		{
-			if (!updated || !All.Any(IsOn)) return;
+			if (!updated || !Others.Any(IsOn)) return;
 			updated = false;
 			AddUpdatesAsync(stillIdle, onAdded).Forget();
 		}
 
+		/// <summary>What a sync brought is being read, for the page to get.</summary>
+		private static bool reading;
+
 		private static async UniTaskVoid AddUpdatesAsync(Func<bool> stillIdle, Action<string> onAdded)
 		{
-			var added = new List<MVServer>();
-			foreach (MVServer server in All)
+			var read = new List<MVServer>();
+			reading = true;
+			try
 			{
-				if (IsOn(server) && await LoadSetAsync(server, null, CancellationToken.None)) added.Add(server);
+				foreach (MVServer server in Others)
+				{
+					if (IsOn(server) && await LoadSetAsync(server, null, CancellationToken.None)) read.Add(server);
+				}
 			}
-			waiting.UnionWith(added);
+			finally
+			{
+				reading = false;
+			}
+			waiting.UnionWith(read);
 			if (waiting.Count == 0) return;
 			if (!stillIdle())
 			{
 				updated = true;   // the page was left meanwhile, and the game's screens may be going through the costumes: next time it is back
 				return;
 			}
-			string names = string.Join("、", All.Where(s => waiting.Contains(s) && sets.ContainsKey(s)).Select(s => s.Name));
+			string names = string.Join("、", Others.Where(s => waiting.Contains(s) && sets.ContainsKey(s)).Select(s => s.Name));
 			waiting.Clear();
 			AddAll();
 			MVWardrobe.Apply();   // a saved costume may have become wearable
@@ -293,101 +394,129 @@ namespace Sekai.MVPlayer
 		/// <summary>Regions whose set was read again but is not on the page yet.</summary>
 		private static readonly HashSet<MVServer> waiting = new HashSet<MVServer>();
 
+		private static readonly List<MVServer> queue = new List<MVServer>();
+
+		/// <summary>Asked for by the user, by itself.</summary>
+		private static readonly HashSet<MVServer> asked = new HashSet<MVServer>();
+
+		/// <summary>The sync that runs, and whether it is to begin anew when it has stopped.</summary>
+		private static CancellationTokenSource running;
 		private static bool again;
 
-		/// <summary>One round at a time; a region switched on during one gets the next.</summary>
-		private static void Update()
+		/// <summary>Syncs one region (it was switched on, 重试, another source), or all that are on. One that is being synced begins anew when it is asked for by itself.</summary>
+		public static void Update(MVServer only = null)
 		{
-			if (updating) again = true;
-			else UpdateAsync().Forget();
+			if (only != null) asked.Add(only);
+			if (only != null && running != null && queue.Count > 0 && queue[0] == only && IsOn(only))
+			{
+				again = true;
+				running.Cancel();
+				return;
+			}
+			foreach (MVServer server in Others)
+			{
+				if (IsOn(server) && (only == null || server == only) && !queue.Contains(server)) queue.Add(server);
+			}
+			if (!updating) UpdateAsync().Forget();
+		}
+
+		/// <summary>In line for a sync that has not begun.</summary>
+		public static bool IsQueued(ReSekaiServer server) => server is MVServer other && queue.Contains(other) && !server.State.Running;
+
+		/// <summary>How the others' syncs go, for the header.</summary>
+		public static (bool running, float progress, bool failed) Progress
+		{
+			get
+			{
+				MVServer now = Others.FirstOrDefault(s => IsOn(s) && s.State.Running);
+				if (now != null || queue.Count > 0) return (true, now?.State.Current?.Fraction ?? -1f, false);
+				if (reading || updated && Others.Any(IsOn)) return (true, -1f, false);
+				return (false, 0f, Others.Any(s => IsOn(s) && s.State.Failed));
+			}
 		}
 
 		private static async UniTaskVoid UpdateAsync()
 		{
 			updating = true;
-			do
+			while (queue.Count > 0)
 			{
+				MVServer server = queue[0];
 				again = false;
-				foreach (MVServer server in All.Where(IsOn).ToList())
+				running = new CancellationTokenSource();
+				try
 				{
-					try
-					{
-						updated |= await DownloadAsync(server, CancellationToken.None);
-					}
-					catch (Exception ex)
-					{
-						Debug.LogWarning($"[MVServers] {server.Key}: not updated: {ex.Message}");
-					}
+					if (IsOn(server) && await DownloadAsync(server, asked.Remove(server), running.Token)) updated = true;
 				}
+				catch (OperationCanceledException)
+				{
+				}
+				catch (Exception ex)
+				{
+					Debug.LogWarning($"[MVServers] {server.Key}: not updated: {ex.Message}");
+				}
+				running.Dispose();
+				running = null;
+				if (!again) queue.Remove(server);
 			}
-			while (again);
 			updating = false;
 		}
 
-		/// <summary>True when something new is on the disk.</summary>
-		private static async UniTask<bool> DownloadAsync(MVServer server, CancellationToken ct)
-		{
-			string folder = Folder(server);
-			Directory.CreateDirectory(folder);
-			string stamp = DateTime.UtcNow.ToString("yyyyMMddHHmmss");
-			List<TableSet> tableSets = await FindTablesAsync(server, stamp, ct);
-			(bool tables, bool bundles) = await UniTask.WhenAll(DownloadTablesAsync(server, tableSets, folder, ct), DownloadBundleListAsync(server, folder, tableSets[0], stamp, ct));
-			return tables || bundles;
-		}
-
-		/// <summary>A version of the tables and the sources that have it, the quickest first.</summary>
-		private sealed class TableSet
-		{
-			public string Data, App, AppHash, Assets, AssetHash;
-			public List<string> Sources;
-		}
-
 		/// <summary>
-		/// The versions the sources have, the newest first. All are asked at once: the answer is tiny, and which of them works
-		/// well differs from network to network.
+		/// The tables, then the list (its version is in the tables' version). True when something new is on the disk.
+		/// <paramref name="isAsked"/>: a mirror's list is fetched again also when the one of its version is here, it may have
+		/// been incomplete then.
 		/// </summary>
-		private static async UniTask<List<TableSet>> FindTablesAsync(MVServer server, string stamp, CancellationToken ct)
+		private static async UniTask<bool> DownloadAsync(MVServer server, bool isAsked, CancellationToken ct)
 		{
-			var answers = new List<(string source, TableSet set)>();
-			Exception last = null;
-			int asking = 0;
-			using (var all = CancellationTokenSource.CreateLinkedTokenSource(ct))
+			ReSekaiSyncState.Part tables = server.State.Tables, list = server.State.List;
+			Current(server, out string oldTables, out string oldList);
+			string url = server.TableUrl, own = server.OwnTableUrl, folder;
+			ReSekaiSync.VersionInfo info;
+			list.Error = null;
+			tables.Start(ReSekaiTables.HostOf(url));
+			try
 			{
-				async UniTaskVoid Ask(string source)
+				string parent = ReSekaiPaths.Folder(server.Key, "master", own);
+				// Not older than what is here, unless that came from another place.
+				string here = oldTables != null && Path.GetFullPath(Path.GetDirectoryName(oldTables)) == Path.GetFullPath(parent) ? Path.GetFileName(oldTables) : null;
+				List<string> sources;
+				(info, sources) = await ReSekaiTables.FindAsync(url, server.TableStandIns, here, null, ct);
+				folder = here != null && ReSekaiUpdate.Compare(info.dataVersion, here) < 0 ? oldTables : Path.Combine(parent, info.dataVersion);
+				if (folder != oldTables || !ReSekaiCache.IsDone(folder, ReSekaiApp.Product))
 				{
-					asking++;
-					try
+					string line = await ReSekaiTables.DownloadAsync(new ReSekaiTables.Job
 					{
-						byte[] got = await ReSekaiSync.GetBytesAsync($"{source}versions/current_version.json?t={stamp}", all.Token, VersionTimeout);
-						var version = Newtonsoft.Json.Linq.JObject.Parse(System.Text.Encoding.UTF8.GetString(got));
-						string data = (string)version["dataVersion"], app = (string)version["appVersion"];
-						if (string.IsNullOrEmpty(data) || string.IsNullOrEmpty(app)) return;
-						answers.Add((source, new TableSet { Data = data, App = app, AppHash = (string)version["appHash"], Assets = (string)version["assetVersion"], AssetHash = (string)version["assetHash"] }));
-					}
-					catch (Exception ex)
-					{
-						if (!(ex is OperationCanceledException)) last = ex;
-					}
-					finally
-					{
-						asking--;
-					}
+						Tag = "MVServers " + server.Key, Version = info.dataVersion, Folder = folder, Sources = sources, Tables = server.Tables.ToList(), Needed = server.Tables, State = tables
+					}, ct);
+					ReSekaiCache.SetDone(folder, ReSekaiApp.Product);
+					Debug.Log($"[MVServers] {server.Key}: tables {info.dataVersion}: {line}");
 				}
-				foreach (string source in server.TableSources) Ask(source).Forget();
-				await UniTask.WaitUntil(() => asking == 0 || answers.Count > 0, cancellationToken: ct);
-				float since = Time.realtimeSinceStartup;
-				await UniTask.WaitUntil(() => asking == 0 || Time.realtimeSinceStartup - since > 1.5f, cancellationToken: ct);
-				all.Cancel();
+				tables.End(Path.GetFileName(folder));
 			}
-			if (answers.Count == 0) throw last ?? new InvalidDataException("no version");
-			List<TableSet> found = answers.GroupBy(a => a.set.Data).Select(g =>
+			catch (Exception ex)
 			{
-				TableSet set = g.First().set;
-				set.Sources = g.Select(a => a.source).ToList();
-				return set;
-			}).ToList();
-			found.Sort((a, b) => ReSekaiUpdate.Compare(b.Data, a.Data));
-			return found;
+				tables.Fail(ex, url);
+				throw;
+			}
+			string files = server.FileUrl(server.FileSource), file;
+			DateTime before = oldList != null ? File.GetLastWriteTimeUtc(oldList) : default;
+			list.Start(ReSekaiTables.HostOf(files));
+			try
+			{
+				(string version, string made) = await DownloadListAsync(server, info, list, isAsked, ct);
+				file = made;
+				list.End(version);
+			}
+			catch (Exception ex)
+			{
+				list.Fail(ex, files);
+				throw;
+			}
+			bool isNew = folder != oldTables || file != oldList || File.GetLastWriteTimeUtc(file) != before;
+			if (isNew) SetCurrent(server, folder, file);
+			ReSekaiCache.KeepTables(folder);   // only now: until here the older ones were in use
+			ReSekaiCache.SetUsed(Path.GetDirectoryName(file));
+			return isNew;
 		}
 
 		/// <summary>
@@ -432,16 +561,6 @@ namespace Sekai.MVPlayer
 			return file ?? throw last ?? new InvalidDataException(path);
 		}
 
-		/// <summary>A list, or an object of columns for the compact ones, from its first to its last sign.</summary>
-		private static bool IsTable(string name, byte[] json)
-		{
-			bool columns = name.StartsWith("compact", StringComparison.Ordinal);
-			int first = 0, last = json.Length - 1;
-			while (first < last && (json[first] <= ' ' || json[first] == 0xEF || json[first] == 0xBB || json[first] == 0xBF)) first++;
-			while (last > first && json[last] <= ' ') last--;
-			return last > first && json[first] == (columns ? '{' : '[') && json[last] == (columns ? '}' : ']');
-		}
-
 		/// <summary>One at a time on the files of the tables and lists: a file that is being read cannot be replaced on Windows.</summary>
 		private static readonly SemaphoreSlim fileGate = new SemaphoreSlim(1);
 
@@ -466,81 +585,108 @@ namespace Sekai.MVPlayer
 			if (!written.Exists || written.Length != data.Length) throw new IOException("not written: " + file);
 		}
 
-		private static async UniTask<bool> DownloadTablesAsync(MVServer server, List<TableSet> found, string folder, CancellationToken ct)
+		/// <summary>The list of a region's bundles, from the chosen source: the version and the file; fetched when that version's is not here.</summary>
+		private static async UniTask<(string version, string file)> DownloadListAsync(MVServer server, ReSekaiSync.VersionInfo info, ReSekaiSyncState.Part state, bool isAsked, CancellationToken ct)
 		{
-			string dataFile = Path.Combine(folder, "data.txt"), have = Read(dataFile), data = null;
-			byte[][] got = null;
-			foreach (TableSet set in found)
+			int source = server.FileSource;
+			if (source == ReSekaiServer.OfficialFiles) return await DownloadOfficialListAsync(server, info, state, ct);
+			try
 			{
-				// Newer only: the sources that answered may be the ones that are behind.
-				if (have != null && ReSekaiUpdate.Compare(set.Data, have) <= 0 && server.Tables.All(t => File.Exists(MVServerCostumes.TableFile(folder, t)))) return false;
-				try
-				{
-					got = await UniTask.WhenAll(server.Tables.Select(t => GetAnyAsync(set.Sources, $"master/{t}.json", SlowTable, TableTimeout, b => IsTable(t, b), ct)));
-					data = set.Data;
-					break;
-				}
-				catch (Exception ex) when (!(ex is OperationCanceledException) && set != found[found.Count - 1])
-				{
-					Debug.LogWarning($"[MVServers] {server.Key}: tables {set.Data}: {ex.Message}");
-				}
+				return await DownloadMirrorListAsync(server, server.FileUrl(source), source == ReSekaiServer.CustomFiles, state, isAsked, ct);
 			}
-			await WithFiles(() =>
+			catch (Exception ex) when (source == ReSekaiServer.MirrorFiles && !(ex is OperationCanceledException))
 			{
-				// The marker goes first and comes back last: a set that was cut off is fetched again.
-				ReSekaiCache.TryDelete(dataFile);
-				for (int i = 0; i < got.Length; i++)
-				{
-					using (var packed = new MemoryStream())
-					{
-						using (var zip = new GZipStream(packed, System.IO.Compression.CompressionLevel.Fastest, true)) zip.Write(got[i], 0, got[i].Length);
-						Put(MVServerCostumes.TableFile(folder, server.Tables[i]), packed.ToArray());
-					}
-				}
-				Put(dataFile, System.Text.Encoding.UTF8.GetBytes(data));
-				return true;
+				Debug.LogWarning($"[MVServers] {server.Key}: mirror: {ex.Message}; the official servers instead");
+				state.Host = ReSekaiTables.HostOf(server.Official);
+				return await DownloadOfficialListAsync(server, info, state, ct);
+			}
+		}
+
+		private static async UniTask<(string, string)> DownloadMirrorListAsync(MVServer server, string url, bool isOwn, ReSekaiSyncState.Part state, bool isAsked, CancellationToken ct)
+		{
+			string index = url + ReSekaiSource.IndexPath, version = (await ReSekaiSource.PeekAsync(index, ct)).version;
+			if (string.IsNullOrEmpty(version)) throw new ReSekaiSync.HttpStatusException(200, $"{ReSekaiTables.HostOf(url)} 的 {ReSekaiSource.IndexPath} 不是资源清单", true);
+			string file = ListFile(server, isOwn ? url : null, version + "-mirror");
+			if (!isAsked && File.Exists(file)) return (version, file);
+			string json = await ReSekaiWeb.GetIndexText(index, ct, state.Progress);
+			int count = await WithFiles(() =>
+			{
+				List<MVServerBundle> list = MVServerCostumes.Choose(ReSekaiWeb.ParseBundleIndex(json, index), server.Key, url + ReSekaiSource.BundlePath, server.IsGlobal);
+				PutList(file, list);
+				return list.Count;
 			});
-			Debug.Log($"[MVServers] {server.Key}: tables {data}");
-			return true;
+			Debug.Log($"[MVServers] {server.Key}: bundle list {version} of {ReSekaiTables.HostOf(url)}, {count} of characters and songs");
+			return (version, file);
 		}
 
 		/// <summary>Counted up when more is kept of the lists.</summary>
-		private const string ListRules = "/2";
+		private const string ListRules = "-4";
 
-		private static async UniTask<bool> DownloadBundleListAsync(MVServer server, string folder, TableSet version, string stamp, CancellationToken ct)
+		private static string ListFile(MVServer server, string ownUrl, string version)
 		{
-			// The global version's comes with the tables' version; the host is only asked for when the list is.
-			(string assets, string build) = server.IsGlobal ? (version.Assets, version.AssetHash) : await FindBuildAsync(server, version.App, stamp, ct);
-			string file = MVServerCostumes.BundleFile(folder), stampFile = file + ".txt";
-			string current = $"{assets}.{build}" + ListRules;
-			if (Read(stampFile) == current && File.Exists(file)) return false;
-			CP.FastAESCrypt crypt = server.ListKey != null
-				? new CP.FastAESCrypt(Convert.FromBase64String(server.ListKey), Convert.FromBase64String(server.ListIv))
-				: CP.SingletonMonoBehaviour<APIManager>.Instance.Crypt;
-			string root, address;
+			return Path.Combine(ReSekaiPaths.Folder(server.Key, "manifest", ownUrl), version + ListRules + ReSekaiSourcePlatform.CacheTag + ".bin");
+		}
+
+		/// <summary>The global version's assets can change under the same number, at another address.</summary>
+		private static string GlobalVersion(ReSekaiSync.VersionInfo info) => string.IsNullOrEmpty(info.assetHash) ? info.assetVersion : info.assetVersion + "-" + info.assetHash;
+
+		private static void PutList(string file, List<MVServerBundle> list)
+		{
+			if (list.Count == 0) throw new InvalidDataException("empty bundle list");
+			byte[] data = MVServerCostumes.WriteBundles(list);
+			if (!File.Exists(file) || !File.ReadAllBytes(file).SequenceEqual(data)) Put(file, data);
+			ReSekaiCache.KeepNewest(Path.GetDirectoryName(file), ReSekaiCache.KeepVersions, file, pattern: "*.bin");
+		}
+
+		private static CP.FastAESCrypt CryptOf(MVServer server) => server.ListKey != null
+			? new CP.FastAESCrypt(Convert.FromBase64String(server.ListKey), Convert.FromBase64String(server.ListIv))
+			: CP.SingletonMonoBehaviour<APIManager>.Instance.Crypt;
+
+		/// <summary>Where the region's own servers have the list and the bundles of its present version.</summary>
+		private static async UniTask<(string version, string root, string address)> FindOfficialAsync(MVServer server, ReSekaiSync.VersionInfo info, CancellationToken ct)
+		{
+			// The global version's comes with the tables' version, and the host of an app version has to be asked for.
+			(string assets, string build) = server.IsGlobal ? (info.assetVersion, info.assetHash) : await FindBuildAsync(server, info.appVersion, DateTime.UtcNow.ToString("yyyyMMddHHmmss"), ct);
+			if (!server.IsGlobal)
+			{
+				string at = string.Format(server.BundleUrl, assets);
+				return ($"{assets}.{build}", at, $"{at}{ReSekaiSourcePlatform.Os}{build}/AssetBundleInfoNew.json");
+			}
+			byte[] answer = await ReSekaiSync.GetBytesAsync(string.Format(server.BuildUrl, info.appVersion, info.appHash), ct, VersionTimeout);
+			string host = MVServerCostumes.ReadHost(CryptOf(server).DecryptBytes(answer));
+			return (assets, string.Format(server.BundleUrl, host, assets, build, ReSekaiSourcePlatform.Os), string.Format(server.ListUrl, host, assets, build, ReSekaiSourcePlatform.Os));
+		}
+
+		/// <summary>测试.</summary>
+		private static async UniTask<(string version, string root, string address)> AskOfficialAsync(MVServer server, CancellationToken ct)
+		{
+			(ReSekaiSync.VersionInfo info, _) = await ReSekaiTables.FindAsync(server.TableUrl, server.TableStandIns, null, null, ct);
+			(string version, string root, string address) found = await FindOfficialAsync(server, info, ct);
+			if (!await ReSekaiTables.ExistsAsync(found.address, ct)) throw new ReSekaiSync.HttpStatusException(404, $"{ReSekaiTables.HostOf(found.address)} 没有资源清单 {found.version}", true);
+			return found;
+		}
+
+		private static async UniTask<(string, string)> DownloadOfficialListAsync(MVServer server, ReSekaiSync.VersionInfo info, ReSekaiSyncState.Part state, CancellationToken ct)
+		{
 			if (server.IsGlobal)
 			{
-				byte[] answer = await ReSekaiSync.GetBytesAsync(string.Format(server.BuildUrl, version.App, version.AppHash), ct, VersionTimeout);
-				string host = MVServerCostumes.ReadHost(crypt.DecryptBytes(answer));
-				root = string.Format(server.BundleUrl, host, assets, build, ReSekaiSourcePlatform.Os);
-				address = string.Format(server.ListUrl, host, assets, build, ReSekaiSourcePlatform.Os);
+				string have = ListFile(server, null, GlobalVersion(info));
+				if (File.Exists(have)) return (info.assetVersion, have);
 			}
-			else
-			{
-				root = string.Format(server.BundleUrl, assets);
-				address = $"{root}{ReSekaiSourcePlatform.Os}{build}/AssetBundleInfoNew.json";
-			}
-			byte[] encrypted = await ReSekaiSync.GetBytesAsync(address, ct, ManifestTimeout);
+			(string version, string root, string address) = await FindOfficialAsync(server, info, ct);
+			state.Host = ReSekaiTables.HostOf(address);
+			string file = ListFile(server, null, server.IsGlobal ? GlobalVersion(info) : version);
+			if (File.Exists(file)) return (version, file);
+			CP.FastAESCrypt crypt = CryptOf(server);
+			byte[] encrypted = await ReSekaiSync.GetBytesAsync(address, ct, ListTimeout, state.Progress);
 			int count = await WithFiles(() =>
 			{
-				ReSekaiCache.TryDelete(stampFile);
 				List<MVServerBundle> list = MVServerCostumes.ReadManifest(crypt.DecryptBytes(encrypted), server.Key, root);
-				Put(file, MVServerCostumes.WriteBundles(list));
-				Put(stampFile, System.Text.Encoding.UTF8.GetBytes(current));
+				PutList(file, list);
 				return list.Count;
 			});
-			Debug.Log($"[MVServers] {server.Key}: bundle list {current}, {count} of characters");
-			return true;
+			Debug.Log($"[MVServers] {server.Key}: bundle list {version}, {count} of characters and songs");
+			return (version, file);
 		}
 
 		/// <summary>
@@ -568,24 +714,6 @@ namespace Sekai.MVPlayer
 			throw new InvalidDataException($"no assets for {app} ({last?.Message})");
 		}
 
-		/// <summary>As ReSekaiCache does for Japan's: bundle files the region's list no longer has go after some days.</summary>
-		private static void SweepOldBundles(MVServer server, List<MVServerBundle> current)
-		{
-			var keep = new HashSet<string>(current.Select(b => ReSekaiPaths.BundleFile(b.Element.cacheDirectoryName, b.Element.cacheFileName, b.Element.hash, b.Element.crc)).Select(Path.GetFullPath), StringComparer.OrdinalIgnoreCase);
-			string folder = Path.Combine(ReSekaiPaths.Bundles, ReSekaiCache.ServerPrefix + server.Key);
-			ReSekaiWeb.Run(() =>
-			{
-				if (!Directory.Exists(folder)) return;
-				DateTime old = DateTime.UtcNow.AddDays(-ReSekaiCache.KeepDays);
-				foreach (FileInfo f in new DirectoryInfo(folder).EnumerateFiles("*", SearchOption.AllDirectories))
-				{
-					if (!keep.Contains(f.FullName) && f.LastWriteTimeUtc < old) ReSekaiCache.TryDelete(f.FullName);
-				}
-			}).Forget();
-		}
-
-		private static string Read(string file) => File.Exists(file) ? File.ReadAllText(file).Trim() : null;
-
 		// ---------------------------------------------------------------- merge
 
 		/// <summary>Reads what the region's last sync left, true when that is new. Trouble with a region leaves the others and Japan's data as they are.</summary>
@@ -603,70 +731,117 @@ namespace Sekai.MVPlayer
 			}
 		}
 
+		/// <summary>The costumes that are in the master data and not Japan's.</summary>
+		private static readonly HashSet<int> added = new HashSet<int>();
+
+		/// <summary>Japan's own names and dates of the costumes that show another region's now.</summary>
+		private static readonly Dictionary<int, (string name, long published)> japanCostumes = new Dictionary<int, (string, long)>();
+
+		/// <summary>Later than anything that comes out, and more than 显示未上线内容 shows.</summary>
+		internal const long Never = 4102412399000L;
+
 		/// <summary>
 		/// Puts the loaded sets into the master data and the bundle list, in place of what was there. A costume several regions
-		/// have is taken from the first one it is out in, so that its name and its bundles belong together.
+		/// have is taken from the first one it is out in, so that its bundles belong together; its name and its date are those
+		/// of 主区服 where that has it, else the first open server's.
 		/// </summary>
 		private static void AddAll()
 		{
 			MasterDataManager master = CP.SingletonMonoBehaviour<MasterDataManager>.Instance;
-			if (costumes.Count > 0) master.RemoveServerCostumes(new HashSet<int>(costumes.Keys));
-			if (songs.Count > 0) master.RemoveServerSongs(new HashSet<int>(songs.Keys));
+			Dictionary<int, MasterCostume3D> all = master.GetMasterCostume3DMap();
+			if (all == null) return;   // before the first sync
+			if (added.Count > 0) master.RemoveServerCostumes(added);
+			foreach (var pair in japanCostumes)
+			{
+				if (!all.TryGetValue(pair.Key, out MasterCostume3D c)) continue;
+				c.name = pair.Value.name;
+				c.publishedAt = pair.Value.published;
+			}
+			added.Clear();
+			japanCostumes.Clear();
 			costumes.Clear();
-			songs.Clear();
 			urls.Clear();
+			Open = All.Where(s => IsOn(s) && (s == Japan || s is MVServer other && sets.ContainsKey(other))).ToArray();
+			ReSekaiServer main = Main;
 			// Not TimeUtility: at the start the game's clock is set (MVMock) only after this.
 			long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-			var from = new Dictionary<int, (MVServer server, MasterCostume3D costume)>();
-			var owners = new Dictionary<int, List<MVServer>>();
-			foreach (MVServer server in All)
+			List<MVServer> others = Others.Where(s => IsOn(s) && sets.ContainsKey(s)).ToList();
+
+			// Japan's costumes: who else has them.
+			bool japan = Open.Contains(Japan);
+			var owners = new List<ReSekaiServer>(All.Length);
+			foreach (MasterCostume3D c in all.Values)
 			{
-				if (!sets.TryGetValue(server, out MVServerCostumes set)) continue;
-				foreach (MasterCostume3D c in set.Costumes)
+				owners.Clear();
+				string name = null;
+				long first = Never;
+				bool isMain = false;
+				void Own(ReSekaiServer server, string called, long published)
+				{
+					owners.Add(server);
+					if (server == main)
+					{
+						isMain = true;
+						name = string.IsNullOrEmpty(called) ? c.name : called;
+						first = published;
+					}
+					else if (!isMain)
+					{
+						name = name ?? called;
+						first = Math.Min(first, published);
+					}
+				}
+				if (japan && c.publishedAt <= now) Own(Japan, c.name, c.publishedAt);
+				foreach (MVServer server in others)
+				{
+					if (sets[server].Shared.TryGetValue(c.id, out MVServerCostumes.SharedCostume there) && there.Published <= now) Own(server, there.Name, there.Published);
+				}
+				if (owners.Count == 0 && japan) Own(Japan, c.name, c.publishedAt);   // not out yet: 显示未上线内容
+				if (string.IsNullOrEmpty(name)) name = c.name;
+				costumes[c.id] = owners.ToArray();
+				if (first == c.publishedAt && name == c.name) continue;
+				japanCostumes[c.id] = (c.name, c.publishedAt);
+				c.name = name;
+				c.publishedAt = first;
+			}
+
+			// The others' own.
+			var from = new Dictionary<int, (MVServer server, MasterCostume3D costume)>();
+			var having = new Dictionary<int, List<ReSekaiServer>>();
+			foreach (MVServer server in others)
+			{
+				foreach (MasterCostume3D c in sets[server].Costumes)
 				{
 					bool isOut = c.publishedAt <= now;
 					if (isOut)
 					{
-						if (!owners.TryGetValue(c.id, out List<MVServer> list)) owners[c.id] = list = new List<MVServer>();
+						if (!having.TryGetValue(c.id, out List<ReSekaiServer> list)) having[c.id] = list = new List<ReSekaiServer>();
 						list.Add(server);
 					}
-					if (!from.TryGetValue(c.id, out var have) || have.costume.publishedAt > now && c.publishedAt < have.costume.publishedAt) from[c.id] = (server, c);
+					if (!from.TryGetValue(c.id, out var have) || isOut && (have.costume.publishedAt > now || server == main)) from[c.id] = (server, c);
 				}
 			}
-			foreach (var pair in from) costumes[pair.Key] = owners.TryGetValue(pair.Key, out List<MVServer> list) ? list.ToArray() : new[] { pair.Value.server };
-			// A song that is not out in any of them yet is not there at all.
-			var songOwners = new Dictionary<int, List<MVServer>>();
-			foreach (MVServer server in All)
-			{
-				if (!sets.TryGetValue(server, out MVServerCostumes set)) continue;
-				MasterMusicAll[] isOut = set.Songs.Where(m => m.music.publishedAt <= now).ToArray();
-				MasterMusicAll[] added = isOut.Where(m => !songOwners.ContainsKey(m.id)).ToArray();
-				var ids = new HashSet<int>(added.Select(m => m.id));
-				master.AddServerSongs(added, set.SongCategories.Where(c => ids.Contains(c.musicId)).ToArray(), set.Singers);
-				foreach (MasterMusicAll m in isOut)
-				{
-					if (!songOwners.TryGetValue(m.id, out List<MVServer> list)) songOwners[m.id] = list = new List<MVServer>();
-					list.Add(server);
-				}
-			}
-			foreach (var pair in songOwners) songs[pair.Key] = pair.Value.ToArray();
+			foreach (var pair in from) costumes[pair.Key] = having.TryGetValue(pair.Key, out List<ReSekaiServer> list) ? list.ToArray() : new ReSekaiServer[] { pair.Value.server };
 			AssetBundleManager manager = CP.SingletonMonoBehaviour<AssetBundleManager>.Instance;
-			foreach (MVServer server in All)
+			foreach (MVServer server in others)
 			{
-				if (!sets.TryGetValue(server, out MVServerCostumes set)) continue;
+				MVServerCostumes set = sets[server];
 				bool IsFrom(int id) => from.TryGetValue(id, out var x) && x.server == server;
 				// A row about a headgear and a hair belongs to the region of the one that is not Japan's.
 				bool IsPairFrom(int head, int hair) => IsFrom(head >= MVServerCostumes.FirstId ? head : hair);
 				MasterCostume3D[] own = set.Costumes.Where(c => IsFrom(c.id)).ToArray();
 				master.AddServerCostumes(own, set.Models.Where(m => IsFrom(m.costume3dId)).ToArray(),
 					set.DefaultHairs.Where(h => IsPairFrom(h.headCostume3dId, h.hairCostume3dId)).ToArray(), set.NotAvailable.Where(h => IsPairFrom(h.headCostume3dId, h.hairCostume3dId)).ToArray());
+				added.UnionWith(own.Select(c => c.id));
 				CP.SingletonMonoBehaviour<UserDataManager>.Instance.AddCostume3DStatuses(own.Select(c => c.id));
 				foreach (MVServerBundle b in set.Bundles)
 				{
 					if (!urls.ContainsKey(b.Element.bundleName) && manager.AddServerBundle(b.Element)) urls[b.Element.bundleName] = b.Url;
 				}
-				Debug.Log($"[MVServers] {server.Key}: {own.Length} of {set.Costumes.Length} costumes, {set.Songs.Length} songs ({songs.Count} in all), {urls.Count} bundles so far");
+				Debug.Log($"[MVServers] {server.Key}: {own.Length} of {set.Costumes.Length} costumes, {set.Songs.Length} songs, {urls.Count} bundles so far");
 			}
+			MVCatalog.Build(others, main, now);
+			Version++;
 			if (sets.Count > 0) AddFonts();
 		}
 
@@ -678,12 +853,13 @@ namespace Sekai.MVPlayer
 		{
 			try
 			{
-				string folder = Folder(server), dataFile = Path.Combine(folder, "data.txt"), listFile = MVServerCostumes.BundleFile(folder) + ".txt", badFile = Path.Combine(folder, "bad.txt");
-				string versions = string.Join("|", Application.version, MVServerCostumes.Rules, Read(dataFile), Read(listFile));
-				if (Read(badFile) == versions) return;
+				Current(server, out string tables, out string list);
+				string badFile = Path.Combine(ReSekaiPaths.Folder(server.Key, "cache"), "bad.txt");
+				string versions = string.Join("|", Application.version, MVServerCostumes.Rules, tables, list);
+				if (File.Exists(badFile) && File.ReadAllText(badFile) == versions) return;
 				ReSekaiCache.WriteAllBytes(badFile, System.Text.Encoding.UTF8.GetBytes(versions), replace: true);
-				ReSekaiCache.TryDelete(dataFile);
-				ReSekaiCache.TryDelete(listFile);
+				if (tables != null) ReSekaiCache.DeleteTree(tables);
+				if (list != null) ReSekaiCache.TryDelete(list);
 			}
 			catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
 			{
@@ -731,37 +907,49 @@ namespace Sekai.MVPlayer
 
 		private static async UniTask<bool> LoadSetCoreAsync(MVServer server, Action<string> onStatus, CancellationToken ct)
 		{
-			string folder = Folder(server);
-			string data = Read(Path.Combine(folder, "data.txt")), build = Read(MVServerCostumes.BundleFile(folder) + ".txt");
-			if (data == null || build == null) return false;
-			if (!server.Tables.All(t => File.Exists(MVServerCostumes.TableFile(folder, t)))) return false;   // left by an older version of the app: the update brings the rest
+			if (!Current(server, out string folder, out string listFile)) return false;
+			string data = Path.GetFileName(folder), build = Path.GetFileNameWithoutExtension(listFile);
 			MasterDataManager master = CP.SingletonMonoBehaviour<MasterDataManager>.Instance;
-			string key = string.Join("|", MVServerCostumes.Rules, data, build, EnvironmentConfig.VersionData.DataVersion);
+			string key = string.Join("|", MVServerCostumes.Rules, folder, listFile, File.GetLastWriteTimeUtc(listFile).Ticks, ReSekaiSync.MasterDir(EnvironmentConfig.VersionData.DataVersion));
 			if (sets.TryGetValue(server, out MVServerCostumes loaded) && loaded.Key == key) return false;
-			string file = Path.Combine(folder, "costumes" + ReSekaiSourcePlatform.CacheTag + ".bin");
+			string file = Path.Combine(ReSekaiPaths.Folder(server.Key, "cache"), "content" + ReSekaiSourcePlatform.CacheTag + ".bin");
 			var watch = Stopwatch.StartNew();
 			MVServerCostumes set = await WithFiles(() => MVServerCostumes.Load(file, key));
 			bool made = set == null;
 			if (made)
 			{
-				onStatus?.Invoke($"整理{server.Name}服装…");
+				onStatus?.Invoke($"整理{server.Name}的歌曲和服装…");
 				var bodies = master.GetMasterGameCharacterList().ToDictionary(c => c.id, c => c.breastSize == "none" ? c.figure : c.figure + "_" + c.breastSize);
 				// Copies: the page may add another region's while this one is compared.
 				var costume3ds = new Dictionary<int, MasterCostume3D>(master.GetMasterCostume3DMap());
 				var models = new Dictionary<int, MasterCostume3DModel[]>(master.GetMasterCostume3DModelMap());
-				var japanSongs = new HashSet<int>(master.GetMasterMusicAllMap().Keys.Where(id => !IsSong(id)));
+				Dictionary<int, MVServerSongs.JapanSong> japanSongs = MVCatalog.JapanSongs();
 				set = await WithFiles(() =>
 				{
-					MVServerCostumes result = MVServerCostumes.Build(server, folder, japanSongs, costume3ds, models, bodies);
-					ReSekaiCache.WriteAllBytes(file, result.Save(key), replace: true);
+					MVServerCostumes result = MVServerCostumes.Build(server, folder, listFile, japanSongs, costume3ds, models, bodies);
+					try
+					{
+						ReSekaiCache.WriteAllBytes(file, result.Save(key), replace: true);
+					}
+					catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+					{
+						Debug.LogWarning($"[MVServers] {server.Key}: not kept: {ex.Message}");   // a full disk: worked out again at the next start
+					}
 					return result;
 				});
 			}
 			ct.ThrowIfCancellationRequested();
 			if (!IsOn(server)) return false;   // switched off meanwhile
+			ReSekaiCache.SetUsed(Path.GetDirectoryName(folder));
+			ReSekaiCache.SetUsed(Path.GetDirectoryName(listFile));
 			set.Key = key;
 			sets[server] = set;
-			SweepOldBundles(server, set.Bundles);
+			ReSekaiCache.SweepOldVersions(set.Bundles.Select(b => ReSekaiPaths.BundleFile(b.Element.cacheDirectoryName, b.Element.cacheFileName, b.Element.hash, b.Element.crc)).ToList(), server.Key);
+			if (!server.State.Running)
+			{
+				server.State.Tables.Version = data;
+				server.State.List.Version = build.Substring(0, build.IndexOf('-'));
+			}
 			Debug.Log($"[MVServers] {server.Key} {data} / {build}: {set.Costumes.Length} costumes, {set.Bundles.Count} bundles "
 				+ $"{(made ? "worked out" : "loaded")} in {watch.ElapsedMilliseconds} ms");
 			return true;

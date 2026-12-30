@@ -24,6 +24,8 @@ namespace CP
 
 		public byte[] ResponseBytes => www.downloadHandler.data;
 
+		public ulong DownloadedBytes => www.downloadedBytes;
+
 		public global::System.Collections.Generic.Dictionary<string, string> ResponseHeaders => www.GetResponseHeaders();
 
 		public float Progress

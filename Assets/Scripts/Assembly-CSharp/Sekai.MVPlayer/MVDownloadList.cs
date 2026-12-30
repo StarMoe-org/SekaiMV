@@ -26,19 +26,20 @@ namespace Sekai.MVPlayer
 		/// The bundles of a song (without their dependencies, which the caller adds as for every other list).
 		/// <paramref name="fetch"/> downloads the few KB that say what the rest is.
 		/// </summary>
-		public static async UniTask<List<string>> SongAsync(int musicId, IReadOnlyList<int> vocalIds, bool originalMember, Func<List<string>, UniTask> fetch, CancellationToken ct)
+		public static async UniTask<List<string>> SongAsync(int musicId, MVKind kind, IReadOnlyList<int> vocalIds, bool originalMember, Func<List<string>, UniTask> fetch, CancellationToken ct)
 		{
 			if (M.GetMasterMusicAll(musicId) == null || vocalIds.Count == 0) throw new ArgumentException($"没有编号为 {musicId} 的歌曲");
-			bool film = MVServers.IsSong(musicId);
-			if (!film && M.GetMasterMusicAll(musicId).music?.Categories?.Contains(MusicCategory.mv) != true) throw new ArgumentException("这首歌没有 3D MV");
-			if (film)
+			if (!MVCatalog.Has(musicId, kind)) throw new ArgumentException($"这首歌没有 {MVCatalog.NameOf(kind)}");
+			if (kind != MVKind.Stage)
 			{
-				// Another region's song: the film, the song and what the game's live scene loads for any of them.
-				MusicVideoLiveBootData movie = Boot(musicId, vocalIds[0], originalMember: true);
-				var files = new HashSet<string>(BootAssetUtility.GetPreDownloadAssetBundleNameList(movie)) { AssetBundleNames.MENU_SE_NAME };
-				files.UnionWith(BootAssetUtility.GetDownloadAssetBundleNameList(movie));
+				// The film, the song and what the game's live scene loads for any of them.
+				var files = new HashSet<string> { AssetBundleNames.MENU_SE_NAME };
 				foreach (int id in vocalIds)
 				{
+					// A version of the song can have a film of its own.
+					MusicVideoLiveBootData movie = Boot(musicId, kind, id, originalMember: true);
+					files.UnionWith(BootAssetUtility.GetPreDownloadAssetBundleNameList(movie));
+					files.UnionWith(BootAssetUtility.GetDownloadAssetBundleNameList(movie));
 					MasterMusicVocal vocal = M.GetMasterMusicVocal(id);
 					if (vocal != null) files.Add(AssetBundleNames.GetLiveMusicName(vocal.assetbundleName));
 				}
@@ -48,7 +49,7 @@ namespace Sekai.MVPlayer
 			string data = AssetBundleNames.GetMusicVideoDataBundleName(musicId);
 			await fetch(new List<string> { data });
 			ct.ThrowIfCancellationRequested();
-			MusicVideoLiveBootData boot = Boot(musicId, vocalIds[0], originalMember);
+			MusicVideoLiveBootData boot = Boot(musicId, kind, vocalIds[0], originalMember);
 			// The special cuts have data of their own.
 			List<string> cuts = BootAssetUtility.GetPreDownloadAssetBundleNameList(boot);
 			await fetch(cuts);
@@ -77,10 +78,10 @@ namespace Sekai.MVPlayer
 		}
 
 		/// <summary>What MVLaunch.Play builds, for any song and without touching the slots.</summary>
-		private static MusicVideoLiveBootData Boot(int musicId, int vocalId, bool originalMember)
+		private static MusicVideoLiveBootData Boot(int musicId, MVKind kind, int vocalId, bool originalMember)
 		{
 			var boot = new MusicVideoLiveBootData(musicId, MusicDifficulty.easy.ToString().ToLower(), vocalId, true, MVDeck.Is6MemberMv(musicId));
-			boot.SetLiveMode(MVLaunch.ModeOf(musicId));
+			boot.SetLiveMode(MVCatalog.ModeOf(kind));
 			boot.LiveEventData = new LiveEventData();
 			boot.LivePlayMode = LivePlayMode.MusicVideo;
 			boot.LiveModelData = originalMember ? new LiveModelData(isOriginalMember: true) : new LiveModelData(MVDeck.ModelsFor(musicId));

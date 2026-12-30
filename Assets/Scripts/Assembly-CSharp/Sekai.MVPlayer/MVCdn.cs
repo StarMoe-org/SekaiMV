@@ -112,6 +112,7 @@ namespace Sekai.MVPlayer
 			SuiteMaster suite = await ReSekaiSync.ReadMasterAsync(App, dir, bytes => CP.BinarySerializer.Deserialize<SuiteMaster>(bytes), onStatus, ct);
 			var update = Stopwatch.StartNew();
 			CP.SingletonMonoBehaviour<MasterDataManager>.Instance.UpdateMasterData(suite, dataVersion);
+			MVServers.Forget();
 			Debug.Log($"[MVCdn] master data set up in {update.ElapsedMilliseconds} ms");
 		}
 	}

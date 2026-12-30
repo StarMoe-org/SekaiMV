@@ -22,10 +22,13 @@ namespace Sekai.MVPlayer
 			await D.AdoptAsync(() => MVDownloads.PlayedBefore(musics));
 			if (this == null || launcher.Downloads == null || Current == null) return;
 			// A song started from the game's own list or by the remote control was downloaded by the game's loading screen.
-			D.Item item = MVDownloads.PlayedBefore(new[] { Current }).FirstOrDefault();
-			if (item == null || D.Find(item.kind, item.key) != null) return;
-			await D.ListAsync(item, CancellationToken.None);
-			D.Adopt(item);
+			foreach (D.Item item in MVDownloads.PlayedBefore(new[] { Current }))
+			{
+				if (D.Find(item.kind, item.key) != null) continue;
+				await D.ListAsync(item, CancellationToken.None);
+				if (this == null) return;
+				D.Adopt(item);
+			}
 		}
 
 		/// <summary>播放 was pressed and waits for the files.</summary>
@@ -43,16 +46,16 @@ namespace Sekai.MVPlayer
 			if (launcher.Downloads == null) return;
 			download = download ?? new ReSekaiDownloadButton(launcher);
 			// Offline the small files that say what the rest is may be missing: then the button has no size.
-			bool look = !launcher.Busy && !MVCdn.Closed && (Online || D.IsHere(AssetBundleNames.GetMusicVideoDataBundleName(musicId)));
-			download.Refresh(musicId + "|" + vocalId + "|" + originalMember, () => !ready || vocalId == 0 || music.musicVocals == null ? null : MVDownloads.SongItem(music, new[] { vocalId }, originalMember), ready && look);
+			bool look = !launcher.Busy && !MVCdn.Closed && (Online || IsFilm || D.IsHere(AssetBundleNames.GetMusicVideoDataBundleName(musicId)));
+			download.Refresh(musicId + "|" + (int)mvKind + "|" + vocalId + "|" + originalMember, () => !ready || vocalId == 0 || music.musicVocals == null ? null : MVDownloads.SongItem(music, mvKind, new[] { vocalId }, originalMember), ready && look);
 		}
 
 		/// <summary>播放: at once when the files are here (or cannot be asked for), else after they are downloaded. Why not, or null.</summary>
 		private string PlayWhenHere()
 		{
-			bool playable = ready && !launcher.Busy && musicId != 0 && vocalId != 0 && MVDeck.IsComplete(musicId);
+			bool playable = ready && !launcher.Busy && musicId != 0 && vocalId != 0 && (IsFilm || MVDeck.IsComplete(musicId));
 			if (launcher.Downloads == null || !playable || !Online) return Play();
-			D.Item item = MVDownloads.SongItem(Current, new[] { vocalId }, originalMember);
+			D.Item item = MVDownloads.SongItem(Current, mvKind, new[] { vocalId }, originalMember);
 			List<string> names = D.KnownList(item);
 			if (names != null && D.MissingBytes(names) == 0L)
 			{
@@ -60,9 +63,10 @@ namespace Sekai.MVPlayer
 				return Play();
 			}
 			int id = musicId;
-			D.Add(MVDownloads.SongWith(Current, vocalId, originalMember), true, () =>
+			MVKind kind = mvKind;
+			D.Add(MVDownloads.SongWith(Current, kind, vocalId, originalMember), true, () =>
 			{
-				if (this == null || musicId != id) return;
+				if (this == null || musicId != id || mvKind != kind) return;
 				string error = Play();
 				if (error != null) Notice(error, ReSekaiToastKind.Warn);
 			});
@@ -74,14 +78,16 @@ namespace Sekai.MVPlayer
 		{
 			if (!int.TryParse(item.key, out int id) || !HasMusic(id) || launcher.Busy) return;
 			launcher.Page = 0;
-			if (id != musicId) SelectMusic(id);
+			MVKind kind = MVDownloads.KindOf(item);
+			if (id != musicId) SelectMusic(id, kind);
+			else if (kind != mvKind) PickKind(kind);
 			locateSong = true;
 			PlayFromPage();
 		}
 
 		private void DrawDownloadPicture(Rect r, D.Item item)
 		{
-			if (item.kind == MVDownloads.Song && int.TryParse(item.key, out int id))
+			if (MVDownloads.KindOf(item) != MVKind.None && int.TryParse(item.key, out int id))
 			{
 				DrawJacket(r, ready ? Master.GetMasterMusicAll(id) : null, false, 10f);
 				return;
