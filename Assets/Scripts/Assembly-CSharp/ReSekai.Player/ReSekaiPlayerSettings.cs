@@ -879,6 +879,7 @@ namespace ReSekai
 		private static void AddStageKeys(List<string> lines)
 		{
 			Key(lines, "P", "走位图");
+			Key(lines, "N", "小窗");
 			// A Mac's keyboard: Command (Ctrl works there too, ReSekaiInput.Control takes both).
 			string mod = Application.platform == RuntimePlatform.OSXPlayer || Application.platform == RuntimePlatform.OSXEditor ? "Command" : "Ctrl";
 			Key(lines, mod + " + Z / Y", "撤销 / 重做");

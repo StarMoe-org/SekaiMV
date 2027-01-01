@@ -40,9 +40,6 @@ namespace Sekai.MVPlayer
 
 		private const string SoundFolder = "music/long/", JacketFolder = "music/jacket/", PreviewFolder = "music/short/";
 
-		public static bool IsSongBundle(string name) => name.StartsWith(SoundFolder, StringComparison.Ordinal) || name.StartsWith(JacketFolder, StringComparison.Ordinal)
-			|| name.StartsWith(PreviewFolder, StringComparison.Ordinal) || Films.Any(f => name.StartsWith(f.folder, StringComparison.Ordinal));
-
 		/// <summary>A version of a song Japan has, named after its sound file: the same number whichever region it is found in, and in every run.</summary>
 		private static int VocalId(int musicId, string name)
 		{
@@ -54,7 +51,7 @@ namespace Sekai.MVPlayer
 		/// <param name="region">The region's place in <see cref="MVServers.Others"/>.</param>
 		/// <param name="used">Gets the bundles the songs need.</param>
 		/// <param name="result">Gets the songs.</param>
-		public static void Build(int region, string folder, Dictionary<int, JapanSong> japan, Dictionary<string, MVServerBundle> bundles, ICollection<string> used, MVServerCostumes result)
+		public static void Build(int region, string folder, Dictionary<int, JapanSong> japan, Dictionary<string, ReSekaiServerBundle> bundles, ICollection<string> used, MVServerCostumes result)
 		{
 			var found = new List<MasterMusicAll>();
 			var categories = new List<MasterMusicCategory>();

@@ -17,7 +17,7 @@ namespace Sekai.MVPlayer.Mmd
 		public sealed class Entry
 		{
 			public Texture2D texture;
-			/// <summary>Has an alpha channel (it may still be fully opaque).</summary>
+			/// <summary>Some texels are see-through (an alpha channel that is solid all over does not count).</summary>
 			public bool hasAlpha;
 		}
 
@@ -146,6 +146,7 @@ namespace Sekai.MVPlayer.Mmd
 			}
 			if (texture == null) return null;
 			texture = Fit(texture);
+			hasAlpha = hasAlpha && SeeThrough(texture);
 			texture.wrapMode = TextureWrapMode.Repeat;
 			texture.filterMode = FilterMode.Trilinear;
 			texture.anisoLevel = 4;
@@ -157,6 +158,19 @@ namespace Sekai.MVPlayer.Mmd
 				texture.Apply(false, true);
 			}
 			return new Entry { texture = texture, hasAlpha = hasAlpha };
+		}
+
+		/// <summary>Many textures carry an alpha channel that is 255 everywhere: those need no blending.</summary>
+		private static bool SeeThrough(Texture2D texture)
+		{
+			int offset = texture.format == TextureFormat.ARGB32 ? 0 : 3;
+			if (offset == 3 && texture.format != TextureFormat.RGBA32 && texture.format != TextureFormat.BGRA32) return true;
+			Unity.Collections.NativeArray<byte> bytes = texture.GetPixelData<byte>(0);
+			for (int i = offset; i < bytes.Length; i += 4)
+			{
+				if (bytes[i] < 250) return true;
+			}
+			return false;
 		}
 
 		private Texture2D Fit(Texture2D texture)

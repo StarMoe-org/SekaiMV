@@ -95,9 +95,9 @@ namespace Sekai.MVPlayer
 				CacheCleaned = () =>
 				{
 					CP.SingletonMonoBehaviour<AssetBundleManager>.Instance.ClearCache();
-					MVServers.LookAgain();
+					ReSekaiServers.LookAgain();
 				},
-				DataCard = DrawServersCard, FailedCard = ServersCard,
+				DataCard = s => servers.Draw(s), FailedCard = ReSekaiServersCard.Key,
 				OtherSync = () => MVServers.Progress,
 				RemoteCan = "选歌和成员、播放、截图、设置机位、编辑关键帧、录制",
 				// The player's settings (画质, 帧率, HDR, 声音, 手柄按键 …) under 显示: the same drawing code as the player's
@@ -123,7 +123,33 @@ namespace Sekai.MVPlayer
 					Batches = MVDownloads.Batches(() => musics, ListedMVs, () => listUnit > 0 ? $"（{UnitTips[listUnit] ?? UnitLabels[listUnit]}）" : string.Empty)
 				}
 			});
+			servers = new ReSekaiServersCard(launcher, ServersApp());
 		}
+
+		/// <summary>The settings page's card 区服.</summary>
+		private ReSekaiServersCard servers;
+
+		private ReSekaiServersCard.App ServersApp() => new ReSekaiServersCard.App
+		{
+			Note = "已开启区服的歌曲和服装合并显示。开启时下载主数据（歌曲、服装等数据表）和资源清单（文件列表）；模型、歌曲和影像在使用时下载。",
+			MainNote = "歌名、服装名称和上线时间以主区服为准。", TablesNote = "歌曲、服装等数据表", FilesNote = "资源清单、模型、歌曲和影像",
+			Idle = IsIdle, Online = () => Online, Open = () => MVServers.Open, Main = () => MVServers.Main,
+			SetMain = server =>
+			{
+				MVServers.Main = server;
+				BuildMusicList();
+			},
+			Switch = (server, on) =>
+			{
+				MVServers.Switch(server, on, Online);
+				BuildMusicList();
+			},
+			Sync = server =>
+			{
+				if (server is ReSekaiOtherServer other && Online) ReSekaiServers.Update(other);
+				else SyncAsync(true, true).Forget();
+			}
+		};
 
 		private const string SpoilersLabel = "显示未上线内容（剧透）";
 
@@ -177,7 +203,7 @@ namespace Sekai.MVPlayer
 				bool online = ReSekaiSource.Mirror ? MVCdn.Last != null : !string.IsNullOrEmpty(EnvironmentConfig.AssetBundleUrlBase);
 				launcher.Net = online ? ReSekaiLauncher.NetState.Online : ReSekaiLauncher.NetState.Offline;
 				BuildMusicList();
-				MVNames.RefreshAsync(online).Forget();
+				ReSekaiSongNames.RefreshAsync(online).Forget();
 				CheckDownloadsAsync().Forget();
 				return;
 			}
@@ -236,7 +262,7 @@ namespace Sekai.MVPlayer
 			}
 			// A gamepad role waiting for its control on the settings page: Esc cancels that and goes no further back.
 			if (ReSekai.ReSekaiPlayerSettings.TakeBack()) return;
-			if (sourcesOf != null && !launcher.Asking) CloseSources();
+			if (servers.IsOpen && !launcher.Asking) servers.Close();
 			else if (hairSlot >= 0 && !launcher.Asking) CloseHairPicker();
 			else if ((pickSlot >= 0 || wardrobeOpen) && !launcher.Asking) ClosePicker();
 			else if (specialCutsOpen && !launcher.Asking) CloseSpecialCuts();
@@ -331,7 +357,7 @@ namespace Sekai.MVPlayer
 			WordingManager.AddMasterWording();
 			MVMock.Use(MVCdn.MasterDir(EnvironmentConfig.VersionData.DataVersion));
 			BuildMusicList();
-			MVNames.RefreshAsync(online).Forget();
+			ReSekaiSongNames.RefreshAsync(online).Forget();
 			if (online)
 			{
 				await PreloadAsync(ct);
@@ -898,7 +924,7 @@ namespace Sekai.MVPlayer
 				EventType type = Event.current.type;
 				if (type != EventType.Repaint && type != EventType.Layout) Event.current.Use();
 			}
-			bool picking = pickSlot >= 0 || wardrobeOpen, hairPicking = hairSlot >= 0, filtering = filterOpen && launcher.Page == 0, editing = sourcesOf != null;
+			bool picking = pickSlot >= 0 || wardrobeOpen, hairPicking = hairSlot >= 0, filtering = filterOpen && launcher.Page == 0, editing = servers.IsOpen;
 			// The search field keeps the keyboard when a song or a button is clicked: a dialog opening over it takes it away.
 			bool dialog = picking || hairPicking || specialCutsOpen || lineupsOpen || creditsOpen || filtering || editing;
 			if (dialog && !dialogShown) GUIUtility.keyboardControl = 0;
@@ -961,7 +987,7 @@ namespace Sekai.MVPlayer
 			else if (editing)
 			{
 				launcher.BeginModal();
-				DrawSourcesDialog();
+				servers.DrawDialog();
 			}
 			launcher.End();
 		}

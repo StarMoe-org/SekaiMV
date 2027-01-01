@@ -113,6 +113,19 @@ namespace ReSekai
 		/// <summary>The app of this run (set by the first load or sync).</summary>
 		private static ReSekaiSyncApp current;
 
+		/// <summary>The app runs on other servers' files alone (<see cref="BeginWithoutJapan"/>): nothing is asked of Japan's.</summary>
+		public static bool WithoutJapan { get; private set; }
+
+		/// <summary>The tables of the last sync are on the disk.</summary>
+		public static bool HasSaved
+		{
+			get
+			{
+				string data = global::Sekai.EnvironmentConfig.VersionData?.DataVersion;
+				return !string.IsNullOrEmpty(data) && ReSekaiCache.IsDone(MasterDir(data), ReSekaiApp.Product);
+			}
+		}
+
 		private static global::Sekai.AssetBundleManager Bundles => CP.SingletonMonoBehaviour<global::Sekai.AssetBundleManager>.Instance;
 
 		/// <summary>The folder of a version's tables, of the source the last sync took them from. Its files: <see cref="ReSekaiTables"/>.</summary>
@@ -128,9 +141,23 @@ namespace ReSekai
 
 		private static ReSekaiSyncState State => ReSekaiServer.Japan.State;
 
+		/// <summary>
+		/// For an app in which the user has Japan switched off (SekaiVL): in place of a sync. <paramref name="setUp"/> gives
+		/// the bundle manager a list without Japan's bundles; the app puts those of the other servers in it.
+		/// </summary>
+		public static void BeginWithoutJapan(ReSekaiSyncApp app, Action setUp)
+		{
+			Use(app);
+			WithoutJapan = true;
+			mirrorBundles = null;
+			setUp();
+			IsReady = true;
+		}
+
 		private static void Use(ReSekaiSyncApp app)
 		{
 			current = app;
+			WithoutJapan = false;
 			ReSekaiServer.Japan.NeededTables = () => NeededTables(app);
 			ReSekaiServer.Japan.AskOfficial = AskOfficialAsync;
 		}
@@ -370,7 +397,7 @@ namespace ReSekai
 		/// <summary>The mirror does not deliver: the official servers until the next sync. False when they are in use already.</summary>
 		public static async UniTask<bool> UseOfficialAsync(string reason, CancellationToken ct)
 		{
-			if (Last == null || !ReSekaiSource.Mirror) return false;
+			if (Last == null || WithoutJapan || !ReSekaiSource.Mirror) return false;
 			global::Sekai.AssetBundleInfo before = Bundles.ServerBundles;
 			if (before == null || !ReSekaiSource.FallBack(reason)) return false;
 			try
@@ -612,6 +639,7 @@ namespace ReSekai
 		/// <summary>The signed CloudFront cookie: the saved one while it is younger than 3 hours, else a new one.</summary>
 		public static async UniTask EnsureCookieAsync(bool force, CancellationToken ct)
 		{
+			if (WithoutJapan) return;   // the other servers want none
 			if (!force)
 			{
 				string cached = PlayerPrefs.GetString(PrefCookie, string.Empty);
@@ -903,7 +931,7 @@ namespace ReSekai
 		{
 			if (skipRefused) needed = needed.Where(b => !Refused.Contains(b)).ToList();
 			if (needed.Count == 0) return;
-			bool mirror = ReSekaiSource.Mirror && !ReSekaiWeb.Active && Last != null;
+			bool mirror = ReSekaiSource.Mirror && !ReSekaiWeb.Active && Last != null && !WithoutJapan;
 			int maxFailuresInARow = mirror ? 3 : 6; // the mirror has the official servers behind it
 			global::Sekai.AssetBundleManager abm = Bundles;
 			if (!ReSekaiSource.Mirror)

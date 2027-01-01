@@ -141,6 +141,9 @@ namespace ReSekai
 			player = owner;
 			practice = gameObject.AddComponent<ReSekaiPractice>();
 			practice.Setup(owner, this);
+			window = gameObject.AddComponent<ReSekaiSmallWindow>();
+			window.Setup(owner, practice, this);
+			SetUpPanels();
 		}
 
 		private void OnDisable()
@@ -335,10 +338,10 @@ namespace ReSekai
 		{
 			if (confirmText != null || IsScrubbing || timelineDrag != TimelineDrag.None) return true;
 			Vector2 p = ReSekaiGui.ScreenToGui(screenPoint);
-			return mapRect.Contains(p) || OverControls(p);
+			return mapPanel.Rect.Contains(p) || windowPanel.Rect.Contains(p) || OverControls(p);
 		}
 
-		/// <summary>On a button or panel of the HUD (the stage map lies under these).</summary>
+		/// <summary>On a button or panel of the HUD (the stage map and the small window lie under these).</summary>
 		private bool OverControls(Vector2 p)
 		{
 			for (int i = 0; i < hitRects.Count; i++)
@@ -1031,11 +1034,12 @@ namespace ReSekai
 			volumeControlId = GUIUtility.GetControlID(VolumeHint, FocusType.Passive);
 			loopStartControlId = GUIUtility.GetControlID(LoopStartHint, FocusType.Passive);
 			loopEndControlId = GUIUtility.GetControlID(LoopEndHint, FocusType.Passive);
-			mapControlId = GUIUtility.GetControlID(MapHint, FocusType.Passive);
+			mapPanel.ControlId = GUIUtility.GetControlID(MapHint, FocusType.Passive);
+			windowPanel.ControlId = GUIUtility.GetControlID(WindowHint, FocusType.Passive);
 			bool modal = confirmText != null;
 			GUI.enabled = !modal;
 			Rect area = G.Area;
-			DrawStageMap(area);
+			DrawPanels(area);
 			if (player.IsRecorderBusy)
 			{
 				// A recording started meanwhile (the remote control) puts its banner where the time bar was.
@@ -1052,7 +1056,7 @@ namespace ReSekai
 			{
 				DrawHud(area);
 			}
-			StageMapInput(area);
+			PanelsInput(area);
 			GUI.enabled = true;
 			DrawCountdown(area);
 			DrawToasts(area);
@@ -1948,7 +1952,7 @@ namespace ReSekai
 			else if (drawer == Drawer.Camera) DrawKeyframeTab();
 			else if (drawer == Drawer.Chapters) DrawChaptersTab();
 			else if (drawer == Drawer.Picture) DrawPictureDrawer(contentWidth);
-			else if (drawer == Drawer.Practice) DrawPracticeTab();
+			else if (drawer == Drawer.Practice) DrawPracticeTab(contentWidth);
 			else if (drawer == Drawer.Settings) ReSekaiPlayerSettings.DrawSettingsDrawer(contentWidth, player, settingsTab, rateWarning, measuredRate, ToastSinkAction);
 			else if (outputTab == 0) DrawRecordTab();
 			else if (outputTab == 2) DrawScreenshotTab();
@@ -2091,7 +2095,7 @@ namespace ReSekai
 		private bool trackLaidOut;
 
 		/// <summary>The performer the camera follows in either way, from 0; -1 for nobody.</summary>
-		private int Followed
+		public int Followed
 		{
 			get
 			{

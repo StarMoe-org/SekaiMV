@@ -565,6 +565,7 @@ namespace ReSekai
 		private static IEnumerable<string> CacheFolders()
 		{
 			yield return ReSekaiPaths.Servers;
+			yield return ReSekaiPaths.RemoteCache;
 			if (!ReSekaiWeb.Active) yield break;
 			yield return ReSekaiPaths.Bundles;   // the page's are elsewhere, for the session only
 			yield return ReSekaiPaths.Patched;

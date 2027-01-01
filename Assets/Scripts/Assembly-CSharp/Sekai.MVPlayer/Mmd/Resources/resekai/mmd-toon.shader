@@ -4,6 +4,8 @@
 // replace what the game keeps in textures: the shadow colour is the texture times the toon ramp's dark end, there is no
 // skin path (value R); faces get one shadow bias for the game's per-texel one (value B). Unlike the game's shader it blends by alpha (MMD draws every material
 // blended, in file order, writing depth): the C# side gives each material its own render queue in PMX order.
+// A material with see-through texels is drawn twice (_Part): its solid texels with the opaque things, the see-through
+// ones after the sky and the stage's transparent things, which would otherwise be missing behind them.
 // The OUTLINE pass draws MMD's edge (輪郭) the way the game draws its outline, with the model's edge colour and size.
 Shader "Hidden/ReSekai/MmdToon"
 {
@@ -34,6 +36,7 @@ Shader "Hidden/ReSekai/MmdToon"
 		_SrcBlend ("", Float) = 1
 		_DstBlend ("", Float) = 0
 		_Cull ("", Float) = 2
+		_Part ("0: all texels, 1: solid ones, 2: see-through ones", Float) = 0
 	}
 	SubShader
 	{
@@ -66,6 +69,7 @@ Shader "Hidden/ReSekai/MmdToon"
 		float _DitherAlpha;
 		float4 _EdgeColor;
 		float _EdgeSize;
+		float _Part;
 
 		// Set by the MV (globals).
 		float2 _GlobalMipBias;
@@ -185,7 +189,18 @@ Shader "Hidden/ReSekai/MmdToon"
 			return (saturate(coc) + clamp(coc, -1.0, 0.0) + 1.0) * 0.5;
 		}
 
-		targets frag(v2f i)
+		// Texels from this alpha on count as solid.
+		#define SOLID_ALPHA 0.95
+
+		// Leaves out the texels the material's other part draws.
+		void clipPart(float alpha)
+		{
+			if (_Part > 1.5) clip(SOLID_ALPHA - alpha - 0.00001);
+			else if (_Part > 0.5) clip(alpha - SOLID_ALPHA);
+		}
+
+		// All texels: the monitors and the floor reflection draw opaque queues only, so the solid part stands for both there.
+		targets fragAll(v2f i)
 		{
 			#if defined(USE_DITHER_ALPHA)
 			float2 cell = i.screenPos.xy / i.screenPos.w * _ScreenParams.xy * 0.25;
@@ -246,6 +261,12 @@ Shader "Hidden/ReSekai/MmdToon"
 			return o;
 		}
 
+		targets frag(v2f i)
+		{
+			clipPart(tex2Dbias(_MainTex, float4(i.uv, 0.0, _GlobalMipBias.x)).a * _Diffuse.a);
+			return fragAll(i);
+		}
+
 		struct appdataOutline
 		{
 			float4 vertex : POSITION;
@@ -295,7 +316,9 @@ Shader "Hidden/ReSekai/MmdToon"
 			float2 cell = i.screenPos.xy / i.screenPos.w * _ScreenParams.xy * 0.25;
 			if (_DitherAlpha - tex2D(_DitherTex, cell).x < 0.0) discard;
 			#endif
-			float alpha = _EdgeColor.a * _Diffuse.a * tex2Dbias(_MainTex, float4(i.uv, 0.0, _GlobalMipBias.x)).a;
+			float covered = _Diffuse.a * tex2Dbias(_MainTex, float4(i.uv, 0.0, _GlobalMipBias.x)).a;
+			clipPart(covered);
+			float alpha = _EdgeColor.a * covered;
 			clip(alpha - 0.0039);
 			int id = (int)_CharacterId;
 			float3 color = stageLight(grade(_EdgeColor.rgb), i.worldPos, id);
@@ -333,7 +356,7 @@ Shader "Hidden/ReSekai/MmdToon"
 			ZTest LEqual
 			CGPROGRAM
 			#pragma vertex vert
-			#pragma fragment frag
+			#pragma fragment fragAll
 			#pragma multi_compile _ USE_DITHER_ALPHA
 			ENDCG
 		}
@@ -355,6 +378,21 @@ Shader "Hidden/ReSekai/MmdToon"
 
 		Pass
 		{
+			Name "OUTLINE_SEETHROUGH"
+			Tags { "LightMode"="SekaiTransparentOutline" }
+			Blend SrcAlpha OneMinusSrcAlpha, One OneMinusSrcAlpha
+			Cull Front
+			ZWrite On
+			ZTest Less
+			CGPROGRAM
+			#pragma vertex vertOutline
+			#pragma fragment fragOutline
+			#pragma multi_compile _ USE_DITHER_ALPHA
+			ENDCG
+		}
+
+		Pass
+		{
 			Name "REFLECTION"
 			Tags { "LightMode"="SekaiReflection" }
 			Blend [_SrcBlend] [_DstBlend], One OneMinusSrcAlpha
@@ -363,7 +401,7 @@ Shader "Hidden/ReSekai/MmdToon"
 			ZTest LEqual
 			CGPROGRAM
 			#pragma vertex vertMirror
-			#pragma fragment frag
+			#pragma fragment fragAll
 			#pragma multi_compile _ USE_DITHER_ALPHA
 			ENDCG
 		}

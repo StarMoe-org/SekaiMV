@@ -76,8 +76,14 @@ namespace ReSekai
 					+ "\"map\":{\"type\":\"boolean\",\"description\":\"走位图：屏幕上的俯视小图，圆点是成员站位，尖角是身体朝向（录像里没有）；打开时返回每个人的位置（on_stage 为 false 是这时不在台上或没有显示）、是否在画面里和相机的位置；centre 不是 [0,0] 时，画面在另一处布景，位置都从那里算起\"},"
 					+ "\"map_camera\":{\"type\":\"boolean\",\"description\":\"走位图上画出相机和它拍到的范围（默认开）\"},"
 					+ "\"map_size\":{\"type\":\"string\",\"enum\":[\"small\",\"medium\",\"large\"]},"
-					+ "\"map_side\":{\"type\":\"string\",\"enum\":[\"auto\",\"top\",\"bottom\"],\"description\":\"走位图上观众在哪边；auto：镜像时在上，否则在下\"}}"),
-				Description = "练习模式（学舞蹈用）：镜像、区间循环（重来前停顿倒数）、分段书签、只看一人、走位图、隐藏贴纸、特效和画面模糊。不给参数只返回当前状态。跟拍用 camera 的 track。循环点和书签按歌自动保存。" },
+					+ "\"map_side\":{\"type\":\"string\",\"enum\":[\"auto\",\"top\",\"bottom\"],\"description\":\"走位图上观众在哪边；auto：镜像时在上，否则在下\"},"
+					+ "\"window\":{\"type\":\"boolean\",\"description\":\"小窗：屏幕上另开一个画面，单独跟拍一名角色（截图、截屏和录像里没有，screenshot 的 ui 为 true 时有）\"},"
+					+ "\"window_member\":{\"type\":\"integer\",\"description\":\"小窗拍第几个角色，从 1 开始；0 自动：镜头正在看向或跟拍的角色，没有就是 1 号；只对这一次播放有效\"},"
+					+ "\"window_framing\":{\"type\":\"string\",\"enum\":[\"face\",\"half\",\"full\"],\"description\":\"小窗的景别：脸、半身、全身\"},"
+					+ "\"window_size\":{\"type\":\"string\",\"enum\":[\"small\",\"medium\",\"large\"]},"
+					+ "\"window_facing\":{\"type\":\"boolean\",\"description\":\"小窗的机位随角色转身，始终在正面（默认关，固定在观众一侧）\"},"
+					+ "\"window_alone\":{\"type\":\"boolean\",\"description\":\"小窗里不显示其他角色（默认开），主画面不受影响\"}}"),
+				Description = "练习模式（学舞蹈用）：镜像、区间循环（重来前停顿倒数）、分段书签、只看一人、走位图、小窗、隐藏贴纸、特效和画面模糊。不给参数只返回当前状态。跟拍用 camera 的 track。循环点和书签按歌自动保存。" },
 			new Tool { Name = "keyframes", Run = (r, c) => r.EditKeyframes(c),
 				Schema = Schema("{\"action\":{\"type\":\"string\",\"enum\":[\"list\",\"set\",\"add\",\"update\",\"delete\",\"clear\",\"undo\",\"redo\",\"save_scheme\",\"load_scheme\",\"list_schemes\",\"delete_scheme\"],\"default\":\"list\"},"
 					+ "\"keyframes\":{\"type\":\"array\",\"items\":{\"type\":\"object\"},\"description\":\"set：整套替换（一步可撤销）。每项 {time, position, look_at 或 forward, fov, roll, dof, focus, focus_distance, follow, ease}，格式同 list 的输出\"},"
@@ -291,7 +297,7 @@ namespace ReSekai
 				["stickers"] = practice.StickersShown, ["has_stickers"] = practice.HasStickers, ["effects"] = practice.EffectsShown,
 				["hidden_renderers"] = practice.HiddenCount,
 				["blur"] = practice.BlurShown, ["blur_removed"] = practice.BlurOut, ["blur_now"] = BlurList(practice.BlurNow),
-				["map"] = MapState(p, practice)
+				["map"] = MapState(p, practice), ["window"] = WindowState(p)
 			};
 		}
 
@@ -323,6 +329,19 @@ namespace ReSekai
 
 		private static readonly string[] MapSizes = { "small", "medium", "large" };
 		private static readonly string[] MapSides = { "auto", "top", "bottom" };
+		private static readonly string[] WindowFramings = { "face", "half", "full" };
+
+		private static JObject WindowState(IReSekaiPlayer p)
+		{
+			ReSekaiSmallWindow window = ((Component)p).GetComponent<ReSekaiSmallWindow>();
+			return new JObject
+			{
+				["shown"] = ReSekaiSmallWindow.Shown, ["now"] = window.Now.ToString().ToLowerInvariant(),
+				["member"] = window.Chosen + 1, ["filming"] = window.Member + 1,
+				["framing"] = WindowFramings[(int)ReSekaiSmallWindow.Shot], ["size"] = MapSizes[ReSekaiSmallWindow.Size],
+				["facing"] = ReSekaiSmallWindow.Facing, ["alone"] = ReSekaiSmallWindow.Alone
+			};
+		}
 
 		/// <summary>
 		/// The stage map; a member's x is to the audience's right, y away from them, facing 0 straight at them, 90 to their
@@ -590,6 +609,12 @@ namespace ReSekai
 			if (mapSize < 0) throw new ArgumentException("map_size 只能是 small、medium、large");
 			int mapSide = a["map_side"] != null ? Array.IndexOf(MapSides, (string)a["map_side"]) : (int)ReSekaiStageMap.AudienceSide;
 			if (mapSide < 0) throw new ArgumentException("map_side 只能是 auto、top、bottom");
+			int windowSize = a["window_size"] != null ? Array.IndexOf(MapSizes, (string)a["window_size"]) : ReSekaiSmallWindow.Size;
+			if (windowSize < 0) throw new ArgumentException("window_size 只能是 small、medium、large");
+			int windowFraming = a["window_framing"] != null ? Array.IndexOf(WindowFramings, (string)a["window_framing"]) : (int)ReSekaiSmallWindow.Shot;
+			if (windowFraming < 0) throw new ArgumentException("window_framing 只能是 face、half、full");
+			int windowMember = (int?)a["window_member"] ?? 0;
+			if (windowMember < 0 || windowMember > p.CharacterCount) throw new ArgumentException($"window_member 要在 0 到 {p.CharacterCount} 之间");
 			if ((bool?)a["resume"] == true && (!p.Clock.IsPaused || practice.CountingDown)) throw new InvalidOperationException("resume 要在暂停中、且没有在倒数时用");
 			if (a["mirror"] != null) practice.Mirror = (bool)a["mirror"];
 			if (a["gap"] != null) practice.GapSec = (int)a["gap"];
@@ -652,6 +677,12 @@ namespace ReSekai
 			if (a["map_camera"] != null) ReSekaiStageMap.CameraShown = (bool)a["map_camera"];
 			if (a["map_size"] != null) ReSekaiStageMap.Size = mapSize;
 			if (a["map_side"] != null) ReSekaiStageMap.AudienceSide = (ReSekaiStageMap.Side)mapSide;
+			if (a["window"] != null) ReSekaiSmallWindow.Shown = (bool)a["window"];
+			if (a["window_member"] != null) ((Component)p).GetComponent<ReSekaiSmallWindow>().Chosen = windowMember - 1;
+			if (a["window_framing"] != null) ReSekaiSmallWindow.Shot = (ReSekaiSmallWindow.Framing)windowFraming;
+			if (a["window_size"] != null) ReSekaiSmallWindow.Size = windowSize;
+			if (a["window_facing"] != null) ReSekaiSmallWindow.Facing = (bool)a["window_facing"];
+			if (a["window_alone"] != null) ReSekaiSmallWindow.Alone = (bool)a["window_alone"];
 			if ((bool?)a["resume"] == true) practice.StartResumeCountdown();
 			// The hiding is applied at the end of the next frame.
 			for (int i = 0; i < 3; i++) yield return null;

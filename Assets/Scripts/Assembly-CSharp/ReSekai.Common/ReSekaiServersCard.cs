@@ -1,21 +1,57 @@
 using System;
 using System.Linq;
-using ReSekai;
 using UnityEngine;
 using G = ReSekai.ReSekaiGui;
 
-namespace Sekai.MVPlayer
+namespace ReSekai
 {
 	/// <summary>
 	/// The settings page's card 区服: which servers are switched on, how their sync goes, and 主区服. Each server's own data
-	/// sources are in a dialog behind 数据来源. Whatever a row says or offers has its place at all times.
+	/// sources are in a dialog behind 数据来源. Whatever a row says or offers has its place at all times. For an app with
+	/// the switches (<see cref="ReSekaiServers"/>), in place of the launcher's card 数据来源.
 	/// </summary>
-	public partial class MVBootDashboard
+	public sealed class ReSekaiServersCard
 	{
-		private const string ServersCard = "mv-servers";
+		/// <summary>What the app says and does.</summary>
+		public sealed class App
+		{
+			/// <summary>Under the title; under 主区服; beside 主数据 and 资源 in the dialog.</summary>
+			public string Note, MainNote, TablesNote, FilesNote;
+
+			/// <summary>Nothing runs that the switches would disturb.</summary>
+			public Func<bool> Idle;
+
+			public Func<bool> Online;
+
+			/// <summary>The servers whose content is on the page now, and 主区服 among them.</summary>
+			public Func<ReSekaiServer[]> Open;
+			public Func<ReSekaiServer> Main;
+
+			public Action<ReSekaiServer> SetMain;
+			public Action<ReSekaiServer, bool> Switch;
+
+			/// <summary>Syncs one server anew.</summary>
+			public Action<ReSekaiServer> Sync;
+		}
+
+		/// <summary>The card's key for ReSekaiLauncher.</summary>
+		public const string Key = "servers";
+
 		private const float ServerRowHeight = 56f;
 
-		private static readonly string[] ServerNames = MVServers.All.Select(s => s.Name).ToArray();
+		private static readonly string[] ServerNames = ReSekaiServers.All.Select(s => s.Name).ToArray();
+
+		private readonly App app;
+		private readonly ReSekaiLauncher launcher;
+
+		public ReSekaiServersCard(ReSekaiLauncher launcher, App app)
+		{
+			this.launcher = launcher;
+			this.app = app;
+		}
+
+		/// <summary>The dialog 数据来源 is up: the app draws it over everything (ReSekaiLauncher.BeginModal, <see cref="DrawDialog"/>).</summary>
+		public bool IsOpen => sourcesOf != null;
 
 		/// <summary>The server whose data sources are being edited, null when the dialog is closed.</summary>
 		private ReSekaiServer sourcesOf;
@@ -23,33 +59,29 @@ namespace Sekai.MVPlayer
 		private Vector2 sourceScroll;
 		private float sourceHeight = 320f;
 
-		private void DrawServersCard(ReSekaiLauncher.Sheet s)
+		public void Draw(ReSekaiLauncher.Sheet s)
 		{
-			s.Begin(ServersCard, "区服");
-			s.Note("已开启区服的歌曲和服装合并显示。开启时下载主数据（歌曲、服装等数据表）和资源清单（文件列表）；模型、歌曲和影像在使用时下载。", null, 8f);
-			bool was = GUI.enabled, idle = IsIdle(), narrow = s.Width < 460f;
-			for (int i = 0; i < MVServers.All.Length; i++) DrawServerRow(s.Take(ServerRowHeight, 0f), MVServers.All[i], i, idle, narrow);
+			s.Begin(Key, "区服");
+			s.Note(app.Note, null, 8f);
+			bool was = GUI.enabled, idle = app.Idle(), narrow = s.Width < 460f;
+			for (int i = 0; i < ReSekaiServers.All.Length; i++) DrawServerRow(s.Take(ServerRowHeight, 0f), ReSekaiServers.All[i], i, idle, narrow);
 
 			s.Y += 12f;
 			s.Label("主区服");
 			GUI.enabled = was && idle;
-			ReSekaiServer[] open = MVServers.Open;
-			int picked = G.Segmented(s.Take(G.SegmentedHeight, 6f), ServerNames, Array.IndexOf(MVServers.All, MVServers.Main), off: i => !open.Contains(MVServers.All[i]));
+			ReSekaiServer[] open = app.Open();
+			int picked = G.Segmented(s.Take(G.SegmentedHeight, 6f), ServerNames, Array.IndexOf(ReSekaiServers.All, app.Main()), off: i => !open.Contains(ReSekaiServers.All[i]));
 			GUI.enabled = was;
-			if (picked >= 0 && MVServers.All[picked] != MVServers.Main)
-			{
-				MVServers.Main = MVServers.All[picked];
-				BuildMusicList();
-			}
-			s.Note("歌名、服装名称和上线时间以主区服为准。");
+			if (picked >= 0 && ReSekaiServers.All[picked] != app.Main()) app.SetMain(ReSekaiServers.All[picked]);
+			s.Note(app.MainNote);
 			s.End();
 		}
 
 		private void DrawServerRow(Rect r, ReSekaiServer server, int index, bool idle, bool narrow)
 		{
-			bool was = GUI.enabled, on = MVServers.IsOn(server), last = on && !MVServers.CanSwitchOff(server);
+			bool was = GUI.enabled, on = ReSekaiServers.IsOn(server), last = on && !ReSekaiServers.CanSwitchOff(server);
 			ReSekaiSyncState.Part now = server.State.Current;
-			bool failed = on && server.State.Failed && !MVServers.IsQueued(server);
+			bool failed = on && server.State.Failed && !ReSekaiServers.IsQueued(server);
 			if (index > 0) G.Fill(new Rect(r.x, r.y, r.width, 1f), G.Hairline);
 
 			var row = new G.Row(r, 10f);
@@ -57,11 +89,7 @@ namespace Sekai.MVPlayer
 			GUI.enabled = was && idle && !last;
 			bool wanted = G.Switch(toggle, on, 0x5E40 + index, last ? "至少开启一个区服" : on ? "关闭" + server.Name : "开启" + server.Name);
 			GUI.enabled = was;
-			if (wanted != on && idle && !last)
-			{
-				MVServers.Switch(server, wanted, Online);
-				BuildMusicList();
-			}
+			if (wanted != on && idle && !last) app.Switch(server, wanted);
 			string source = narrow ? "来源" : "数据来源";
 			if (G.Button(row.FromRight(G.ButtonWidth(source, ReSekaiIcon.None, 13, G.ControlHeight, null, ReSekaiIcon.None, null, false, 14f), G.ControlHeight), source, ReSekaiIcon.None, G.Look.Panel, false, narrow ? server.Name + "的数据来源" : null, null, 13, key: 0x5E50 + index)) OpenSources(server);
 			// 重试 has its place also when there is nothing to retry.
@@ -88,21 +116,22 @@ namespace Sekai.MVPlayer
 			ReSekaiSyncState.Part now = state.Current;
 			if (!on)
 			{
-				if (MVServers.IsHere(server)) return ("未开启，数据已保存在本机", false);
-				int list = server.FileSource == ReSekaiServer.OfficialFiles ? 24 : 13;
+				if (ReSekaiServers.IsHere(server)) return ("未开启，数据已保存在本机", false);
+				bool official = server.FileSource == ReSekaiServer.OfficialFiles, japan = server == ReSekaiServers.Japan;
+				int list = official ? japan ? 34 : 24 : japan ? 15 : 13;
 				return (narrow ? $"未开启，首次需下载约 {3 + list} MB" : $"未开启，首次开启需下载主数据约 3 MB、资源清单约 {list} MB", false);
 			}
 			if (now != null && now.Running) return (narrow ? $"{now.Name} {now.Amount}" : $"正在下载{now.Name}（{(now == state.Tables ? 1 : 2)}/2），{now.Amount}", false);
 			// A failure at once is still seen to be a new one.
-			if (MVServers.IsQueued(server) || server == retried && Time.unscaledTime - retriedAt < 0.8f) return ("等待下载", false);
-			bool here = MVServers.Open.Contains(server);
+			if (ReSekaiServers.IsQueued(server) || server == retried && Time.unscaledTime - retriedAt < 0.8f) return ("等待下载", false);
+			bool here = app.Open().Contains(server);
 			if (failed)
 			{
 				string what = now.Name + (here ? "更新失败" : "下载失败");
 				return (narrow ? what : $"{what}：{now.Error.TrimEnd('。')}" + (here ? "，正在使用已保存的数据" : string.Empty), true);
 			}
-			if (!here) return (MVServers.IsHere(server) ? "正在读取数据" : Online ? "尚未同步" : "离线，尚无数据", false);
-			return ((Online ? "已同步" : "离线") + $"，主数据 {state.Tables.Version}" + (narrow ? string.Empty : $"，资源 {state.List.Version}"), false);
+			if (!here) return (ReSekaiServers.IsHere(server) ? "正在读取数据" : app.Online() ? "尚未同步" : "离线，尚无数据", false);
+			return ((app.Online() ? "已同步" : "离线") + $"，主数据 {state.Tables.Version}" + (narrow ? string.Empty : $"，资源 {state.List.Version}"), false);
 		}
 
 		private ReSekaiServer retried;
@@ -112,8 +141,7 @@ namespace Sekai.MVPlayer
 		{
 			retried = server;
 			retriedAt = Time.unscaledTime;
-			if (server is MVServer other && Online) MVServers.Update(other);
-			else SyncAsync(true, true).Forget();
+			app.Sync(server);
 		}
 
 		private void OpenSources(ReSekaiServer server)
@@ -123,7 +151,7 @@ namespace Sekai.MVPlayer
 			sourceScroll = Vector2.zero;
 		}
 
-		private void CloseSources()
+		public void Close()
 		{
 			sourceEditor?.Close();
 			sourceEditor = null;
@@ -131,7 +159,7 @@ namespace Sekai.MVPlayer
 		}
 
 		/// <summary>数据来源 of one server: nothing is changed before 保存.</summary>
-		private void DrawSourcesDialog()
+		public void DrawDialog()
 		{
 			const float pad = 24f;
 			bool compact = launcher.Compact;
@@ -147,22 +175,21 @@ namespace Sekai.MVPlayer
 
 			Rect view = new Rect(panel.x + pad, panel.y + head, panel.width - pad - 12f, panel.height - head - foot);
 			float width = Mathf.Min(G.BeginScroll(33, view, ref sourceScroll, sourceHeight), panel.width - pad * 2f), bottom;
-			const string tablesNote = "歌曲、服装等数据表", filesNote = "资源清单、模型、歌曲和影像";
 			if (two)
 			{
 				float half = (width - 24f) / 2f;
 				var left = new G.Column(0f, 2f, half);
 				var right = new G.Column(half + 24f, 2f, half);
-				sourceEditor.DrawTables(ref left, true, false, tablesNote);
-				sourceEditor.DrawFiles(ref right, true, false, filesNote);
+				sourceEditor.DrawTables(ref left, true, false, app.TablesNote);
+				sourceEditor.DrawFiles(ref right, true, false, app.FilesNote);
 				bottom = Mathf.Max(left.Y, right.Y);
 			}
 			else
 			{
 				var col = new G.Column(0f, 2f, width);
-				sourceEditor.DrawTables(ref col, compact, false, tablesNote);
+				sourceEditor.DrawTables(ref col, compact, false, app.TablesNote);
 				col.Space(compact ? 10f : 20f);
-				sourceEditor.DrawFiles(ref col, compact, false, filesNote);
+				sourceEditor.DrawFiles(ref col, compact, false, app.FilesNote);
 				bottom = col.Y;
 			}
 			G.EndScroll();
@@ -171,7 +198,7 @@ namespace Sekai.MVPlayer
 			Rect bar = new Rect(panel.x + pad, panel.yMax - foot, panel.width - pad * 2f, foot);
 			G.Fill(new Rect(panel.x + 1f, bar.y, panel.width - 2f, 1f), G.Hairline);
 			var row = new G.Row(bar, 10f);
-			string save = MVServers.IsOn(sourcesOf) ? "保存并同步" : "保存";
+			string save = ReSekaiServers.IsOn(sourcesOf) ? "保存并同步" : "保存";
 			float saveWidth = G.ButtonWidth("保存并同步", ReSekaiIcon.None, 14, G.LargeControlHeight, null, ReSekaiIcon.None, null, true, 24f);
 			bool was = GUI.enabled;
 			GUI.enabled = was && sourceEditor.CanSave && !launcher.Busy;
@@ -182,10 +209,10 @@ namespace Sekai.MVPlayer
 			{
 				ReSekaiServer server = sourcesOf;
 				sourceEditor.Save();
-				CloseSources();
-				if (MVServers.IsOn(server)) SyncServer(server);
+				Close();
+				if (ReSekaiServers.IsOn(server)) SyncServer(server);
 			}
-			else if (close) CloseSources();
+			else if (close) Close();
 		}
 	}
 }

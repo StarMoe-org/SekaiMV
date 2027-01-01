@@ -162,7 +162,7 @@ namespace Sekai.MVPlayer
 		}
 
 		/// <summary>From MVServers, whenever what is open or what it has changes: takes out what was added and puts in what is there now.</summary>
-		internal static void Build(List<MVServer> others, ReSekaiServer main, long now)
+		internal static void Build(List<ReSekaiOtherServer> others, ReSekaiServer main, long now)
 		{
 			MasterDataManager master = Master;
 			Dictionary<int, MasterMusicAll> all = master.GetMasterMusicAllMap();
@@ -184,7 +184,7 @@ namespace Sekai.MVPlayer
 			// What only the others have. A song that is out in none of them yet is not there at all. Its rows are the first
 			// server's, 主区服 before the others.
 			var vocalIds = new HashSet<int>();
-			foreach (MVServer server in others.OrderBy(s => s == main ? 0 : 1))
+			foreach (ReSekaiOtherServer server in others.OrderBy(s => s == main ? 0 : 1))
 			{
 				MVServerCostumes set = MVServers.SetOf(server);
 				MasterMusicAll[] songs = set.Songs.Where(m => !all.ContainsKey(m.id) && set.AllSongs[m.id].Published <= now).ToArray();
@@ -242,7 +242,7 @@ namespace Sekai.MVPlayer
 					}
 					Own(MVServers.Japan, has, m.music.title, m.music.publishedAt);
 				}
-				foreach (MVServer server in others)
+				foreach (ReSekaiOtherServer server in others)
 				{
 					if (MVServers.SetOf(server).AllSongs.TryGetValue(id, out MVServerSongs.Song s) && s.Published <= now) Own(server, s.Kinds, s.Title, s.Published);
 				}

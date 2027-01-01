@@ -83,7 +83,7 @@ namespace Sekai.MVPlayer
 		/// </summary>
 		public void Setup(CostumeSelectSortDropdown template, RectTransform rightNeighbour, Func<List<CostumeSelectCell.ViewData>> page, Action onChanged)
 		{
-			List<ReSekai.ReSekaiServer> servers = MVServers.All.Where(MVServers.IsOn).ToList();
+			List<ReSekai.ReSekaiServer> servers = ReSekai.ReSekaiServers.All.Where(MVServers.IsOn).ToList();
 			bool several = servers.Count > 1;
 			if (button == null && several && template != null && rightNeighbour != null) Create(template, rightNeighbour, page);
 			if (button == null) return;

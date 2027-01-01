@@ -49,7 +49,7 @@ namespace ReSekai
 			Array.Sort(cameras, (a, b) => a.depth.CompareTo(b.depth));
 			foreach (Camera camera in cameras)
 			{
-				if (camera != except && camera.targetTexture != null) camera.Render();
+				if (camera != except && camera != ReSekaiSmallWindow.Eye && camera.targetTexture != null) camera.Render();
 			}
 		}
 

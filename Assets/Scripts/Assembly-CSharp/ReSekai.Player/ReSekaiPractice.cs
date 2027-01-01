@@ -642,7 +642,7 @@ namespace ReSekai
 				}
 			}
 			wanted.Clear();
-			if (Cast != CastView.All) CollectCast();
+			if (Cast != CastView.All) CollectPerformers(IsMemberShown, wanted, Cast == CastView.None);
 			Camera main = player.MainCamera;
 			var decorations = main != null ? main.GetComponentsInChildren<Sekai.CameraDecoration>(true) : new Sekai.CameraDecoration[0];
 			hasStickers = decorations.Length > 0;
@@ -650,7 +650,7 @@ namespace ReSekai
 			bool stickersOut = !StickersShown || (ReSekaiPlayerApp.HasOriginalCamera && !player.UseOriginalCamera);
 			if (stickersOut)
 			{
-				foreach (var d in decorations) Collect(d.gameObject);
+				foreach (var d in decorations) Collect(d.gameObject, wanted);
 			}
 			if (!EffectsShown)
 			{
@@ -658,7 +658,7 @@ namespace ReSekai
 				{
 					if (countdownView == null || !countdownView.Owns(p)) wanted.Add(p);
 				}
-				foreach (Sekai.Core.MeshFlareParaController f in FindObjectsOfType<Sekai.Core.MeshFlareParaController>(true)) Collect(f.gameObject);
+				foreach (Sekai.Core.MeshFlareParaController f in FindObjectsOfType<Sekai.Core.MeshFlareParaController>(true)) Collect(f.gameObject, wanted);
 			}
 			foreach (Renderer r in hidden)
 			{
@@ -677,11 +677,13 @@ namespace ReSekai
 		}
 
 		/// <summary>
-		/// The performers left out, with what they hold. By every model there is, not only the members' own: a cut-in has
-		/// models of its own, which go by their character.
+		/// The renderers of the performers who are not <paramref name="kept"/>, with what they hold. By every model there is,
+		/// not only the members' own: a cut-in has models of its own, which go by their character.
 		/// </summary>
-		private void CollectCast()
+		/// <param name="allItems">Every instrument and microphone, also one that belongs to nobody.</param>
+		public void CollectPerformers(Func<int, bool> kept, HashSet<Renderer> into, bool allItems = false)
 		{
+			into.Clear();
 			Sekai.Core.CharacterModel[] models = FindObjectsOfType<Sekai.Core.CharacterModel>(true);
 			var memberOf = new Dictionary<Sekai.Core.CharacterModel, int>();
 			var shownCharacters = new HashSet<int>();
@@ -691,19 +693,19 @@ namespace ReSekai
 				{
 					if (model == null) continue;
 					memberOf[model] = i;
-					if (IsMemberShown(i)) shownCharacters.Add(model.CharacterDataId);
+					if (kept(i)) shownCharacters.Add(model.CharacterDataId);
 				}
 			}
 			var left = new List<Sekai.Core.CharacterModel>();
 			foreach (Sekai.Core.CharacterModel model in models)
 			{
-				if (memberOf.TryGetValue(model, out int member) ? IsMemberShown(member) : shownCharacters.Contains(model.CharacterDataId)) continue;
+				if (memberOf.TryGetValue(model, out int member) ? kept(member) : shownCharacters.Contains(model.CharacterDataId)) continue;
 				left.Add(model);
-				Collect(model.gameObject);
+				Collect(model.gameObject, into);
 			}
 			foreach (Sekai.Core.MusicItemModel item in FindObjectsOfType<Sekai.Core.MusicItemModel>(true))
 			{
-				if (Cast == CastView.None || left.Exists(owner => IsHeldBy(item, owner))) Collect(item.gameObject);
+				if (allItems || left.Exists(owner => IsHeldBy(item, owner))) Collect(item.gameObject, into);
 			}
 		}
 
@@ -716,11 +718,11 @@ namespace ReSekai
 			return item.FormationId == owner.FormationId && item.transform.parent == owner.transform.parent;
 		}
 
-		private void Collect(GameObject root)
+		private void Collect(GameObject root, HashSet<Renderer> into)
 		{
 			scratch.Clear();
 			root.GetComponentsInChildren(true, scratch);
-			foreach (Renderer r in scratch) wanted.Add(r);
+			foreach (Renderer r in scratch) into.Add(r);
 		}
 
 		/// <summary>Not drawn, and no shadow on the floor either.</summary>

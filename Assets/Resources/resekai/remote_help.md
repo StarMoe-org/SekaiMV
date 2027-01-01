@@ -92,7 +92,7 @@ print(call("status"))
   - `cast [{n,id,name,shown?}]`：台上的每个人（26 人都上场的 MV 是 26 个），`shown` 为 false 是这时不在台上
   - `cut_in`：正在显示第几段插入镜头（从 1 开始），0 表示主舞台
   - `camera {position,forward,fov,dof,focus,focus_distance,follow,mode,keyframes,use_keyframes,track,track_view?,track_distance?}`
-  - `practice {mirror,loop {enabled,active,gap,start,end},counting_down,bookmarks [{index,time,label}],member,solo,cast,stickers,has_stickers,effects,hidden_renderers,blur,blur_removed,blur_now,map}`
+  - `practice {mirror,loop {enabled,active,gap,start,end},counting_down,bookmarks [{index,time,label}],member,solo,cast,stickers,has_stickers,effects,hidden_renderers,blur,blur_removed,blur_now,map,window}`
   - `quality {active,output_size,render_size}`
   - `recorder {busy,stage,progress,status,last_result,last_output,last_ok}`
 
@@ -189,7 +189,7 @@ action 可选：
 - encoder_args（仅 record）：附加编码参数，ffmpeg 写法，例如 `"-maxrate 40M -bufsize 80M"` 或 `"-x265-params aq-mode=3:psy-rd=2.0"`。接在其他设置之后，同一项以它为准；空字符串清除。只接受调整编码器的选项，不能改输入、输出和滤镜。
 - 显卡内存不够时会自动降档，status 的 quality.active 显示实际用的设置。
 
-### practice `{mirror?, loop_start?, loop_end?, loop?, clear_loop?, gap?, bookmark?, index?, time?, label?, member?, solo?, cast?, stickers?, effects?, blur?, map?, map_size?, map_side?, map_camera?}`
+### practice `{mirror?, loop_start?, loop_end?, loop?, clear_loop?, gap?, bookmark?, index?, time?, label?, member?, solo?, cast?, stickers?, effects?, blur?, map?, map_size?, map_side?, map_camera?, window?, window_member?, window_framing?, window_size?, window_facing?, window_alone?}`
 学舞蹈用的练习功能，与界面的「练习」「画面」抽屉同步。不给参数只返回状态（字段同 status 的 practice，另加 time、paused）。
 - `mirror`：屏幕画面左右镜像。截图（ui=false）和录像不镜像；ui=true 截的是屏幕，是镜像的。
 - 区间循环：`loop_start`、`loop_end`（秒），两个都给就打开循环；`loop` 开关（打开时不在区间里会跳到起点）；`clear_loop:true` 清除。放到终点时回到起点。`gap`（0–3 秒）：回到起点后先暂停倒数这么久再接着放，倒数时 `counting_down` 为 true。录制时不循环。
@@ -203,8 +203,9 @@ action 可选：
   - `centre`：地图中心。`[0,0]` 是主舞台；不是时画面在另一处布景，下面的位置都从那里算起。单位是米，x 向观众的右边，y 远离观众。
   - `members [{n,on_stage,x,y,in_picture,facing}]`：`on_stage` 为 false 表示此刻不在这处布景或没有显示；`in_picture` 表示在画面里；`facing` 为 0 时身体正对观众，90 朝观众的右边。插入镜头里是镜头中的人。
   - `camera {shown,x,y,height,facing,down,fov}`：`facing` 同上，`down` 是向下看的度数。
+- `window`：小窗（屏幕上另开一个画面，单独跟拍一名角色；截图、截屏和录像里没有，screenshot 的 `ui:true` 截的是屏幕，里面有）。`window_member` 为第几个角色，0 为自动（镜头正在看向或跟拍的角色，没有就是 1 号），只对这一次播放有效；`window_framing` 为 face、half、full；`window_size` 为 small、medium、large；`window_facing` 让机位随角色转身，始终在正面（默认关，固定在观众一侧）；`window_alone` 在小窗里不显示其他角色（默认开，主画面不受影响）。状态里的 `window` 有 `filming`（实际在拍第几个）和 `now`：live 正常，away 角色未登场，hidden 角色被 `cast` 隐藏，none 没有显示（关闭、录制中或正在编辑时间轴）。
 - `hidden_renderers`：此刻被隐藏的渲染器个数，用来确认隐藏生效。
-- 镜像、停顿秒数、贴纸和特效开关是全局设置，下次打开还在；循环区间和书签按歌保存，再打开时区间还在但不自动循环。
+- 镜像、停顿秒数、贴纸和特效开关、走位图和小窗的设置是全局设置，下次打开还在；循环区间和书签按歌保存，再打开时区间还在但不自动循环。
 
 ## 5. 镜头关键帧的确切行为
 

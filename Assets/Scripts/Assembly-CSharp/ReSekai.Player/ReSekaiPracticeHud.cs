@@ -34,7 +34,7 @@ namespace ReSekai
 
 		// ------------------------------------------------------------------ keys
 
-		/// <summary>Watching: [ and ] set the loop at the playhead, L switches it, B adds a bookmark, P shows the stage map; M mirrors in any mode.</summary>
+		/// <summary>Watching: [ and ] set the loop at the playhead, L switches it, B adds a bookmark, P shows the stage map, N the small window; M mirrors in any mode.</summary>
 		private void HandlePracticeKeys(bool ctrl)
 		{
 			if (ctrl) return;
@@ -45,7 +45,9 @@ namespace ReSekai
 			if (ReSekaiInput.KeyDown(KeyCode.RightBracket)) SetLoopPoint(false);
 			if (ReSekaiInput.KeyDown(KeyCode.L)) SetLoop(!practice.LoopEnabled);
 			if (ReSekaiInput.KeyDown(KeyCode.B)) AddBookmarkHere();
-			if (!player.ShowsFilm() && ReSekaiInput.KeyDown(KeyCode.P)) ToggleMap();
+			if (player.ShowsFilm()) return;
+			if (ReSekaiInput.KeyDown(KeyCode.P)) ToggleMap();
+			if (ReSekaiInput.KeyDown(KeyCode.N)) ToggleWindow();
 		}
 
 		private void ToggleMirror()
@@ -237,7 +239,7 @@ namespace ReSekai
 
 		// ------------------------------------------------------------------ drawer
 
-		private void DrawPracticeTab()
+		private void DrawPracticeTab(float contentWidth)
 		{
 			DrawLoopSection();
 			GUILayout.Space(8f);
@@ -247,7 +249,9 @@ namespace ReSekai
 			bool film = player.ShowsFilm();
 			bool mirror = G.LSwitch("镜像画面", practice.Mirror, null, "M", false, !film);
 			if (mirror != practice.Mirror) practice.Mirror = mirror;
-			if (!film) DrawMapSection();
+			if (film) return;
+			DrawMapSection();
+			DrawWindowSection(contentWidth);
 		}
 
 		private void DrawLoopSection()

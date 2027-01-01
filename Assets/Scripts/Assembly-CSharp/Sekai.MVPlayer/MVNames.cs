@@ -1,30 +1,17 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
-using System.Text;
-using System.Threading;
-using Cysharp.Threading.Tasks;
-using Newtonsoft.Json.Linq;
-using UnityEngine;
+using ReSekai;
 
 namespace Sekai.MVPlayer
 {
 	/// <summary>
 	/// Other names of the songs, for people who do not read Japanese: the Chinese titles (shown) and the English titles
-	/// and the community's aliases (only searched). The public lists are fetched in the background
-	/// once a day and kept in the app's folder; without them the search works on the master data alone.
+	/// and the community's aliases (only searched), out of <see cref="ReSekaiSongNames"/>; without its lists the search works
+	/// on the master data alone.
 	/// </summary>
 	public static class MVNames
 	{
-		/// <summary>One public list: where it is, its file, and how the text becomes names.</summary>
-		private sealed class Source
-		{
-			public string Url;
-			public string File;
-			public Action<JToken> Read;
-		}
-
 		/// <summary>How a song matched a search, best first.</summary>
 		public enum Match
 		{
@@ -59,131 +46,11 @@ namespace Sekai.MVPlayer
 			public readonly List<(string text, string folded)> Singers = new List<(string, string)>();
 		}
 
-		private const double RefreshHours = 24;
-
-		private static readonly Source[] Sources =
-		{
-			// Moesekai's translations of the game's Japanese texts (pjsk.moe).
-			new Source { Url = "https://translation.exmeaning.com/files/translation/music.json", File = "zh.json", Read = ReadChinese },
-			// The English server's master data, from the same mirror as the MoeSekai 源.
-			new Source { Url = "https://metadata.pjsk.moe/en/master/musics.json", File = "en.json", Read = ReadEnglish },
-			// The aliases players gave the songs (the Haruki bot's list, published by Moesekai).
-			new Source { Url = "https://moe.exmeaning.com/data/music_alias/music_aliases.json", File = "aliases.json", Read = ReadAliases }
-		};
-
-		private static Dictionary<string, string> chinese = new Dictionary<string, string>();
-		private static Dictionary<int, (string title, string[] people)> english = new Dictionary<int, (string, string[])>();
-		private static Dictionary<int, string[]> aliases = new Dictionary<int, string[]>();
 		private static readonly Dictionary<int, Entry> entries = new Dictionary<int, Entry>();
 		private static int entriesVersion;
-		private static bool loaded;
-		private static bool refreshing;
 
 		/// <summary>Bumped whenever names change, for lists filtered by them.</summary>
-		public static int Version { get; private set; }
-
-		private static string Folder => Path.Combine(ReSekai.ReSekaiPaths.AppData, "names");
-
-		// ------------------------------------------------------------------ the public lists
-
-		/// <summary>Reads the lists on disk (first call), then fetches the ones older than a day. Never fails.</summary>
-		public static async UniTaskVoid RefreshAsync(bool online)
-		{
-			if (refreshing) return;
-			refreshing = true;
-			try
-			{
-				string folder = Folder;
-				if (!loaded)
-				{
-					foreach (Source s in Sources)
-					{
-						string file = Path.Combine(folder, s.File);
-						if (File.Exists(file)) await ReadAsync(s, () => File.ReadAllText(file));
-					}
-					loaded = true;
-				}
-				if (!online) return;
-				foreach (Source s in Sources)
-				{
-					string file = Path.Combine(folder, s.File);
-					if (File.Exists(file) && (DateTime.UtcNow - File.GetLastWriteTimeUtc(file)).TotalHours < RefreshHours) continue;
-					try
-					{
-						byte[] bytes = await ReSekai.ReSekaiSync.GetBytesAsync(s.Url, CancellationToken.None, 30);
-						string text = new UTF8Encoding(false).GetString(bytes).TrimStart('﻿');
-						// Kept only when it reads as names.
-						if (await ReadAsync(s, () => text)) MVSafeFile.Write(file, text);
-					}
-					catch (Exception ex)
-					{
-						Debug.LogWarning($"[SekaiMV] song names {s.File}: {ex.Message}");
-					}
-				}
-			}
-			catch (Exception ex)
-			{
-				Debug.LogException(ex);
-			}
-			finally
-			{
-				refreshing = false;
-			}
-		}
-
-		private static async UniTask<bool> ReadAsync(Source s, Func<string> text)
-		{
-			try
-			{
-				JToken parsed = await UniTask.RunOnThreadPool(() => JToken.Parse(text()));
-				s.Read(parsed);
-				Version++;
-				return true;
-			}
-			catch (Exception ex)
-			{
-				Debug.LogWarning($"[SekaiMV] song names {s.File}: {ex.Message}");
-				return false;
-			}
-		}
-
-		private static void ReadChinese(JToken t)
-		{
-			var map = new Dictionary<string, string>();
-			foreach (JProperty p in ((JObject)t["title"]).Properties())
-			{
-				string name = ((string)p.Value)?.Trim();
-				if (!string.IsNullOrEmpty(name)) map[p.Name] = name;
-			}
-			if (map.Count == 0) throw new InvalidDataException("no titles");
-			chinese = map;
-		}
-
-		private static void ReadEnglish(JToken t)
-		{
-			var map = new Dictionary<int, (string, string[])>();
-			foreach (JToken m in (JArray)t)
-			{
-				string title = (string)m["title"];
-				if (string.IsNullOrEmpty(title)) continue;
-				string[] people = new[] { (string)m["lyricist"], (string)m["composer"], (string)m["arranger"] }
-					.Where(x => !string.IsNullOrEmpty(x) && x != "-").Distinct().ToArray();
-				map[(int)m["id"]] = (title, people);
-			}
-			if (map.Count == 0) throw new InvalidDataException("no songs");
-			english = map;
-		}
-
-		private static void ReadAliases(JToken t)
-		{
-			var map = new Dictionary<int, string[]>();
-			foreach (JToken m in (JArray)t["musics"])
-			{
-				map[(int)m["music_id"]] = ((JArray)m["aliases"]).Select(a => (string)a).Where(a => !string.IsNullOrWhiteSpace(a)).ToArray();
-			}
-			if (map.Count == 0) throw new InvalidDataException("no songs");
-			aliases = map;
-		}
+		public static int Version => ReSekaiSongNames.Version;
 
 		// ------------------------------------------------------------------ names
 
@@ -193,36 +60,18 @@ namespace Sekai.MVPlayer
 			string title = m?.music == null ? null : MVCatalog.JapanTitle(m);
 			if (string.IsNullOrEmpty(title)) return null;
 			// The title shown can be another region's: then the Japanese one is under it.
-			if (!chinese.TryGetValue(title, out string name)) name = title;
+			string name = ReSekaiSongNames.Chinese(title) ?? title;
 			return string.Equals(name, m.music.title, StringComparison.OrdinalIgnoreCase) ? title == m.music.title ? null : title : name;
 		}
 
 		/// <summary>The English server's title, or null when there is none or it is the Japanese one.</summary>
 		public static string English(MasterMusicAll m)
 		{
-			if (m?.music == null || !english.TryGetValue(m.id, out (string title, string[] people) e)) return null;
-			return string.Equals(e.title, m.music.title, StringComparison.OrdinalIgnoreCase) ? null : e.title;
+			string title = m?.music == null ? null : ReSekaiSongNames.English(m.id).title;
+			return title == null || string.Equals(title, m.music.title, StringComparison.OrdinalIgnoreCase) ? null : title;
 		}
 
 		// ------------------------------------------------------------------ search
-
-		/// <summary>
-		/// Text reduced to what people type alike: lower case, full-width letters as half-width, katakana as hiragana, only
-		/// letters and digits (no spaces, punctuation or stars).
-		/// </summary>
-		public static string Fold(string text)
-		{
-			if (string.IsNullOrEmpty(text)) return string.Empty;
-			var sb = new StringBuilder(text.Length);
-			foreach (char raw in text)
-			{
-				char c = raw;
-				if (c >= '！' && c <= '～') c = (char)(c - 0xFEE0);
-				if (c >= 'ァ' && c <= 'ヶ') c = (char)(c - 0x60);
-				if (char.IsLetterOrDigit(c)) sb.Append(char.ToLowerInvariant(c));
-			}
-			return sb.ToString();
-		}
 
 		/// <summary>
 		/// Whether the song answers the search: its number, title, reading, Chinese or English title, an alias, who wrote
@@ -250,7 +99,7 @@ namespace Sekai.MVPlayer
 		private static Hit FindWord(MasterMusicAll m, Entry e, string word)
 		{
 			if (e.Id == word) return new Hit { Match = Match.Exact };
-			string q = Fold(word);
+			string q = ReSekaiSongNames.Fold(word);
 			if (q.Length == 0)
 			{
 				// Only signs ("!!"): as they are written.
@@ -313,9 +162,9 @@ namespace Sekai.MVPlayer
 			AddName(e, zh, null);
 			AddName(e, m.music.pronunciation, null);
 			AddName(e, English(m), "英文");
-			foreach (string a in aliases.TryGetValue(m.id, out string[] list) ? list : new string[0])
+			foreach (string a in ReSekaiSongNames.Aliases(m.id))
 			{
-				string folded = Fold(a);
+				string folded = ReSekaiSongNames.Fold(a);
 				if (folded.Length > 0) e.Aliases.Add((a, folded));
 			}
 			AddCredit(e, m.music.lyricist, "作词");
@@ -323,13 +172,10 @@ namespace Sekai.MVPlayer
 			AddCredit(e, m.music.arranger, "编曲");
 			AddCredit(e, m.musicArtist?.name, "作者");
 			AddCredit(e, m.musicArtist?.pronunciation, "作者");
-			if (english.TryGetValue(m.id, out (string title, string[] people) en))
-			{
-				foreach (string p in en.people) AddCredit(e, p, "作者");
-			}
+			foreach (string p in ReSekaiSongNames.English(m.id).people) AddCredit(e, p, "作者");
 			foreach (string s in singers(m).Distinct())
 			{
-				string folded = Fold(s);
+				string folded = ReSekaiSongNames.Fold(s);
 				if (folded.Length > 0) e.Singers.Add((s, folded));
 			}
 			return e;
@@ -337,13 +183,13 @@ namespace Sekai.MVPlayer
 
 		private static void AddName(Entry e, string text, string what)
 		{
-			string folded = Fold(text);
+			string folded = ReSekaiSongNames.Fold(text);
 			if (folded.Length > 0 && e.Names.All(n => n.folded != folded)) e.Names.Add((text, folded, what));
 		}
 
 		private static void AddCredit(Entry e, string text, string what)
 		{
-			string folded = Fold(text);
+			string folded = ReSekaiSongNames.Fold(text);
 			if (folded.Length > 0 && e.Credits.All(c => c.folded != folded)) e.Credits.Add((text, folded, what));
 		}
 	}

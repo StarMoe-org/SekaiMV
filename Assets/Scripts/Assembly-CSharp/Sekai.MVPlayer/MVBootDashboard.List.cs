@@ -539,10 +539,10 @@ namespace Sekai.MVPlayer
 			}
 			ReSekaiServer[] open = MVServers.Open;
 			bool one = open.Length < 2;
-			picked = Chips(ref col, compact, "区服", compact ? null : "只能选择已开启的区服", ServerFilterNames, i => i == 0 ? ListServer == null : ListServer == MVServers.All[i - 1], i => i > 0 && (one || !open.Contains(MVServers.All[i - 1])));
+			picked = Chips(ref col, compact, "区服", compact ? null : "只能选择已开启的区服", ServerFilterNames, i => i == 0 ? ListServer == null : ListServer == ReSekaiServers.All[i - 1], i => i > 0 && (one || !open.Contains(ReSekaiServers.All[i - 1])));
 			if (picked >= 0)
 			{
-				listServer = picked == 0 ? string.Empty : MVServers.All[picked - 1].Key;
+				listServer = picked == 0 ? string.Empty : ReSekaiServers.All[picked - 1].Key;
 				changed = true;
 			}
 			picked = Chips(ref col, compact, "收录范围", "特供：仅部分区服收录", ScopeLabels, i => i == ListScope, i => i > 0 && one);
@@ -592,7 +592,7 @@ namespace Sekai.MVPlayer
 			if (changed) SaveListPicks();
 		}
 
-		private static readonly string[] ServerFilterNames = new[] { "全部" }.Concat(MVServers.All.Select(s => s.Name)).ToArray();
+		private static readonly string[] ServerFilterNames = new[] { "全部" }.Concat(ReSekaiServers.All.Select(s => s.Name)).ToArray();
 
 		/// <summary>排序: what by, and at the right (on a narrow column below) which way, always as wide.</summary>
 		private bool DrawSort(ref G.Column col, bool compact)

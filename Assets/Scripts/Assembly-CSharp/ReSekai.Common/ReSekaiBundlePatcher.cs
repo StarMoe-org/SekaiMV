@@ -173,6 +173,7 @@ namespace ReSekai
 		/// <summary>Tells which bundle a file holds, before it is opened.</summary>
 		public static void UseBundle(string bundleName, string storagePath)
 		{
+			bundleName = bundleName.Substring(bundleName.IndexOf('|') + 1);   // SekaiVL's names of other servers' bundles
 			if (!(breaksMixedPrecision && bundleName == "shader/live") && !(RoadWithoutBuffers && bundleName == "mysekai/shader")) return;
 			lock (fixedShaderPaths) fixedShaderPaths.Add(storagePath);
 		}

@@ -72,7 +72,7 @@ namespace ReSekai
 		[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
 		private static void RegisterAtStart()
 		{
-			if (!Application.isBatchMode) Register();
+			if (!Application.isBatchMode && !ReSekaiPaths.IsIsolationRequested) Register();
 		}
 
 		/// <summary>Writes this app's entry (see <see cref="RegisterAtStart"/>).</summary>

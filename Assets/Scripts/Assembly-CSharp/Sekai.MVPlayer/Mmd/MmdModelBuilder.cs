@@ -167,15 +167,24 @@ namespace Sekai.MVPlayer.Mmd
 			AddBlendShapes(model, mesh, vertexCount);
 
 			HashSet<int> face = FaceMaterials(pmx);
-			var materials = new Material[visible.Count];
-			for (int s = 0; s < visible.Count; s++) materials[s] = BuildMaterial(model, pmx.materials[visible[s]], s, face.Contains(visible[s]));
+			var materials = new List<Material>();
+			for (int s = 0; s < visible.Count; s++) materials.Add(BuildMaterial(model, pmx.materials[visible[s]], s, visible.Count, face.Contains(visible[s])));
+			// The see-through texels once more, on the same triangles, after everything solid.
+			for (int s = 0; s < visible.Count; s++)
+			{
+				if (materials[s].GetFloat(Part) < 0.5f) continue;
+				mesh.subMeshCount = materials.Count + 1;
+				mesh.SetIndices(pmx.indices, starts[s], pmx.materials[visible[s]].indexCount, MeshTopology.Triangles, materials.Count, false);
+				materials.Add(new Material(materials[s]) { name = materials[s].name + " (see-through)", renderQueue = SeeThroughQueue + s });
+				materials[materials.Count - 1].SetFloat(Part, 2f);
+			}
 
 			var go = new GameObject("Mesh") { layer = layer };
 			go.transform.SetParent(model.root.transform, false);
 			SkinnedMeshRenderer smr = go.AddComponent<SkinnedMeshRenderer>();
 			smr.sharedMesh = mesh;
 			smr.bones = model.bones;
-			smr.sharedMaterials = materials;
+			smr.sharedMaterials = materials.ToArray();
 			smr.quality = SkinQuality.Bone4;
 			smr.shadowCastingMode = ShadowCastingMode.Off;
 			smr.receiveShadows = false;
@@ -191,7 +200,7 @@ namespace Sekai.MVPlayer.Mmd
 			smr.updateWhenOffscreen = false;
 			model.mesh = mesh;
 			model.renderer = smr;
-			model.materials = materials;
+			model.materials = smr.sharedMaterials;
 		}
 
 		private static void AddBlendShapes(MmdModel model, Mesh mesh, int vertexCount)
@@ -265,7 +274,12 @@ namespace Sekai.MVPlayer.Mmd
 			return face;
 		}
 
-		private static Material BuildMaterial(MmdModel model, PmxModel.Material m, int order, bool face)
+		private const string Part = "_Part";
+
+		/// <summary>Just after the stage's transparent things (3000).</summary>
+		private const int SeeThroughQueue = 3001;
+
+		private static Material BuildMaterial(MmdModel model, PmxModel.Material m, int order, int count, bool face)
 		{
 			PmxModel pmx = model.pmx;
 			var mat = new Material(Shader) { name = m.name };
@@ -288,8 +302,10 @@ namespace Sekai.MVPlayer.Mmd
 			mat.SetColor("_EdgeColor", m.edgeColor);
 			mat.SetFloat("_EdgeSize", edge ? m.edgeSize : 0f);
 			mat.SetShaderPassEnabled("SekaiOutline", edge);
-			// MMD draws materials in file order: one queue each keeps that order (the game's characters are at 2450).
-			mat.renderQueue = 2450 + Mathf.Min(order, 49);
+			mat.SetFloat(Part, blend ? 1f : 0f);
+			// MMD draws materials in file order: one queue each keeps that order. The game's characters are at 2450; 2500 is
+			// the last opaque queue, so models with more than fifty materials start earlier.
+			mat.renderQueue = Mathf.Min(2450, 2500 - count) + order;
 			return mat;
 		}
 

@@ -56,6 +56,7 @@ namespace ReSekai
 		private static int imageCounter;
 
 		private Call current;
+		private IEnumerator activeSteps;
 
 		public static bool IsRunning => listener != null;
 		public static int Port { get; private set; } = DefaultPort;
@@ -176,7 +177,12 @@ namespace ReSekai
 		public static string AgentPrompt()
 		{
 			string baseUrl = urls.Count > 0 ? urls[urls.Count - 1] : $"http://127.0.0.1:{Port}";
-			return $"请通过 HTTP 远程控制我电脑上的 {AgentName}：先用 GET 打开 {baseUrl}/help?token={token} 读完整说明，再按说明调用 {baseUrl}/api/ 下的接口（令牌：{token}）。";
+			return FormatAgentPrompt(baseUrl, AgentName, token);
+		}
+
+		public static string FormatAgentPrompt(string baseUrl, string agentName, string authToken)
+		{
+			return $"请通过 HTTP 远程控制我电脑上的 {agentName}：先用 GET 打开 {baseUrl}/help 读完整说明（无需令牌），再按说明带令牌调用 {baseUrl}/api/ 下的接口（令牌：{authToken}）。";
 		}
 
 		private static List<string> FindUrls()
@@ -560,6 +566,8 @@ namespace ReSekai
 			if (call.IsError)
 			{
 				o["error"] = call.Error;
+				if (!string.IsNullOrEmpty(call.ErrorCode)) o["error_code"] = call.ErrorCode;
+				if (call.ErrorDetails != null) o["details"] = call.ErrorDetails;
 				return o;
 			}
 			if (call.Result != null) o["result"] = call.Result;
@@ -668,6 +676,8 @@ namespace ReSekai
 			public JToken Result;
 			public bool IsError;
 			public string Error;
+			public string ErrorCode;
+			public JObject ErrorDetails;
 			public int Status = 200;
 
 			public Call(Tool tool, JObject args, bool forMcp)
@@ -696,17 +706,45 @@ namespace ReSekai
 			}
 
 			/// <param name="status">HTTP status for the plain API: 400 bad arguments, 409 wrong state, 504 timeout.</param>
-			public void Fail(string message, int status)
+			public void Fail(string message, int status) => Fail(message, status, null, null);
+
+			public void Fail(string message, int status, string code, JObject details = null)
 			{
 				lock (Content)
 				{
 					if (IsError) return;
 					IsError = true;
 					Error = message;
+					ErrorCode = code;
+					ErrorDetails = details;
 					Status = status;
 					Content.Clear();
-					Content.Add(new JObject { ["type"] = "text", ["text"] = message });
+					if (!string.IsNullOrEmpty(code) && ForMcp)
+					{
+						var errObj = new JObject { ["error"] = message, ["error_code"] = code };
+						if (details != null) errObj["details"] = details;
+						Content.Add(new JObject { ["type"] = "text", ["text"] = errObj.ToString(Newtonsoft.Json.Formatting.None) });
+					}
+					else
+					{
+						Content.Add(new JObject { ["type"] = "text", ["text"] = message });
+					}
 				}
+			}
+		}
+
+		/// <summary>Structured remote API error carrying an HTTP status, stable machine-readable code, and optional details.</summary>
+		public sealed class ReSekaiApiException : Exception
+		{
+			public int Status { get; }
+			public string ErrorCode { get; }
+			public JObject Details { get; }
+
+			public ReSekaiApiException(int status, string errorCode, string message, JObject details = null) : base(message)
+			{
+				Status = status;
+				ErrorCode = errorCode;
+				Details = details;
 			}
 		}
 
@@ -746,40 +784,88 @@ namespace ReSekai
 			}
 		}
 
+		public static IEnumerator DriveWithCleanup(IEnumerator steps, Func<bool> isAbandoned, Action<Exception> onError)
+		{
+			try
+			{
+				while (steps != null && (isAbandoned == null || !isAbandoned()))
+				{
+					object step;
+					try
+					{
+						if (!steps.MoveNext()) break;
+						step = steps.Current;
+					}
+					catch (Exception ex)
+					{
+						onError?.Invoke(ex);
+						break;
+					}
+					yield return step;
+				}
+			}
+			finally
+			{
+				try
+				{
+					(steps as IDisposable)?.Dispose();
+				}
+				catch (Exception ex)
+				{
+					Debug.LogException(ex);
+				}
+			}
+		}
+
 		private IEnumerator Execute(Call call)
 		{
 			IEnumerator steps = null;
 			try
 			{
-				steps = call.Tool.Run(this, call);
-			}
-			catch (Exception ex)
-			{
-				Exception cause = Unwrap(ex);
-				call.Fail(cause.Message, StatusFor(cause));
-			}
-			while (steps != null && !call.Abandoned)
-			{
-				object step;
 				try
 				{
-					if (!steps.MoveNext()) break;
-					step = steps.Current;
+					steps = call.Tool.Run(this, call);
+					activeSteps = steps;
 				}
 				catch (Exception ex)
 				{
-					Exception cause = Unwrap(ex);
-					if (cause.GetType().Namespace != "System" || cause is NullReferenceException || cause is MissingMemberException)
-					{
-						Debug.LogException(cause);
-					}
-					call.Fail(cause.Message, StatusFor(cause));
-					break;
+					FailCallFromException(call, ex);
 				}
-				yield return step;
+				if (steps != null)
+				{
+					IEnumerator driver = DriveWithCleanup(steps, () => call.Abandoned, ex => FailCallFromException(call, ex));
+					try
+					{
+						while (driver.MoveNext()) yield return driver.Current;
+					}
+					finally
+					{
+						(driver as IDisposable)?.Dispose();
+					}
+				}
 			}
-			call.Finished.Set();
-			current = null;
+			finally
+			{
+				if (ReferenceEquals(activeSteps, steps)) activeSteps = null;
+				call.Finished.Set();
+				current = null;
+			}
+		}
+
+		private static void FailCallFromException(Call call, Exception ex)
+		{
+			Exception cause = Unwrap(ex);
+			if (cause is ReSekaiApiException apiEx)
+			{
+				if (apiEx.Status >= 500) Debug.LogException(apiEx);
+				call.Fail(apiEx.Message, apiEx.Status, apiEx.ErrorCode, apiEx.Details);
+				return;
+			}
+			if (cause.GetType().Namespace != "System" || cause is NullReferenceException || cause is MissingMemberException)
+			{
+				Debug.LogException(cause);
+			}
+			call.Fail(cause.Message, StatusFor(cause));
 		}
 
 		public const float BadgeHeight = 24f;
@@ -844,6 +930,9 @@ namespace ReSekai
 
 		private void OnDestroy()
 		{
+			IEnumerator steps = activeSteps;
+			activeSteps = null;
+			try { (steps as IDisposable)?.Dispose(); } catch (Exception ex) { Debug.LogException(ex); }
 			OnDestroying();
 			if (instance == this) instance = null;
 		}

@@ -230,6 +230,7 @@ namespace ReSekai
 			case D.State.Failed:
 				return item.error ?? "下载失败";
 			case D.State.Stale:
+				if (D.IsElsewhere(item)) return "文件属于未开启的区服，播放前需要重新下载";
 				return $"有 {item.Missing?.Count ?? 0} 个文件需要补下，{Size(D.SizeOf(item.Missing ?? new List<string>()))}";
 			default:
 				return item.note;

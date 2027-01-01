@@ -14,7 +14,7 @@ namespace ReSekai
 	/// </summary>
 	public sealed class ReSekaiSourceEditor
 	{
-		private const float HelpLine = 18f;
+		private const float HelpLine = 19f;
 
 		private readonly ReSekaiServer server;
 

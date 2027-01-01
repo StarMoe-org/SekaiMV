@@ -9,12 +9,6 @@ using Sekai.ApiData;
 
 namespace Sekai.MVPlayer
 {
-	public sealed class MVServerBundle
-	{
-		public AssetBundleElement Element;
-		public string Url;
-	}
-
 	/// <summary>
 	/// What another region has, worked out from its tables and Japan's: what Japan has not, whole, and which of Japan's
 	/// costumes and songs it has too, with its names and dates. A costume counts as Japan's when Japan has the same model in
@@ -46,7 +40,7 @@ namespace Sekai.MVPlayer
 		public MasterCostume3DModel[] Models;
 		public MasterCostume3dModelDefaultHair[] DefaultHairs;
 		public MasterCostume3dModelNotAvailablePattern[] NotAvailable;
-		public List<MVServerBundle> Bundles;
+		public List<ReSekaiServerBundle> Bundles;
 
 		/// <summary>Japan's costumes this region has too, by Japan's id.</summary>
 		public Dictionary<int, SharedCostume> Shared;
@@ -78,174 +72,6 @@ namespace Sekai.MVPlayer
 		/// <summary>The last three digits are the character, as in the game's own group ids.</summary>
 		public static int NewGroupId(int number, int characterId) => FirstId + number * 1000 + characterId;
 
-		// ---------------------------------------------------------------- the other region's bundle list
-
-		/// <summary>The same out of a mirror's index: everything is at one place there.</summary>
-		public static List<MVServerBundle> Choose(AssetBundleInfo index, string server, string root, bool hasHashes)
-		{
-			var all = new Dictionary<string, MVServerBundle>(StringComparer.Ordinal);
-			foreach (AssetBundleElement e in index.bundles.Values)
-			{
-				e.cacheDirectoryName = $"{ReSekaiPaths.ServerPrefix}{server}/{e.cacheDirectoryName}";
-				all[e.bundleName] = new MVServerBundle { Element = e, Url = root + e.bundleName + (string.IsNullOrEmpty(e.hash) ? string.Empty : "?h=" + e.hash) };
-				// The game's own list has none on the servers in China, Taiwan and Korea, and a file is named by its crc then: the same name from either source.
-				if (!hasHashes && e.crc != 0u) e.hash = string.Empty;
-			}
-			return Choose(all);
-		}
-
-		/// <summary>The character models and song bundles of the game's manifest, with what they depend on. Its elements carry a folder each (downloadPath).</summary>
-		public static List<MVServerBundle> ReadManifest(byte[] bytes, string server, string root)
-		{
-			var all = new Dictionary<string, MVServerBundle>(StringComparer.Ordinal);
-			int at = 0;
-			int fields = MessagePackBinary.ReadMapHeader(bytes, at, out int size);
-			at += size;
-			for (int f = 0; f < fields; f++)
-			{
-				string field = MessagePackBinary.ReadString(bytes, at, out size);
-				at += size;
-				if (field != "bundles")
-				{
-					at += MessagePackBinary.ReadNextBlock(bytes, at);
-					continue;
-				}
-				int count = MessagePackBinary.ReadMapHeader(bytes, at, out size);
-				at += size;
-				for (int i = 0; i < count; i++)
-				{
-					at += MessagePackBinary.ReadNextBlock(bytes, at);
-					MVServerBundle b = ReadElement(bytes, ref at, server, root);
-					all[b.Element.bundleName] = b;
-				}
-			}
-			return Choose(all);
-		}
-
-		private static List<MVServerBundle> Choose(Dictionary<string, MVServerBundle> all)
-		{
-			var result = new List<MVServerBundle>();
-			var seen = new HashSet<string>(StringComparer.Ordinal);
-			var next = new Stack<string>(all.Keys.Where(n => n.StartsWith(ModelRoot, StringComparison.Ordinal) || MVServerSongs.IsSongBundle(n)));
-			while (next.Count > 0)
-			{
-				string name = next.Pop();
-				if (!seen.Add(name) || !all.TryGetValue(name, out MVServerBundle b)) continue;
-				result.Add(b);
-				foreach (string d in b.Element.dependencies ?? Array.Empty<string>()) next.Push(d);
-			}
-			return result;
-		}
-
-		/// <summary>The part of the global version's host names that changes, from its answer about an app version.</summary>
-		public static string ReadHost(byte[] bytes)
-		{
-			int at = 0, fields = MessagePackBinary.ReadMapHeader(bytes, at, out int size);
-			at += size;
-			for (int f = 0; f < fields; f++)
-			{
-				string field = MessagePackBinary.ReadString(bytes, at, out size);
-				at += size;
-				if (field == "assetbundleHostHash")
-				{
-					string host = MessagePackBinary.ReadString(bytes, at, out size);
-					// It becomes part of an address.
-					if (!string.IsNullOrEmpty(host) && host.All(c => c >= '0' && c <= '9' || c >= 'a' && c <= 'z')) return host;
-					break;
-				}
-				at += MessagePackBinary.ReadNextBlock(bytes, at);
-			}
-			throw new InvalidDataException("no host name");
-		}
-
-		private static MVServerBundle ReadElement(byte[] bytes, ref int at, string server, string root)
-		{
-			var e = new AssetBundleElement();
-			string path = string.Empty;
-			int fields = MessagePackBinary.ReadMapHeader(bytes, at, out int size);
-			at += size;
-			for (int f = 0; f < fields; f++)
-			{
-				string field = MessagePackBinary.ReadString(bytes, at, out size);
-				at += size;
-				if (MessagePackBinary.IsNil(bytes, at))
-				{
-					at++;
-					continue;
-				}
-				size = 0;
-				switch (field)
-				{
-				case "bundleName": e.bundleName = MessagePackBinary.ReadString(bytes, at, out size); break;
-				case "cacheFileName": e.cacheFileName = MessagePackBinary.ReadString(bytes, at, out size); break;
-				// In the folder of this region (ReSekaiPaths.BundleFolder).
-				case "cacheDirectoryName": e.cacheDirectoryName = $"{ReSekaiPaths.ServerPrefix}{server}/{MessagePackBinary.ReadString(bytes, at, out size)}"; break;
-				case "hash": e.hash = MessagePackBinary.ReadString(bytes, at, out size); break;
-				case "category": e.category = MessagePackBinary.ReadString(bytes, at, out size); break;
-				case "downloadPath": path = MessagePackBinary.ReadString(bytes, at, out size); break;
-				case "crc": e.crc = MessagePackBinary.ReadUInt32(bytes, at, out size); break;
-				case "fileSize": e.fileSize = MessagePackBinary.ReadInt64(bytes, at, out size); break;
-				case "dependencies":
-					e.dependencies = new string[MessagePackBinary.ReadArrayHeader(bytes, at, out size)];
-					at += size;
-					for (int i = 0; i < e.dependencies.Length; i++)
-					{
-						e.dependencies[i] = MessagePackBinary.ReadString(bytes, at, out size);
-						at += size;
-					}
-					size = 0;
-					break;
-				default: size = MessagePackBinary.ReadNextBlock(bytes, at); break;
-				}
-				at += size;
-			}
-			// Part of the other region's app package or not, here it is always a download.
-			return new MVServerBundle { Element = e, Url = path.Length == 0 ? root + e.bundleName : $"{root}{path}/{e.bundleName}" };
-		}
-
-		public static byte[] WriteBundles(List<MVServerBundle> list)
-		{
-			using (var stream = new MemoryStream())
-			using (var w = new BinaryWriter(stream))
-			{
-				w.Write(list.Count);
-				foreach (MVServerBundle b in list)
-				{
-					AssetBundleElement e = b.Element;
-					w.Write(b.Url);
-					w.Write(e.bundleName);
-					w.Write(e.cacheFileName ?? string.Empty);
-					w.Write(e.cacheDirectoryName ?? string.Empty);
-					w.Write(e.hash ?? string.Empty);
-					w.Write(e.category ?? string.Empty);
-					w.Write(e.crc);
-					w.Write(e.fileSize);
-					w.Write(e.dependencies?.Length ?? 0);
-					foreach (string d in e.dependencies ?? Array.Empty<string>()) w.Write(d);
-				}
-				w.Flush();
-				return stream.ToArray();
-			}
-		}
-
-		private static List<MVServerBundle> ReadBundles(BinaryReader r)
-		{
-			int count = r.ReadInt32();
-			var list = new List<MVServerBundle>(count);
-			for (int i = 0; i < count; i++)
-			{
-				string url = r.ReadString();
-				var e = new AssetBundleElement
-				{
-					bundleName = r.ReadString(), cacheFileName = r.ReadString(), cacheDirectoryName = r.ReadString(), hash = r.ReadString(),
-					category = r.ReadString(), crc = r.ReadUInt32(), fileSize = r.ReadInt64(), dependencies = new string[r.ReadInt32()]
-				};
-				for (int d = 0; d < e.dependencies.Length; d++) e.dependencies[d] = r.ReadString();
-				list.Add(new MVServerBundle { Element = e, Url = url });
-			}
-			return list;
-		}
-
 		// ---------------------------------------------------------------- the result on disk
 
 		public byte[] Save(string key)
@@ -263,7 +89,7 @@ namespace Sekai.MVPlayer
 				Block(CP.BinarySerializer.Serialize(Models));
 				Block(CP.BinarySerializer.Serialize(DefaultHairs));
 				Block(CP.BinarySerializer.Serialize(NotAvailable));
-				Block(WriteBundles(Bundles));
+				Block(ReSekaiServerList.Write(Bundles));
 				w.Write(Songs.Length);
 				foreach (MasterMusicAll song in Songs) Block(CP.BinarySerializer.Serialize(song));   // no formatter for a list of them
 				Block(CP.BinarySerializer.Serialize(SongCategories));
@@ -307,7 +133,7 @@ namespace Sekai.MVPlayer
 						Models = CP.BinarySerializer.Deserialize<MasterCostume3DModel[]>(Block()),
 						DefaultHairs = CP.BinarySerializer.Deserialize<MasterCostume3dModelDefaultHair[]>(Block()),
 						NotAvailable = CP.BinarySerializer.Deserialize<MasterCostume3dModelNotAvailablePattern[]>(Block()),
-						Bundles = ReadBundles(new BinaryReader(new MemoryStream(Block()))),
+						Bundles = ReSekaiServerList.Read(new BinaryReader(new MemoryStream(Block()))),
 						Songs = Enumerable.Range(0, r.ReadInt32()).Select(_ => CP.BinarySerializer.Deserialize<MasterMusicAll>(Block())).ToArray(),
 						SongCategories = CP.BinarySerializer.Deserialize<MasterMusicCategory[]>(Block()),
 						Singers = CP.BinarySerializer.Deserialize<MasterOutsideCharacter[]>(Block()),
@@ -451,7 +277,7 @@ namespace Sekai.MVPlayer
 			string.Join("|", part, character.ToString(), unit, model, string.IsNullOrEmpty(color) ? string.Empty : color, string.IsNullOrEmpty(head) ? string.Empty : head);
 
 		/// <param name="figures">Character id to the name of its body's build in bundle names (ladies_m).</param>
-		public static MVServerCostumes Build(MVServer server, string folder, string listFile, Dictionary<int, MVServerSongs.JapanSong> japanSongs, Dictionary<int, MasterCostume3D> japan, Dictionary<int, MasterCostume3DModel[]> japanModels, Dictionary<int, string> figures)
+		public static MVServerCostumes Build(ReSekaiOtherServer server, string folder, string listFile, Dictionary<int, MVServerSongs.JapanSong> japanSongs, Dictionary<int, MasterCostume3D> japan, Dictionary<int, MasterCostume3DModel[]> japanModels, Dictionary<int, string> figures)
 		{
 			// Japan's models: whose they are, and the hair costume each hair model has (the other region may number it differently).
 			var known = new Dictionary<string, List<int>>(StringComparer.Ordinal);
@@ -481,8 +307,8 @@ namespace Sekai.MVPlayer
 			}
 			if (!server.IsGlobal) FillFromGroups(folder, rows);
 
-			Dictionary<string, MVServerBundle> bundles;
-			using (var r = new BinaryReader(new MemoryStream(File.ReadAllBytes(listFile)))) bundles = ReadBundles(r).ToDictionary(b => b.Element.bundleName, StringComparer.Ordinal);
+			Dictionary<string, ReSekaiServerBundle> bundles;
+			bundles = ReSekaiServerList.Read(listFile).ToDictionary(b => b.Element.bundleName, StringComparer.Ordinal);
 			Model[] allModels = server.IsGlobal ? ReadPlainModels(folder) : ReadModels(folder);
 			// A damaged file can still read as an empty one; that is not a region without costumes.
 			if (rows.Count == 0 || allModels.Length == 0 || bundles.Count == 0)
@@ -596,13 +422,13 @@ namespace Sekai.MVPlayer
 			MVServerSongs.Build(Array.IndexOf(MVServers.Others, server), folder, japanSongs, bundles, used, result);
 
 			// The bundles with everything they depend on; what Japan has too is Japan's when they are added.
-			var list2 = new List<MVServerBundle>();
+			var list2 = new List<ReSekaiServerBundle>();
 			var seen = new HashSet<string>(StringComparer.Ordinal);
 			var next = new Stack<string>(used);
 			while (next.Count > 0)
 			{
 				string name = next.Pop();
-				if (!seen.Add(name) || !bundles.TryGetValue(name, out MVServerBundle b)) continue;
+				if (!seen.Add(name) || !bundles.TryGetValue(name, out ReSekaiServerBundle b)) continue;
 				list2.Add(b);
 				foreach (string d in b.Element.dependencies) next.Push(d);
 				// A model with a copy of the live shader in it is given Japan's (MVServers.UseLiveShaders), so it has to hold that bundle.
@@ -686,7 +512,7 @@ namespace Sekai.MVPlayer
 		}
 
 		/// <summary>The bundles the game would load for a model; false when the region has not published them (yet).</summary>
-		private static bool FindBundles(string part, Model m, string figure, Dictionary<string, MVServerBundle> bundles, List<string> faces, List<string> found)
+		private static bool FindBundles(string part, Model m, string figure, Dictionary<string, ReSekaiServerBundle> bundles, List<string> faces, List<string> found)
 		{
 			bool Take(string path)
 			{
