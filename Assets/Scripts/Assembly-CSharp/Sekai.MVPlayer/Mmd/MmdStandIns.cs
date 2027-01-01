@@ -192,46 +192,62 @@ namespace Sekai.MVPlayer.Mmd
 		public static string DisplayName(string path) => string.IsNullOrEmpty(path) ? null : Find(path)?.Title ?? Path.GetFileNameWithoutExtension(path);
 
 		/// <summary>
-		/// Puts the assigned models on the MV's characters (by stage position), removes the ones no longer assigned.
-		/// Returns how many stand-ins are on stage; problems go to <see cref="Problems"/>. With <paramref name="rebuild"/>
-		/// the ones already on stage are built again (after the physics settings changed). With
-		/// <paramref name="originalMembers"/> the MV plays with its own cast, so no model goes on stage.
+		/// Puts the assigned models on the MV's characters, removes the ones no longer assigned. <paramref name="cast"/> has
+		/// for each stage position the member's models: the member, the doubles some MVs keep on other sets (the MEIKO with
+		/// the shaker at the start of クローバー♧クラブ) and the models of the cut-ins that show the member, who all get the
+		/// position's model. Returns how many positions have stand-ins; problems go to <see cref="Problems"/>. With
+		/// <paramref name="rebuild"/> the ones already there are built again (after the physics settings changed). With
+		/// <paramref name="originalMembers"/> the MV plays with its own cast, so no model is used.
 		/// </summary>
-		public static int Apply(Sekai.Core.CharacterModel[] characters, bool originalMembers, bool rebuild = false)
+		public static int Apply(IReadOnlyList<Sekai.Core.CharacterModel[]> cast, bool originalMembers, bool rebuild = false)
 		{
 			Problems.Clear();
 			var keep = new HashSet<MmdStandIn>();
-			for (int slot = 0; slot < characters.Length; slot++)
+			int positions = 0;
+			for (int slot = 0; slot < cast.Count; slot++)
 			{
-				Sekai.Core.CharacterModel character = characters[slot];
-				if (character == null) continue;
 				string path = originalMembers ? null : PathFor(slot);
-				MmdStandIn current = MmdStandIn.All.Find(s => s != null && s.Character == character);
-				if (current != null && current.Source == path && !rebuild)
+				int before = keep.Count, built = 0;
+				var watch = System.Diagnostics.Stopwatch.StartNew();
+				foreach (Sekai.Core.CharacterModel character in cast[slot])
 				{
-					keep.Add(current);
-					continue;
+					if (character == null) continue;
+					MmdStandIn current = MmdStandIn.All.Find(s => s != null && s.Character == character);
+					if (current != null && current.Source == path && !rebuild)
+					{
+						keep.Add(current);
+						continue;
+					}
+					if (current != null) current.Retire();
+					if (path == null) continue;
+					try
+					{
+						PmxModel pmx = Load(path);
+						MmdStandIn standIn = MmdStandIn.Attach(character, pmx, Path.GetDirectoryName(path), path);
+						keep.Add(standIn);
+						built++;
+						foreach (string p in standIn.Model.problems) Report($"{slot + 1} 号位：{p}");
+					}
+					catch (Exception ex)
+					{
+						Debug.LogException(ex);
+						Report($"{slot + 1} 号位的 MMD 模型没加载上：{ex.Message}");
+					}
 				}
-				if (current != null) current.Retire();
-				if (path == null) continue;
-				try
-				{
-					PmxModel pmx = Load(path);
-					MmdStandIn standIn = MmdStandIn.Attach(character, pmx, Path.GetDirectoryName(path), path);
-					keep.Add(standIn);
-					foreach (string p in standIn.Model.problems) Problems.Add($"{slot + 1} 号位：{p}");
-				}
-				catch (Exception ex)
-				{
-					Debug.LogException(ex);
-					Problems.Add($"{slot + 1} 号位的 MMD 模型没加载上：{ex.Message}");
-				}
+				if (built > 0) Debug.Log($"[MmdStandIns] position {slot + 1}: {built} of {Path.GetFileName(path)} in {watch.ElapsedMilliseconds} ms");
+				if (keep.Count > before) positions++;
 			}
 			foreach (MmdStandIn s in MmdStandIn.All.ToArray())
 			{
 				if (s != null && !keep.Contains(s)) s.Retire();
 			}
-			return keep.Count;
+			return positions;
+		}
+
+		/// <summary>Once, though a member's doubles have the same problem.</summary>
+		private static void Report(string problem)
+		{
+			if (!Problems.Contains(problem)) Problems.Add(problem);
 		}
 
 		/// <summary>The parsed file, kept while it is unchanged (each MV start would read it again).</summary>

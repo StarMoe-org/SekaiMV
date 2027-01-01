@@ -95,6 +95,13 @@ namespace ReSekai
 			yield break;
 		}
 
+		/// <summary>Which cut-in a model belongs to, from 1; 0 for the stage.</summary>
+		private static int CutInOf(Sekai.Core.CharacterModel character)
+		{
+			Sekai.Live.Model.MusicVideoCharacterModel[] shots = Sekai.Live.Model.MusicVideoModel.Instance?.CutInCharacterModels ?? new Sekai.Live.Model.MusicVideoCharacterModel[0];
+			return Array.FindIndex(shots, s => s?.CharacterModelList != null && Array.IndexOf(s.CharacterModelList, character) >= 0) + 1;
+		}
+
 		private IEnumerator Mmd(Call c)
 		{
 			string action = (string)c.Args["action"] ?? "status";
@@ -164,7 +171,7 @@ namespace ReSekai
 					["materials"] = m.materials.Length, ["blend_shapes"] = m.mesh.blendShapeCount, ["metres_per_unit"] = Math.Round(m.unit, 4),
 					["rigid_bodies"] = m.physics?.BodyCount ?? 0, ["moving_bodies"] = m.physics?.DynamicCount ?? 0, ["joints"] = m.physics?.JointCount ?? 0,
 					["colliders"] = m.physics?.ColliderCount ?? 0, ["recoveries"] = m.physics?.Recoveries ?? 0, ["stray_bodies"] = m.physics?.Strays ?? 0,
-					["visible"] = m.renderer.enabled, ["ik_chains"] = s.IkCount, ["game_face"] = JObject.FromObject(s.FaceNow()), ["replaces_shader"] = s.SourceShader, ["hidden_game_renderers"] = s.HiddenCount, ["problems"] = new JArray(m.problems.ToArray())
+					["visible"] = s.Visible, ["cut_in"] = CutInOf(s.Character), ["ik_chains"] = s.IkCount, ["game_face"] = JObject.FromObject(s.FaceNow()), ["replaces_shader"] = s.SourceShader, ["hidden_game_renderers"] = s.HiddenCount, ["problems"] = new JArray(m.problems.ToArray())
 				});
 			}
 			var physics = new JObject { ["gravity"] = t.gravity, ["substeps"] = t.substeps, ["iterations"] = t.iterations, ["stop_erp"] = t.stopErp, ["linked_collide"] = t.linkedCollide, ["collisions"] = t.collisions, ["rehang"] = t.rehang, ["strays"] = t.strays };

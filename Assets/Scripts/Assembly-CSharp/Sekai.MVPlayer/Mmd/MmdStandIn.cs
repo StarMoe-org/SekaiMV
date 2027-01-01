@@ -131,6 +131,7 @@ namespace Sekai.MVPlayer.Mmd
 		private readonly List<FaceLink> faceLinks = new List<FaceLink>();
 		private readonly List<Renderer> hidden = new List<Renderer>();
 		private bool retired;
+		private bool wasActive;
 
 		/// <summary>The game face's blend shapes that are on now, with their weights (status).</summary>
 		public Dictionary<string, float> FaceNow()
@@ -161,6 +162,9 @@ namespace Sekai.MVPlayer.Mmd
 			return false;
 		}
 
+		/// <summary>On stage and not switched off (status); in a cut-in only during its shot.</summary>
+		public bool Visible => Model != null && Shown(Model.renderer);
+
 		/// <summary>How many of the game's renderers this stand-in keeps hidden (status).</summary>
 		public int HiddenCount => hidden.Count;
 		private SkinnedMeshRenderer gameFace;
@@ -172,7 +176,8 @@ namespace Sekai.MVPlayer.Mmd
 		private Transform eyes;
 		private int lookLeft = -1, lookRight = -1, lookUp = -1, lookDown = -1;
 		private float[] mmdWeights;
-		private double lastTime = double.NaN;
+		private double lastTime;
+		private double shownTime;
 		private float stepCarry;
 
 		/// <summary>Builds the model and puts it in the character's place. Throws with a readable message.</summary>
@@ -190,11 +195,38 @@ namespace Sekai.MVPlayer.Mmd
 			}
 			catch
 			{
-				Destroy(go);
+				standIn.Discard();
 				throw;
 			}
 			All.Add(standIn);
 			return standIn;
+		}
+
+		private void Awake()
+		{
+			wasActive = true;
+		}
+
+		/// <summary>
+		/// Unity calls OnDestroy only on objects that were active once. The characters of a cut-in are off until their shot,
+		/// so a stand-in there may never have been: its meshes, textures and physics are freed here.
+		/// </summary>
+		private void Discard()
+		{
+			if (!wasActive) Model?.Destroy();
+			if (this != null) Destroy(gameObject);
+		}
+
+		/// <summary>When the MV ends: what <see cref="OnDestroy"/> does for the others, for the stand-ins whose cut-in never came.</summary>
+		public static void ReleaseUnseen()
+		{
+			foreach (MmdStandIn s in All.ToArray())
+			{
+				if (s.wasActive) continue;
+				s.retired = true;
+				All.Remove(s);
+				s.Discard();
+			}
 		}
 
 		/// <summary>Why this model cannot stand in for a character, or null.</summary>
@@ -306,6 +338,7 @@ namespace Sekai.MVPlayer.Mmd
 			Model.root.SetActive(true);
 			Follow();
 			Model.physics.Reset(30);
+			lastTime = shownTime = Now;
 		}
 
 		/// <summary>Game bone → MMD bone (null when the model has no counterpart).</summary>
@@ -559,10 +592,24 @@ namespace Sekai.MVPlayer.Mmd
 			{
 				if (r != null && !r.forceRenderingOff) r.forceRenderingOff = true;
 			}
+			// A member's doubles are on stage for a few seconds of the song: one that is off for longer than a cut stands
+			// still (the jump in time then starts the physics again from rest, as a seek does).
+			double now = Now;
+			if (visible) shownTime = now;
+			else if (Math.Abs(now - shownTime) > 1.0) return;
 			Follow();
-			StepPhysics();
+			StepPhysics(now);
 			SyncFace();
 			SyncMaterials();
+		}
+
+		private static double Now
+		{
+			get
+			{
+				IReSekaiPlayer player = ReSekaiPlayer.Current;
+				return player?.Clock != null ? player.Clock.CurrentTimeSec : Time.timeAsDouble;
+			}
 		}
 
 		/// <summary>The pose: root, hips, mapped bones (with the arm twist split), appended bones.</summary>
@@ -676,17 +723,10 @@ namespace Sekai.MVPlayer.Mmd
 			a.wrist.mmd.localRotation = wristLocal;
 		}
 
-		private void StepPhysics()
+		private void StepPhysics(double now)
 		{
 			MmdPhysics physics = Model.physics;
 			if (physics == null || !physics.Active) return;
-			IReSekaiPlayer player = ReSekaiPlayer.Current;
-			double now = player?.Clock != null ? player.Clock.CurrentTimeSec : Time.timeAsDouble;
-			if (double.IsNaN(lastTime))
-			{
-				lastTime = now;
-				return;
-			}
 			double dt = now - lastTime;
 			lastTime = now;
 			if (dt < -1e-4 || dt > 0.25)
@@ -768,7 +808,7 @@ namespace Sekai.MVPlayer.Mmd
 			}
 			hidden.Clear();
 			if (Model?.renderer != null) Model.renderer.enabled = false;
-			Destroy(gameObject);
+			Discard();
 		}
 
 		private void OnDestroy()

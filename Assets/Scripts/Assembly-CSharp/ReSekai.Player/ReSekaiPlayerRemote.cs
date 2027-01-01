@@ -55,8 +55,8 @@ namespace ReSekai
 						? ",\"original\":{\"type\":\"boolean\",\"description\":\"" + ReSekaiPlayer.Words("true 切回", ReSekaiPlayerApp.Noun, "自带运镜（其他参数不用给）") + "\"}}"
 						: "}")),
 				Description = ReSekaiPlayerApp.HasOriginalCamera
-					? ReSekaiPlayer.Words("摆机位：切回", ReSekaiPlayerApp.Noun, "原镜头，或用自由镜头的预设、指定位置和朝向、视野、看向角色（follow）、跟拍角色（track）。摆机位会切到自由镜头并关掉镜头路径，除非 use_keyframes 为 true；给 preset、position 或 look_at 会停止跟拍。")
-					: "摆机位：预设、指定位置和朝向、视野、看向角色（follow）、跟拍角色（track）。改机位时会关掉镜头路径，除非 use_keyframes 为 true；给 preset、position 或 look_at 会停止跟拍。" },
+					? ReSekaiPlayer.Words("摆机位：切回", ReSekaiPlayerApp.Noun, "原镜头，或用自由镜头的预设、指定位置和朝向、视野、虚化和对焦（dof、focus、focus_distance）、看向角色（follow）、跟拍角色（track）。摆机位会切到自由镜头并关掉镜头路径，除非 use_keyframes 为 true；给 preset、position 或 look_at 会停止跟拍。")
+					: "摆机位：预设、指定位置和朝向、视野、虚化和对焦（dof、focus、focus_distance）、看向角色（follow）、跟拍角色（track）。改机位时会关掉镜头路径，除非 use_keyframes 为 true；给 preset、position 或 look_at 会停止跟拍。" },
 			new Tool { Name = "practice", Run = (r, c) => r.Practice(c),
 				Schema = Schema("{\"mirror\":{\"type\":\"boolean\",\"description\":\"屏幕画面左右镜像（截图和录像不镜像）\"},"
 					+ "\"loop_start\":{\"type\":\"number\",\"description\":\"循环起点，秒\"},\"loop_end\":{\"type\":\"number\",\"description\":\"循环终点，秒（给了起点和终点就打开循环）\"},"
@@ -100,7 +100,7 @@ namespace ReSekai
 					+ "\"focus_distance\":{\"type\":\"number\",\"description\":\"手动对焦距离，米（0.5–50）；只给它就转为手动\"},"
 					+ "\"follow\":{\"type\":\"integer\",\"description\":\"跟随第几个角色，0 为不跟随\"},"
 					+ "\"ease\":{\"type\":\"string\",\"enum\":[\"smooth\",\"linear\",\"ease\",\"cut\"],\"description\":\"从上一个关键帧到这一个怎么走：平滑、匀速、缓入缓出、硬切\"}}"),
-				Description = "编辑镜头关键帧（和界面上的是同一份，自动保存）：list 列出、set 整套替换、add/update/delete 单个、clear、undo/redo，以及命名方案 save_scheme/load_scheme/list_schemes/delete_scheme。改用户的关键帧前先 save_scheme 备份。ease=cut 是切镜。" },
+				Description = "编辑镜头关键帧（机位、视野、虚化和对焦；和界面上的是同一份，自动保存）：list 列出、set 整套替换、add/update/delete 单个、clear、undo/redo，以及命名方案 save_scheme/load_scheme/list_schemes/delete_scheme。改用户的关键帧前先 save_scheme 备份。ease=cut 是切镜。" },
 			new Tool { Name = "screenshot", Run = (r, c) => r.Screenshot(c),
 				Schema = Schema("{\"time\":{\"type\":\"number\",\"description\":\"先暂停并跳到这一秒\"},\"width\":{\"type\":\"integer\",\"default\":960},"
 					+ "\"ui\":{\"type\":\"boolean\",\"default\":false,\"description\":\"截整个屏幕（含界面），否则只截舞台画面\"}}"),

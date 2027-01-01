@@ -186,6 +186,28 @@ namespace Sekai.MVPlayer
 			}
 		}
 
+		/// <summary>
+		/// The cast with the models of the cut-ins (特殊镜头, song 484): each cut-in has one of its own, made from the data of
+		/// the member it shows.
+		/// </summary>
+		private Sekai.Core.CharacterModel[][] CastWithCutIns()
+		{
+			LiveModelData data = mv?.BootData?.LiveModelData;
+			Sekai.Live.Model.MusicVideoCharacterModel[] shown = Sekai.Live.Model.MusicVideoModel.Instance?.CutInCharacterModels;
+			if (IsFilm || shown == null || data?.Members == null || data.CutInMembers == null) return Cast;
+			Sekai.Core.CharacterModel[] list = Characters;
+			List<Sekai.Core.CharacterModel>[] people = Cast.Select(models => models.ToList()).ToArray();
+			for (int i = 0; i < shown.Length && i < data.CutInMembers.Length; i++)
+			{
+				// A cut-in that is not to show has no models.
+				if (shown[i]?.CharacterModelList == null || data.CutInMembers[i] == null) continue;
+				int member = Array.IndexOf(data.Members, data.CutInMembers[i]);
+				if (member < 0 || member >= list.Length || list[member] == null) continue;
+				Array.Find(people, models => models.Contains(list[member]))?.AddRange(shown[i].CharacterModelList);
+			}
+			return people.Select(models => models.ToArray()).ToArray();
+		}
+
 		public int CharacterCount => Cast.Length;
 
 		public IReadOnlyList<Sekai.Core.CharacterModel> ModelsOf(int index)
@@ -357,7 +379,7 @@ namespace Sekai.MVPlayer
 		{
 			try
 			{
-				int count = Mmd.MmdStandIns.Apply(Characters, mv?.BootData?.LiveModelData?.OriginalMember ?? false, rebuild);
+				int count = Mmd.MmdStandIns.Apply(CastWithCutIns(), mv?.BootData?.LiveModelData?.OriginalMember ?? false, rebuild);
 				List<string> problems = Mmd.MmdStandIns.Problems;
 				if (problems.Count > 0) hud.Toast(problems.Count == 1 ? problems[0] : $"{problems[0]}（另有 {problems.Count - 1} 个问题）", 8f);
 				else if (count > 0) hud.Toast($"{count} 个位置换上了 MMD 模型");
@@ -1012,6 +1034,7 @@ namespace Sekai.MVPlayer
 			Guard(ReSekaiSpatialAudio.Rest);
 			Guard(ReSekaiAudio.Reset);
 			Guard(RestoreGameTarget);
+			Guard(Mmd.MmdStandIn.ReleaseUnseen);
 		}
 	}
 }

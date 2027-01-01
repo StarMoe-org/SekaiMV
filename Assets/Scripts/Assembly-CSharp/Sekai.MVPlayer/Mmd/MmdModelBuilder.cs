@@ -23,11 +23,12 @@ namespace Sekai.MVPlayer.Mmd
 		public GameObject root;
 		public Transform[] bones;
 		public SkinnedMeshRenderer renderer;
-		public Mesh mesh;
+		public MmdMesh shape;
+		public Mesh mesh => shape.mesh;
 		public Material[] materials;
 		public MmdTextures textures;
 		/// <summary>PMX morph index to blend shape index (-1 when the morph has no shape).</summary>
-		public int[] morphShapes;
+		public int[] morphShapes => shape.morphShapes;
 		public MmdPhysics physics;
 		public readonly List<string> problems = new List<string>();
 
@@ -43,7 +44,7 @@ namespace Sekai.MVPlayer.Mmd
 		{
 			physics?.Dispose();
 			if (root != null) UnityEngine.Object.Destroy(root);
-			if (mesh != null) UnityEngine.Object.Destroy(mesh);
+			shape?.Release();
 			if (materials != null)
 			{
 				foreach (Material m in materials)
@@ -52,6 +53,45 @@ namespace Sekai.MVPlayer.Mmd
 				}
 			}
 			textures?.Release();
+		}
+	}
+
+	/// <summary>
+	/// The mesh of a model with its blend shapes, shared by all the stand-ins of a member (on stage, the doubles, in the
+	/// cut-ins): making it takes most of the time a model needs. The weights of the shapes are the renderers' own.
+	/// </summary>
+	public sealed class MmdMesh
+	{
+		private static readonly List<MmdMesh> shared = new List<MmdMesh>();
+
+		public readonly PmxModel pmx;
+		public readonly float unit;
+		public readonly Mesh mesh;
+		public readonly int[] morphShapes;
+		private int users = 1;
+
+		public MmdMesh(PmxModel pmx, float unit, Mesh mesh, int[] morphShapes)
+		{
+			this.pmx = pmx;
+			this.unit = unit;
+			this.mesh = mesh;
+			this.morphShapes = morphShapes;
+			shared.Add(this);
+		}
+
+		/// <summary>The mesh of this model at this size when one is in use, else null; give back with <see cref="Release"/>.</summary>
+		public static MmdMesh Acquire(PmxModel pmx, float unit)
+		{
+			MmdMesh found = shared.Find(m => m.pmx == pmx && m.unit == unit);
+			if (found != null) found.users++;
+			return found;
+		}
+
+		public void Release()
+		{
+			if (--users > 0) return;
+			shared.Remove(this);
+			if (mesh != null) UnityEngine.Object.Destroy(mesh);
 		}
 	}
 
@@ -118,6 +158,75 @@ namespace Sekai.MVPlayer.Mmd
 		private static void BuildMesh(MmdModel model, int layer)
 		{
 			PmxModel pmx = model.pmx;
+			// Materials whose colour alpha is 0 are switched off in the model (alternative parts shown by a material
+			// morph); they are left out.
+			var visible = new List<int>();
+			var starts = new List<int>();
+			int start = 0;
+			for (int m = 0; m < pmx.materials.Length; m++)
+			{
+				PmxModel.Material mat = pmx.materials[m];
+				if (mat.diffuse.a > 0.001f && mat.indexCount > 0)
+				{
+					visible.Add(m);
+					starts.Add(start);
+				}
+				start += mat.indexCount;
+			}
+
+			HashSet<int> face = FaceMaterials(pmx);
+			var materials = new List<Material>();
+			for (int s = 0; s < visible.Count; s++) materials.Add(BuildMaterial(model, pmx.materials[visible[s]], s, visible.Count, face.Contains(visible[s])));
+			// The see-through texels once more, on the same triangles, after everything solid.
+			var parts = new List<int>();
+			for (int s = 0; s < visible.Count; s++) parts.Add(s);
+			for (int s = 0; s < visible.Count; s++)
+			{
+				if (materials[s].GetFloat(Part) < 0.5f) continue;
+				parts.Add(s);
+				materials.Add(new Material(materials[s]) { name = materials[s].name + " (see-through)", renderQueue = SeeThroughQueue + s });
+				materials[materials.Count - 1].SetFloat(Part, 2f);
+			}
+
+			model.shape = MmdMesh.Acquire(pmx, model.unit);
+			if (model.shape == null)
+			{
+				Mesh made = BuildVertices(model);
+				made.subMeshCount = parts.Count;
+				for (int i = 0; i < parts.Count; i++)
+				{
+					made.SetIndices(pmx.indices, starts[parts[i]], pmx.materials[visible[parts[i]]].indexCount, MeshTopology.Triangles, i, false);
+				}
+				made.RecalculateBounds();
+				model.shape = new MmdMesh(pmx, model.unit, made, AddBlendShapes(model, made, pmx.positions.Length));
+			}
+
+			var go = new GameObject("Mesh") { layer = layer };
+			go.transform.SetParent(model.root.transform, false);
+			SkinnedMeshRenderer smr = go.AddComponent<SkinnedMeshRenderer>();
+			smr.sharedMesh = model.mesh;
+			smr.bones = model.bones;
+			smr.sharedMaterials = materials.ToArray();
+			smr.quality = SkinQuality.Bone4;
+			smr.shadowCastingMode = ShadowCastingMode.Off;
+			smr.receiveShadows = false;
+			smr.lightProbeUsage = LightProbeUsage.Off;
+			smr.reflectionProbeUsage = ReflectionProbeUsage.Off;
+			smr.skinnedMotionVectors = false;
+			// Bounds around the centre bone, wide enough for the arms and legs in any dance pose.
+			Transform center = model.Bone("センター") ?? model.Bone("下半身") ?? model.root.transform;
+			smr.rootBone = center;
+			Bounds b = model.mesh.bounds;
+			float reach = Mathf.Max(b.size.x, b.size.y, b.size.z);
+			smr.localBounds = new Bounds(b.center - center.position, new Vector3(reach, reach, reach) * 1.6f);
+			smr.updateWhenOffscreen = false;
+			model.renderer = smr;
+			model.materials = smr.sharedMaterials;
+		}
+
+		private static Mesh BuildVertices(MmdModel model)
+		{
+			PmxModel pmx = model.pmx;
 			int vertexCount = pmx.positions.Length;
 			var positions = new Vector3[vertexCount];
 			var normals = new Vector3[vertexCount];
@@ -141,79 +250,21 @@ namespace Sekai.MVPlayer.Mmd
 			var bindposes = new Matrix4x4[pmx.bones.Length];
 			for (int i = 0; i < bindposes.Length; i++) bindposes[i] = Matrix4x4.Translate(-model.ToUnity(pmx.bones[i].position));
 			mesh.bindposes = bindposes;
-
-			// Materials whose colour alpha is 0 are switched off in the model (alternative parts shown by a material
-			// morph); they are left out.
-			var visible = new List<int>();
-			var starts = new List<int>();
-			int start = 0;
-			for (int m = 0; m < pmx.materials.Length; m++)
-			{
-				PmxModel.Material mat = pmx.materials[m];
-				if (mat.diffuse.a > 0.001f && mat.indexCount > 0)
-				{
-					visible.Add(m);
-					starts.Add(start);
-				}
-				start += mat.indexCount;
-			}
-			mesh.subMeshCount = visible.Count;
-			for (int s = 0; s < visible.Count; s++)
-			{
-				mesh.SetIndices(pmx.indices, starts[s], pmx.materials[visible[s]].indexCount, MeshTopology.Triangles, s, false);
-			}
-			mesh.RecalculateBounds();
-
-			AddBlendShapes(model, mesh, vertexCount);
-
-			HashSet<int> face = FaceMaterials(pmx);
-			var materials = new List<Material>();
-			for (int s = 0; s < visible.Count; s++) materials.Add(BuildMaterial(model, pmx.materials[visible[s]], s, visible.Count, face.Contains(visible[s])));
-			// The see-through texels once more, on the same triangles, after everything solid.
-			for (int s = 0; s < visible.Count; s++)
-			{
-				if (materials[s].GetFloat(Part) < 0.5f) continue;
-				mesh.subMeshCount = materials.Count + 1;
-				mesh.SetIndices(pmx.indices, starts[s], pmx.materials[visible[s]].indexCount, MeshTopology.Triangles, materials.Count, false);
-				materials.Add(new Material(materials[s]) { name = materials[s].name + " (see-through)", renderQueue = SeeThroughQueue + s });
-				materials[materials.Count - 1].SetFloat(Part, 2f);
-			}
-
-			var go = new GameObject("Mesh") { layer = layer };
-			go.transform.SetParent(model.root.transform, false);
-			SkinnedMeshRenderer smr = go.AddComponent<SkinnedMeshRenderer>();
-			smr.sharedMesh = mesh;
-			smr.bones = model.bones;
-			smr.sharedMaterials = materials.ToArray();
-			smr.quality = SkinQuality.Bone4;
-			smr.shadowCastingMode = ShadowCastingMode.Off;
-			smr.receiveShadows = false;
-			smr.lightProbeUsage = LightProbeUsage.Off;
-			smr.reflectionProbeUsage = ReflectionProbeUsage.Off;
-			smr.skinnedMotionVectors = false;
-			// Bounds around the centre bone, wide enough for the arms and legs in any dance pose.
-			Transform center = model.Bone("センター") ?? model.Bone("下半身") ?? model.root.transform;
-			smr.rootBone = center;
-			Bounds b = mesh.bounds;
-			float reach = Mathf.Max(b.size.x, b.size.y, b.size.z);
-			smr.localBounds = new Bounds(b.center - center.position, new Vector3(reach, reach, reach) * 1.6f);
-			smr.updateWhenOffscreen = false;
-			model.mesh = mesh;
-			model.renderer = smr;
-			model.materials = smr.sharedMaterials;
+			return mesh;
 		}
 
-		private static void AddBlendShapes(MmdModel model, Mesh mesh, int vertexCount)
+		/// <summary>Returns for each morph its blend shape (<see cref="MmdModel.morphShapes"/>).</summary>
+		private static int[] AddBlendShapes(MmdModel model, Mesh mesh, int vertexCount)
 		{
 			PmxModel pmx = model.pmx;
-			model.morphShapes = new int[pmx.morphs.Length];
+			var morphShapes = new int[pmx.morphs.Length];
 			var delta = new Vector3[vertexCount];
 			var touched = new List<int>();
 			var used = new HashSet<string>();
 			int shapes = 0;
 			for (int i = 0; i < pmx.morphs.Length; i++)
 			{
-				model.morphShapes[i] = -1;
+				morphShapes[i] = -1;
 				PmxModel.Morph morph = pmx.morphs[i];
 				touched.Clear();
 				if (morph.kind == 1)
@@ -232,9 +283,10 @@ namespace Sekai.MVPlayer.Mmd
 				string name = string.IsNullOrEmpty(morph.name) ? "morph" + i : morph.name;
 				while (!used.Add(name)) name += "_";
 				mesh.AddBlendShapeFrame(name, 100f, delta, null, null);
-				model.morphShapes[i] = shapes++;
+				morphShapes[i] = shapes++;
 				foreach (int v in touched) delta[v] = Vector3.zero;
 			}
+			return morphShapes;
 		}
 
 		private static void AddVertexMorph(MmdModel model, PmxModel.Morph morph, float weight, Vector3[] delta, List<int> touched)
